@@ -96,6 +96,10 @@ class DatabaseMoveReport {
 ///   [to] is not moved again). Only once every sidecar is in [to] does the
 ///   main file follow; until then [to] has no main file and nothing opens
 ///   there with half a journal.
+/// - Never stuck: a sidecar in BOTH folders while the main file is still in
+///   [from] means the one in [to] is an orphan (its main file never
+///   arrived). It is renamed to `<name>.orphan-<ms>` and the group moves, so
+///   no launch fails on it forever.
 /// - Never deletes: a rename that fails falls back to copy, and the source
 ///   is removed only after the copy is complete and flushed.
 Future<DatabaseMoveReport> migrateDatabaseFiles({
@@ -139,6 +143,7 @@ Future<DatabaseMoveReport> migrateDatabaseFiles({
       continue;
     }
     var groupOk = true;
+    final mainInLegacy = await File(p.join(from, base)).exists();
     for (final suffix in kSqliteSidecarSuffixes) {
       final source = File(p.join(from, '$base$suffix'));
       if (!await source.exists()) continue;
@@ -146,10 +151,15 @@ Future<DatabaseMoveReport> migrateDatabaseFiles({
       if (await dest.exists()) {
         // Left by an earlier move that stopped before its main file. It is
         // this database's sidecar only if the source is gone; with both
-        // present, stop and keep the group where it is.
-        groupOk = false;
-        log.add('kept $base in place: $base$suffix exists in both folders');
-        break;
+        // present, the one in [to] has no main file beside it and the main
+        // file is still in [from] with its own sidecar. Stopping here would
+        // fail every launch for good, so the orphan in [to] is set aside
+        // under a new name (kept, never deleted) and the group moves.
+        if (!mainInLegacy || !await _setAsideOrphan(dest, log)) {
+          groupOk = false;
+          log.add('kept $base in place: $base$suffix exists in both folders');
+          break;
+        }
       }
       if (!await _moveFile(source, dest, log)) {
         groupOk = false;
@@ -172,6 +182,20 @@ Future<DatabaseMoveReport> migrateDatabaseFiles({
   }
   if (moved.isNotEmpty) log.add('moved ${moved.join(', ')}');
   return DatabaseMoveReport(moved, kept, log);
+}
+
+/// Renames [orphan] to `<name>.orphan-<ms>` in its folder. False if that
+/// fails; nothing is deleted either way.
+Future<bool> _setAsideOrphan(File orphan, List<String> log) async {
+  final name = p.basename(orphan.path);
+  final aside = '${orphan.path}.orphan-${DateTime.now().millisecondsSinceEpoch}';
+  try {
+    await orphan.rename(aside);
+    log.add('set aside $name without its main file as ${p.basename(aside)}');
+    return true;
+  } on FileSystemException {
+    return false;
+  }
 }
 
 /// Rename, or copy then delete. Never leaves [dest] half-written under its

@@ -349,7 +349,8 @@ void main() {
       await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
     });
 
-    test('a split journal blocks opening and a later retry can finish', () async {
+    test('a sidecar in both folders no longer blocks every launch: the '
+        'orphan in the new folder is set aside, the group moves', () async {
       PathProviderPlatform.instance = _Paths(docs.path, support.path);
       await databaseFactory.setDatabasesPath(docs.path);
       addTearDown(() => databaseFactory.setDatabasesPath(dbDir));
@@ -362,12 +363,45 @@ void main() {
       await File(src).writeAsString('main');
       await File('$src-wal').writeAsString('wal');
       await File('$src-shm').writeAsString('shm');
-      await File('$dst-shm').writeAsString('conflict');
-      await expectLater(appDatabasesDir(), throwsA(isA<FileSystemException>()));
-      expect(await File(src).exists(), isTrue);
-      await File('$dst-shm').delete();
+      // Left by an earlier move whose main file never arrived.
+      await File('$dst-shm').writeAsString('orphan');
+
       expect(await appDatabasesDir(), target.path);
+      expect(await File(dst).readAsString(), 'main');
       expect(await File('$dst-wal').readAsString(), 'wal');
+      expect(await File('$dst-shm').readAsString(), 'shm',
+          reason: 'the sidecar that belongs to the main file');
+      final aside = target
+          .listSync()
+          .map((e) => p.basename(e.path))
+          .where((n) => n.startsWith('${LocalDb.dbName}-shm.orphan-'))
+          .toList();
+      expect(aside, hasLength(1), reason: 'renamed, never deleted');
+      expect(await File(p.join(target.path, aside.single)).readAsString(),
+          'orphan');
+      expect(await File(src).exists(), isFalse);
+      expect(
+        docs.listSync().map((e) => p.basename(e.path)),
+        isNot(contains(startsWith(LocalDb.dbName))),
+      );
+    });
+
+    test('a sidecar in both folders with the main file already moved stays '
+        'put', () async {
+      final from = docs.path;
+      final to = p.join(support.path, 'databases');
+      await Directory(to).create(recursive: true);
+      await put(p.join(to, 'openstrap.db'), 'new');
+      await put(p.join(to, 'openstrap.db-wal'), 'new-wal');
+      await put(p.join(from, 'openstrap.db-wal'), 'old-wal');
+
+      final r = await migrateDatabaseFiles(
+          from: from, to: to, dbName: 'openstrap.db');
+      expect(r.moved, isEmpty);
+      expect(await File(p.join(to, 'openstrap.db-wal')).readAsString(),
+          'new-wal');
+      expect(await File(p.join(from, 'openstrap.db-wal')).readAsString(),
+          'old-wal');
     });
 
     test('Android keeps getDatabasesPath()', () async {

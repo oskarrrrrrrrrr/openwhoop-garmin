@@ -276,6 +276,12 @@ class GarminUserMeta {
   });
 }
 
+/// A token response that arrived after [GarminConnectClient.signOut]: the
+/// session it belongs to was ended, so it is dropped, not stored.
+class _SessionEnded extends GarminAuthException {
+  const _SessionEnded() : super('Die Garmin-Sitzung wurde beendet.');
+}
+
 class _PendingMfaSession {
   final Map<String, String> cookies;
   final String referer;
@@ -446,19 +452,56 @@ class GarminConnectClient extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _saveTokens(GarminTokens tokens) async {
-    if (_persistSecure) {
-      await _secure.write(
-        key: _kTokensKey,
-        value: jsonEncode(tokens.toJson()),
-        iOptions: _apple,
-        mOptions: _macos,
-        aOptions: _android,
-      );
-    }
-    _tokens = tokens;
-    _authFailed = false;
-    notifyListeners();
+  /// Moves on every [signOut] (and so on every "reset all data"). A request
+  /// captures it when it starts; a token it brings back after the epoch moved
+  /// belongs to a session the user ended and is never stored (PS-15).
+  int _sessionEpoch = 0;
+
+  /// Serializes keychain writes and deletes of the tokens, so a save that is
+  /// already writing finishes before [signOut] deletes, and one queued after
+  /// sees the epoch moved.
+  Future<void> _tokenOps = Future<void>.value();
+  Future<T> _withTokenLock<T>(Future<T> Function() body) {
+    final previous = _tokenOps;
+    final released = Completer<void>();
+    _tokenOps = released.future;
+    return previous.then((_) => body()).whenComplete(released.complete);
+  }
+
+  /// Test seam: the keychain, so a test can hold a save mid-write. Called
+  /// with the token JSON to store, or null to delete it.
+  @visibleForTesting
+  Future<void> Function(String? value)? debugWriteTokens;
+
+  /// Test seam: the current [_sessionEpoch].
+  @visibleForTesting
+  int get debugSessionEpoch => _sessionEpoch;
+
+  /// Stores [tokens], unless a sign-out (or reset) ran since [epoch] was read
+  /// (default: now, for a fresh sign-in). Then it throws and nothing is kept,
+  /// neither in the keychain nor in memory.
+  Future<void> _saveTokens(GarminTokens tokens, {int? epoch}) {
+    final startedAt = epoch ?? _sessionEpoch;
+    return _withTokenLock(() async {
+      if (startedAt != _sessionEpoch) throw const _SessionEnded();
+      final value = jsonEncode(tokens.toJson());
+      final write = debugWriteTokens;
+      if (write != null) {
+        await write(value);
+      } else if (_persistSecure) {
+        await _secure.write(
+          key: _kTokensKey,
+          value: value,
+          iOptions: _apple,
+          mOptions: _macos,
+          aOptions: _android,
+        );
+      }
+      if (startedAt != _sessionEpoch) throw const _SessionEnded();
+      _tokens = tokens;
+      _authFailed = false;
+      notifyListeners();
+    });
   }
 
   Future<void> recordSyncSuccess({
@@ -489,20 +532,29 @@ class GarminConnectClient extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    // First and synchronously: a refresh or sign-in still waiting on Garmin
+    // must not store its tokens after this (see [_saveTokens]).
+    _sessionEpoch++;
     _tokens = null;
     _pendingMfa = null;
     _authFailed = false;
     _lastSyncMs = null;
     _watchModel = null;
     _lastDiagnostics = null;
-    if (_persistSecure) {
-      await _secure.delete(
-        key: _kTokensKey,
-        iOptions: _apple,
-        mOptions: _macos,
-        aOptions: _android,
-      );
-    }
+    // Under the token lock: a save already writing the keychain finishes
+    // first and is deleted here.
+    await _withTokenLock(() async {
+      final write = debugWriteTokens;
+      if (write != null) return write(null);
+      if (_persistSecure) {
+        await _secure.delete(
+          key: _kTokensKey,
+          iOptions: _apple,
+          mOptions: _macos,
+          aOptions: _android,
+        );
+      }
+    });
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kLastSyncPref);
@@ -522,6 +574,7 @@ class GarminConnectClient extends ChangeNotifier {
         'Ungültiges Token-JSON. Erwartet: di_token, di_refresh_token und di_client_id.',
       );
     }
+    final epoch = _sessionEpoch;
     final candidate = GarminConnectClient._candidate(
       _http,
       _retryDelay,
@@ -536,6 +589,7 @@ class GarminConnectClient extends ChangeNotifier {
       }
       await _saveTokens(
         candidate._tokens!.copyWith(displayName: meta.displayName),
+        epoch: epoch,
       );
       _watchModel = meta.watchModel;
       return meta;
@@ -547,6 +601,7 @@ class GarminConnectClient extends ChangeNotifier {
   /// Sign in natively via Garmin's mobile SSO endpoint and exchange the CAS
   /// service ticket for persistent DI OAuth2 tokens.
   Future<GarminUserMeta> signIn(String email, String password) async {
+    final epoch = _sessionEpoch;
     final cookies = <String, String>{};
     final signInUri = Uri.parse('$_ssoHost/mobile/sso/en_US/sign-in').replace(
       queryParameters: {'clientId': _iosSsoClientId, 'service': _iosServiceUrl},
@@ -651,10 +706,13 @@ class GarminConnectClient extends ChangeNotifier {
       );
     }
 
-    await _exchangeServiceTicket(ticket, _iosServiceUrl);
+    await _exchangeServiceTicket(ticket, _iosServiceUrl, epoch: epoch);
     final meta = await fetchUserMeta(strictAuth: true);
     if (meta.displayName != null && _tokens != null) {
-      await _saveTokens(_tokens!.copyWith(displayName: meta.displayName));
+      await _saveTokens(
+        _tokens!.copyWith(displayName: meta.displayName),
+        epoch: epoch,
+      );
     }
     return meta;
   }
@@ -665,6 +723,7 @@ class GarminConnectClient extends ChangeNotifier {
     String mfaCode, {
     String mfaMethod = 'email',
   }) async {
+    final epoch = _sessionEpoch;
     final pending = _pendingMfa;
     if (pending == null || pending.isExpired) {
       _pendingMfa = null;
@@ -723,15 +782,22 @@ class GarminConnectClient extends ChangeNotifier {
       );
     }
     _pendingMfa = null;
-    await _exchangeServiceTicket(ticket, pending.serviceUrl);
+    await _exchangeServiceTicket(ticket, pending.serviceUrl, epoch: epoch);
     final meta = await fetchUserMeta(strictAuth: true);
     if (meta.displayName != null && _tokens != null) {
-      await _saveTokens(_tokens!.copyWith(displayName: meta.displayName));
+      await _saveTokens(
+        _tokens!.copyWith(displayName: meta.displayName),
+        epoch: epoch,
+      );
     }
     return meta;
   }
 
-  Future<void> _exchangeServiceTicket(String ticket, String serviceUrl) async {
+  Future<void> _exchangeServiceTicket(
+    String ticket,
+    String serviceUrl, {
+    required int epoch,
+  }) async {
     for (final clientId in _diClientIds) {
       final http.Response res;
       try {
@@ -774,6 +840,7 @@ class GarminConnectClient extends ChangeNotifier {
               diClientId: clientId,
               expiresAtSec: expSec,
             ),
+            epoch: epoch,
           );
           return;
         }
@@ -795,6 +862,7 @@ class GarminConnectClient extends ChangeNotifier {
   }
 
   Future<void> _doRefreshDiToken() async {
+    final epoch = _sessionEpoch;
     final cur = _tokens;
     if (cur == null) {
       throw const GarminAuthException('Nicht bei Garmin Connect angemeldet.');
@@ -857,6 +925,7 @@ class GarminConnectClient extends ChangeNotifier {
         diRefreshToken: refresh,
         expiresAtSec: expSec,
       ),
+      epoch: epoch,
     );
   }
 
@@ -1012,6 +1081,7 @@ class GarminConnectClient extends ChangeNotifier {
     if (_tokens?.displayName != null && _tokens!.displayName!.isNotEmpty) {
       return _tokens!.displayName!;
     }
+    final epoch = _sessionEpoch;
     final meta = await fetchUserMeta(strictAuth: true);
     if (meta.displayName == null || meta.displayName!.isEmpty) {
       throw const GarminAuthException(
@@ -1019,7 +1089,10 @@ class GarminConnectClient extends ChangeNotifier {
       );
     }
     if (_tokens != null) {
-      await _saveTokens(_tokens!.copyWith(displayName: meta.displayName));
+      await _saveTokens(
+        _tokens!.copyWith(displayName: meta.displayName),
+        epoch: epoch,
+      );
     }
     return meta.displayName!;
   }
@@ -1114,9 +1187,20 @@ class GarminConnectClient extends ChangeNotifier {
     bool strictNocturnalOnly = true,
     Set<String> skipActivityIds = const {},
     void Function(int done, int total, String currentDate)? onProgress,
+    bool Function()? shouldStop,
   }) async {
+    // Checked between requests: "reset all data" waits for this fetch, and
+    // must not wait for every remaining day of a long backfill.
+    void stopIfAsked() {
+      if (shouldStop?.call() == true) {
+        throw const GarminAuthException('Garmin-Sync wurde abgebrochen.');
+      }
+    }
+
     await load();
+    stopIfAsked();
     final meta = await fetchUserMeta(strictAuth: true);
+    stopIfAsked();
     final dn = Uri.encodeComponent(
       meta.displayName ?? await _requireDisplayName(),
     );
@@ -1163,6 +1247,7 @@ class GarminConnectClient extends ChangeNotifier {
         }
         final hrSeries = <GarminTimedValue>[];
         if (actId != null && !skipActivityIds.contains(actId)) {
+          stopIfAsked();
           final det = await _tolerantEndpoint(
             'activity_hr',
             dayKey,
@@ -1225,6 +1310,7 @@ class GarminConnectClient extends ChangeNotifier {
     for (var i = 0; i < days; i++) {
       final dateStr = _fmtDate(start.add(Duration(days: i)));
       onProgress?.call(i, days, dateStr);
+      stopIfAsked();
       final dayErrStart = partialErrors.length;
 
       final summary = await _safeDayEndpoint(

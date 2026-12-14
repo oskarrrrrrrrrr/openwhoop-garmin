@@ -144,60 +144,97 @@ class GarminIngest {
     int? resetGeneration,
   }) async {
     final generation = resetGeneration ?? ResetGate.generation;
+    return trackWork(() => _ingestDays(
+          rawDays,
+          profile: profile,
+          engine: engine,
+          readinessMode: readinessMode,
+          mergeWithLocalCache: mergeWithLocalCache,
+          onlyWriteDates: onlyWriteDates,
+          cancelToken: cancelToken,
+          onProgress: onProgress,
+          activityDetails: activityDetails,
+          generation: generation,
+        ));
+  }
+
+  // RESET DURING A RUNNING SYNC (PS-15). Three mechanisms, on purpose:
+  //
+  // 1. Every Garmin sync path counts as running work FROM ITS START, not
+  //    only while it ingests: the foreground sync (fetch, token refresh,
+  //    profile seed, ingest), the reprojection, the GDPR import and the
+  //    background wake all run inside [trackWork] / [tryBeginWork].
+  // 2. "Reset all data" first raises a stop request ([requestStopForReset])
+  //    BEFORE it raises [ResetGate]. From then on no new Garmin work starts,
+  //    the fetch stops between requests ([shouldStop]) and every ingest
+  //    treats the request like a reset: no further day row, cache, insights
+  //    file or finalizeImport. The reset then waits ([waitForIngestsToStop])
+  //    for the count to reach zero. Still running after the timeout, the
+  //    reset gives up HERE, before the gate moved, and nothing was deleted.
+  //    After the gate there is no abort.
+  // 3. A generation check. Every ingest also carries the [ResetGate.generation]
+  //    its sync started under and drops all further writes once a reset has
+  //    moved it. The file writes re-check it INSIDE [_withFileLock], the same
+  //    lock [clearHistory] deletes under, so a write is either finished before
+  //    the delete or refused after it, whatever the timing.
+  static int _ingestsRunning = 0;
+  static Completer<void>? _idle;
+  static int _stopHolds = 0;
+
+  /// Whether any Garmin work is running right now (any path: foreground
+  /// sync including its fetch, background sync, reprojection, GDPR import).
+  static bool get ingestRunning => _ingestsRunning > 0;
+
+  /// True while a reset asked every Garmin sync to stop. New work is refused
+  /// and running work stops at its next check.
+  static bool get shouldStop => _stopHolds > 0;
+
+  /// Raised by "reset all data" before [ResetGate.enter]. Pair every call
+  /// with [releaseStopForReset].
+  static void requestStopForReset() => _stopHolds++;
+
+  static void releaseStopForReset() {
+    if (_stopHolds > 0) _stopHolds--;
+  }
+
+  /// Counts the caller as running Garmin work, unless a reset asked all
+  /// Garmin work to stop (then false and nothing is counted). Call before
+  /// the first await of the sync and pair a true result with [endWork].
+  static bool tryBeginWork() {
+    if (shouldStop) return false;
     _ingestsRunning++;
-    try {
-      return await _ingestDays(
-        rawDays,
-        profile: profile,
-        engine: engine,
-        readinessMode: readinessMode,
-        mergeWithLocalCache: mergeWithLocalCache,
-        onlyWriteDates: onlyWriteDates,
-        cancelToken: cancelToken,
-        onProgress: onProgress,
-        activityDetails: activityDetails,
-        generation: generation,
-      );
-    } finally {
-      _ingestsRunning--;
-      if (_ingestsRunning == 0) {
-        final idle = _idle;
-        _idle = null;
-        idle?.complete();
-      }
+    return true;
+  }
+
+  static void endWork() {
+    if (_ingestsRunning > 0) _ingestsRunning--;
+    if (_ingestsRunning == 0) {
+      final idle = _idle;
+      _idle = null;
+      idle?.complete();
     }
   }
 
-  // RESET DURING A RUNNING SYNC (PS-15). Two mechanisms, on purpose:
-  //
-  // 1. A generation check. Every ingest carries the [ResetGate.generation]
-  //    its sync started under and drops all further writes once a reset has
-  //    moved it: before every day row, before the cache file, before the
-  //    insights file, before finalizeImport. The file writes re-check it
-  //    INSIDE [_withFileLock], the same lock [clearHistory] deletes under, so
-  //    a write is either finished before the delete or refused after it. This
-  //    alone already guarantees that no cache or insight file survives a
-  //    reset, whatever the timing, foreground or background.
-  // 2. The reset waits ([waitForIngestsToStop]) for running ingests to reach
-  //    their next check and return, before it deletes anything. That closes
-  //    the last window for DAY ROWS: a row write already past its check when
-  //    the wipe runs. The wait is bounded: an ingest stuck in its compute
-  //    isolate cannot write before its next check anyway.
-  //
-  // Waiting alone would not be enough (a sync can start its fetch before the
-  // reset and its ingest after it), and aborting via the generation alone
-  // would leave that one in-flight row write. Together, the sync is aborted
-  // and the reset finds nothing left running.
-  static int _ingestsRunning = 0;
-  static Completer<void>? _idle;
+  /// Runs [body] counted as Garmin work. Nested calls (a sync that ingests)
+  /// count twice and end twice. Unlike [tryBeginWork] it never refuses: the
+  /// ingest itself sees [shouldStop] and writes nothing.
+  static Future<T> trackWork<T>(Future<T> Function() body) async {
+    _ingestsRunning++;
+    try {
+      return await body();
+    } finally {
+      endWork();
+    }
+  }
 
-  /// Whether an ingest is running right now (any path: foreground sync,
-  /// background sync, reprojection, GDPR import).
-  static bool get ingestRunning => _ingestsRunning > 0;
+  /// Whether work that started under [generation] must write nothing more:
+  /// a reset ran since, or one is asking every sync to stop.
+  static bool refusesWrites(int generation) =>
+      shouldStop || ResetGate.changedSince(generation);
 
-  /// Resolves true once no ingest is running, false after [timeout]. Called
-  /// by "reset all data" after [ResetGate.enter], so every running ingest is
-  /// already on its way out.
+  /// Resolves true once no Garmin work is running, false after [timeout].
+  /// Called by "reset all data" after [requestStopForReset] and BEFORE
+  /// [ResetGate.enter], so a false result can still abort the reset.
   static Future<bool> waitForIngestsToStop({
     Duration timeout = const Duration(seconds: 30),
   }) async {
@@ -223,7 +260,7 @@ class GarminIngest {
     required Map<String, GarminActivityDetail> activityDetails,
     required int generation,
   }) async {
-    bool resetSince() => ResetGate.changedSince(generation);
+    bool resetSince() => refusesWrites(generation);
     if (cancelToken?.isCancelled == true || resetSince()) {
       return const GarminIngestResult(
         daysWritten: 0,
@@ -1317,7 +1354,7 @@ class GarminIngest {
     final generation = ResetGate.generation;
     await _withFileLock(() async {
       final file = await _feedbackFile();
-      if (file == null || ResetGate.changedSince(generation)) {
+      if (file == null || refusesWrites(generation)) {
         throw StateError('Storage unavailable');
       }
       final values = await _feedback();
@@ -1565,7 +1602,7 @@ class GarminIngest {
       final file = await _insightsFile();
       if (file == null) return;
       await _withFileLock(() async {
-        if (ResetGate.changedSince(generation)) return;
+        if (refusesWrites(generation)) return;
         await file.parent.create(recursive: true);
         // One temp name per write: a sync and a reprojection may overlap.
         final tmp = File(
@@ -1733,7 +1770,7 @@ class GarminIngest {
     if (f == null) return;
     final path = f.path;
     await _withFileLock(() async {
-      if (ResetGate.changedSince(generation)) return;
+      if (refusesWrites(generation)) return;
       await f.parent.create(recursive: true);
       await Isolate.run(() {
         final tmp = File('$path.tmp');

@@ -756,7 +756,17 @@ class AppState extends ChangeNotifier {
 
   /// Seed missing profile anchors (age, weight, height, sex) from Garmin's
   /// user profile so Banister TRIMP and Keytel calories work immediately.
-  Future<void> seedProfileFromGarminMeta(GarminUserMeta meta) async {
+  ///
+  /// [resetGeneration] is the [ResetGate.generation] the caller's sync read
+  /// when it started. Once a reset ran since, or one is stopping every Garmin
+  /// sync, nothing is written: the profile row must not come back after
+  /// [LocalDb.wipeAll].
+  Future<void> seedProfileFromGarminMeta(
+    GarminUserMeta meta, {
+    int? resetGeneration,
+  }) async {
+    final generation = resetGeneration ?? ResetGate.generation;
+    if (_resetting || GarminIngest.refusesWrites(generation)) return;
     final patch = <String, dynamic>{};
     if (user?['age'] == null && meta.ageYears != null) {
       patch['age'] = meta.ageYears;
@@ -771,6 +781,7 @@ class AppState extends ChangeNotifier {
       patch['sex'] = meta.gender == 'female' ? 'f' : 'm';
     }
     if (patch.isNotEmpty) {
+      if (_resetting || GarminIngest.refusesWrites(generation)) return;
       await updateProfile(patch);
     }
   }
@@ -782,7 +793,12 @@ class AppState extends ChangeNotifier {
   /// already synced within 24 hours, or the configured [syncWindowDays] when
   /// stale.
   Future<void> syncGarminIfDue() async {
-    if (_resetting || _garminSyncInFlight || GarminCloudSync.inFlight) return;
+    if (_resetting ||
+        _garminSyncInFlight ||
+        GarminCloudSync.inFlight ||
+        GarminIngest.shouldStop) {
+      return;
+    }
     final generation = ResetGate.generation;
     final prefs = WearablePreferences.instance;
     await prefs.load();
@@ -823,7 +839,16 @@ class AppState extends ChangeNotifier {
     int? days,
     void Function(int done, int total, String label)? onProgress,
   }) async {
-    if (_resetting || _garminSyncInFlight || !GarminCloudSync.tryLock()) {
+    if (_resetting || _garminSyncInFlight || GarminIngest.shouldStop) {
+      throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
+    }
+    if (!GarminCloudSync.tryLock()) {
+      throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
+    }
+    // Counted from here, before the first await: a reset waits for the
+    // fetch and any token refresh too, not only the ingest (PS-15).
+    if (!GarminIngest.tryBeginWork()) {
+      GarminCloudSync.unlock();
       throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
     }
     _garminSyncInFlight = true;
@@ -832,6 +857,7 @@ class AppState extends ChangeNotifier {
     // Read before the fetch: a reset while Garmin answers must stop this
     // sync's writes, not only those of a sync that started after it.
     final generation = ResetGate.generation;
+    bool stopped() => GarminIngest.refusesWrites(generation);
     try {
       final prefs = WearablePreferences.instance;
       await prefs.load();
@@ -844,11 +870,15 @@ class AppState extends ChangeNotifier {
         days: windowDays,
         strictNocturnalOnly: prefs.strictNocturnalOnly,
         skipActivityIds: existingActIds,
+        shouldStop: stopped,
         onProgress: (done, total, date) =>
             onProgress?.call(done, total, 'Lade $date'),
       );
-      if (ResetGate.changedSince(generation)) return _resetDuringGarmin;
-      await seedProfileFromGarminMeta(fetched.meta);
+      if (stopped()) return _resetDuringGarmin;
+      await seedProfileFromGarminMeta(
+        fetched.meta,
+        resetGeneration: generation,
+      );
       final res = await GarminIngest.ingestDays(
         fetched.days,
         profile: _profile,
@@ -861,7 +891,7 @@ class AppState extends ChangeNotifier {
       );
       // Deleted underneath us: nothing was written, and nothing about this
       // sync (success, error, briefing) belongs to the fresh install.
-      if (ResetGate.changedSince(generation)) return _resetDuringGarmin;
+      if (stopped()) return _resetDuringGarmin;
       if (res.daysWritten + res.daysSkippedMeasured == 0) {
         throw const GarminAuthException('Garmin hat keine verwertbaren Daten geliefert.');
       }
@@ -878,12 +908,13 @@ class AppState extends ChangeNotifier {
       unawaited(_maybeMorningBriefing(res));
       return res;
     } catch (e) {
-      if (ResetGate.changedSince(generation)) return _resetDuringGarmin;
+      if (stopped()) return _resetDuringGarmin;
       lastGarminError = GarminAuthException.userMessage(e);
       rethrow;
     } finally {
       _garminSyncInFlight = false;
       GarminCloudSync.unlock();
+      GarminIngest.endWork();
       notifyListeners();
     }
   }
@@ -941,7 +972,7 @@ class AppState extends ChangeNotifier {
   /// Re-project cached Garmin days immediately after changing Readiness mode
   /// in Settings (no network calls).
   Future<GarminIngestResult> reprojectGarminDays() async {
-    if (_resetting || _garminSyncInFlight) {
+    if (_resetting || _garminSyncInFlight || !GarminIngest.tryBeginWork()) {
       throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
     }
     _garminSyncInFlight = true;
@@ -953,7 +984,7 @@ class AppState extends ChangeNotifier {
         engine: _derive,
         resetGeneration: generation,
       );
-      if (ResetGate.changedSince(generation)) return _resetDuringGarmin;
+      if (GarminIngest.refusesWrites(generation)) return _resetDuringGarmin;
       if (res.daysWritten > 0) {
         lastGarminSync = res;
         bumpInsights();
@@ -965,6 +996,7 @@ class AppState extends ChangeNotifier {
       return res;
     } finally {
       _garminSyncInFlight = false;
+      GarminIngest.endWork();
       notifyListeners();
     }
   }
@@ -975,7 +1007,7 @@ class AppState extends ChangeNotifier {
     GarminCancelToken? cancelToken,
     void Function(int done, int total)? onProgress,
   }) async {
-    if (_resetting || _garminSyncInFlight) {
+    if (_resetting || _garminSyncInFlight || !GarminIngest.tryBeginWork()) {
       throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
     }
     _garminSyncInFlight = true;
@@ -990,7 +1022,7 @@ class AppState extends ChangeNotifier {
         onProgress: onProgress,
         resetGeneration: generation,
       );
-      if (ResetGate.changedSince(generation)) return _resetDuringGarmin;
+      if (GarminIngest.refusesWrites(generation)) return _resetDuringGarmin;
       lastGarminSync = res;
       bumpInsights();
       notifyListeners();
@@ -998,6 +1030,7 @@ class AppState extends ChangeNotifier {
       return res;
     } finally {
       _garminSyncInFlight = false;
+      GarminIngest.endWork();
       notifyListeners();
     }
   }
@@ -1951,6 +1984,21 @@ class AppState extends ChangeNotifier {
       throw StateError('a calculation is still running; nothing was '
           'deleted. Try again in a minute.');
     }
+    // And every Garmin sync, reprojection, ZIP import or background wake,
+    // counted from its start (fetch and token refresh included). Asked to
+    // stop first, while the gate is still down: from here no new one starts,
+    // the fetch stops between requests and an ingest writes no further row
+    // or file. Then waited for. One still running after the timeout aborts
+    // the reset HERE, with nothing deleted and the gate never raised, so no
+    // session is left refusing commits. Past the gate there is no abort.
+    GarminIngest.requestStopForReset();
+    if (!await GarminIngest.waitForIngestsToStop()) {
+      GarminIngest.releaseStopForReset();
+      DerivationEngine.releaseForReset();
+      _log('[reset] a Garmin sync did not stop in time');
+      throw StateError('Garmin wird noch beendet. Es wurde nichts gelöscht. '
+          'Bitte erneut zurücksetzen.');
+    }
     // 0 · nothing further ENTERS the database either. The band is still
     //     connected and still draining — see [_resetting]. Raised inside
     //     the Helio pairing lock: a pairing mid-persist finishes before the
@@ -1962,17 +2010,6 @@ class AppState extends ChangeNotifier {
     });
     var primaryEnded = false;
     try {
-      // A Garmin sync, reprojection or ZIP import may still be running
-      // (foreground or a background wake). The gate just moved its reset
-      // generation, so it writes no further day, cache or insights file
-      // (GarminIngest.ingestDays). Wait for it to get there before deleting,
-      // so no row write already under way lands after the wipe. Bounded: one
-      // stuck in its compute isolate cannot write before its next check.
-      if (!await GarminIngest.waitForIngestsToStop()) {
-        // A slow SQLite call may still be committing. Do not claim a wipe
-        // succeeded until the writer has drained.
-        throw StateError('Garmin wird noch beendet. Bitte erneut zurücksetzen.');
-      }
       // Wait for a running backup and remove copies while the selected folder
       // grant is still known. Queued scheduled writes see Off inside the lock.
       Prefs.setString(Prefs.backupCadence, BackupCadence.off.name);
@@ -2161,6 +2198,7 @@ class AppState extends ChangeNotifier {
       // second reset on top of this one), and accepts once it lowers.
       _bandHost = _newPrimaryBandHost();
       DerivationEngine.releaseForReset();
+      GarminIngest.releaseStopForReset();
       // Never leave ingest refused if the reset threw part-way: a half-reset
       // install that silently drops every record is worse than the race.
       ResetGate.leave();

@@ -142,10 +142,18 @@ void main() {
       final take = body.indexOf('await DerivationEngine.acquireForReset()');
       final wipe = body.indexOf('LocalDb.wipeAll()');
       final fin = body.indexOf('} finally {');
-      final release = body.indexOf('DerivationEngine.releaseForReset()');
+      final release = body.indexOf('DerivationEngine.releaseForReset()', fin);
       expect(take, greaterThanOrEqualTo(0));
       expect(take, lessThan(wipe));
       expect(release, greaterThan(fin));
+      // The only release before the finally is the Garmin abort, which
+      // throws before the gate and before anything is deleted.
+      final early = body.indexOf('DerivationEngine.releaseForReset()');
+      if (early < fin) {
+        expect(early, lessThan(body.indexOf('ResetGate.enter();')));
+        expect(body.indexOf('throw StateError(', early),
+            lessThan(body.indexOf('ResetGate.enter();')));
+      }
       expect(release, lessThan(body.indexOf('ResetGate.leave();')));
     });
 
@@ -227,9 +235,12 @@ void main() {
       expect(tryAt, greaterThan(enter));
       // Nothing between the start and the gate writes anything.
       final before = body.substring(0, enter);
-      // The third await is the Helio pairing lock the gate is raised in: it
-      // only waits for a pairing's persist to finish, it writes nothing.
-      expect('await '.allMatches(before).length, 3);
+      // The third await waits for running Garmin syncs to stop (PS-15), the
+      // fourth is the Helio pairing lock the gate is raised in: both only
+      // wait, neither writes anything.
+      expect('await '.allMatches(before).length, 4);
+      expect(before.contains('await GarminIngest.waitForIngestsToStop()'),
+          isTrue);
       expect(before.contains('await HelioStrapLink.exclusive('), isTrue);
       expect(before.contains('Prefs.'), isFalse);
     });

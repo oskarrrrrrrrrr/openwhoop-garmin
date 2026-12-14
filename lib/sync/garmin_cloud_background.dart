@@ -88,7 +88,12 @@ class GarminCloudSync {
     required Duration budget,
   }) async {
     if (ResetGate.active) return null;
+    // Counted as running Garmin work from here, before the first await, so
+    // "reset all data" waits for the due check, the fetch and any token
+    // refresh too, and starts no new wake while it stops them (PS-15).
+    if (!GarminIngest.tryBeginWork()) return null;
     final generation = ResetGate.generation;
+    bool stopped() => GarminIngest.refusesWrites(generation);
     try {
       final prefs = WearablePreferences.instance;
       await prefs.load();
@@ -121,6 +126,7 @@ class GarminCloudSync {
                 days: days,
                 strictNocturnalOnly: prefs.strictNocturnalOnly,
                 skipActivityIds: existing,
+                shouldStop: stopped,
               )
               .timeout(budget);
           fetchedDays = fetched.days;
@@ -130,7 +136,7 @@ class GarminCloudSync {
             diagnostics: fetched.diagnostics,
           );
         }
-        if (ResetGate.changedSince(generation)) return null;
+        if (stopped()) return null;
         final res =
             await (debugIngest?.call(fetchedDays) ??
                 GarminIngest.ingestDays(
@@ -142,7 +148,7 @@ class GarminCloudSync {
                   // A reset during the ingest stops its writes (PS-15).
                   resetGeneration: generation,
                 ));
-        if (ResetGate.changedSince(generation)) return null;
+        if (stopped()) return null;
         if (res.daysWritten + res.daysSkippedMeasured > 0) {
           await recordSuccess?.call();
           onBackgroundSynced?.call();
@@ -159,6 +165,8 @@ class GarminCloudSync {
     } catch (e) {
       debugPrint('[garmin-bg] sync skipped');
       return null;
+    } finally {
+      GarminIngest.endWork();
     }
   }
 }

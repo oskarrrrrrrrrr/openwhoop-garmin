@@ -79,8 +79,15 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
       if (error.isServerError) return _say(l.garminServerMsg);
       if (error.isInvalidCredentials) return _say(l.garminAuthMsg);
       if (l.localeName.startsWith('de')) return _say(error.message);
+      return _say(l.garminRetryMsg);
     }
-    _say(l.garminRetryMsg);
+    // Not a Garmin Connect error (a ZIP that does not parse, a StateError
+    // from a running import or reset): the shared user text, as before the
+    // auth errors were localized. Its copy is German, so other languages get
+    // the localized equivalent.
+    _say(l.localeName.startsWith('de')
+        ? GarminAuthException.userMessage(error)
+        : l.garminRetryMsg);
   }
 
   void _say(String msg) {
