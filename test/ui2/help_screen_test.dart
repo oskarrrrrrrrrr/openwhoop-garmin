@@ -133,7 +133,7 @@ void main() { setUp(() => SharedPreferences.setMockInitialValues({}));
       final prefs = WearablePreferences.instance;
       final previous = prefs.source;
       addTearDown(() => prefs.setSource(previous));
-      await prefs.setSource(WearableSourceMode.whoop);
+      await t.runAsync(() => prefs.setSource(WearableSourceMode.whoop));
       await _pumpHelp(t, locale: const Locale('ru')); final l = lookupAppLocalizations(const Locale('ru'));
       expect(kGuideCatalogue, hasLength(8)); for (final e in kGuideCatalogue) { final row = find.byKey(HelpScreen.guideRowKey(e.guide.id));
         expect(row, findsOneWidget, reason: e.guide.id);
