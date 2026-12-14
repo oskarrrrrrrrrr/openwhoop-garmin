@@ -88,7 +88,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
             children: [
               const Text(
                 'Inoffizieller Client: Zugangsdaten gehen direkt an Garmin; lokal wird nur das verschlüsselte OAuth-Token im Keychain gespeichert. Alternativ funktioniert der offizielle Garmin-GDPR-ZIP-Export ganz ohne Login.',
-                style: TextStyle(fontSize: 12),
+                style: F.cap,
               ),
               const SizedBox(height: 12),
               TextField(
@@ -813,11 +813,7 @@ class _StreamChip extends StatelessWidget {
           const SizedBox(width: 4),
           Text(
             '$label: $count',
-            style: F.cap.copyWith(
-              color: p.on(accent),
-              fontWeight: FontWeight.w600,
-              fontSize: 11,
-            ),
+            style: F.over.copyWith(color: p.on(accent)),
           ),
         ],
       ),

@@ -414,6 +414,9 @@ const _notComponents = {
   'TodaySessionCard',
   // shell and routing
   'AppShell', 'Domain', 'GalleryScreen',
+  // Garmin: the Connect sign-in/sync route owns the OAuth session and the
+  // GDPR import, the rollups route reads years of days from the database.
+  'GarminConnectScreen', 'LongTermRollupsScreen',
   'PageHeading', // Geometry marker for the guide; the child supplies its look.
   // WHOOP MG ECG routes: the Heart Screener entry reads the database and
   // pushes; the capture screen owns a live BLE reading (a gallery case would

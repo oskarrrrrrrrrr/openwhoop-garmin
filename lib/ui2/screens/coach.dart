@@ -43,7 +43,7 @@ import '../../integrations/openrouter.dart';
 import 'coach_figures.dart';
 import 'coach_interactive_view.dart';
 import 'coach_model_sheet.dart';
-import 'coach_voice.dart';
+import '../../coach/coach_voice.dart';
 import 'local_coach.dart';
 import 'home_screen.dart' show go, pad, repoOf;
 import 'journal_compose.dart' show OsTextField;
@@ -427,6 +427,14 @@ class _CoachScreenState extends State<CoachScreen> {
                       },
               ),
               _MenuRow(
+                LucideIcons.sunrise,
+                l?.supplementMorningBriefing0da62b ?? 'Morning briefing',
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  go(context, const AiBriefingScreen(period: BriefingPeriod.morning));
+                },
+              ),
+              _MenuRow(
                 LucideIcons.settings,
                 l?.coachSetupNavTitle ?? 'AI settings',
                 onTap: activity != _CoachActivity.idle
@@ -522,16 +530,12 @@ class _CoachScreenState extends State<CoachScreen> {
           children: [
             _header(c, p, cfg),
             Expanded(
-              child: GestureDetector(
-                behavior: HitTestBehavior.translucent,
-                onTap: () => FocusScope.of(c).unfocus(),
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 260),
-                  switchInCurve: Curves.easeOutCubic,
-                  child: KeyedSubtree(
-                    key: ValueKey(_items.isEmpty),
-                    child: _body(c, p, cfg),
-                  ),
+              child: AnimatedSwitcher(
+                duration: motion(c, Motion.slow),
+                switchInCurve: Curves.easeOutCubic,
+                child: KeyedSubtree(
+                  key: ValueKey(_items.isEmpty),
+                  child: _body(c, p, cfg),
                 ),
               ),
             ),
@@ -755,30 +759,39 @@ class _CoachScreenState extends State<CoachScreen> {
           style: F.body.copyWith(color: p.ink2),
         ),
         const SizedBox(height: S.x6),
-        GridView.count(
-          crossAxisCount: 2,
-          shrinkWrap: true,
-          physics: const NeverScrollableScrollPhysics(),
-          mainAxisSpacing: S.x3,
-          crossAxisSpacing: S.x3,
-          childAspectRatio: bigText(c) ? 1.0 : 1.35,
-          children: [
-            for (final (i, card) in cards.indexed)
-              _Appear(
-                delay: Duration(milliseconds: 60 * i),
-                child: _StarterCard(
-                  icon: card.icon,
-                  color: card.color,
-                  title: card.title,
-                  prompt: card.prompt,
-                  onTap: () => _send(card.prompt),
-                ),
+        // Two cards per row, each row as tall as its taller card: a fixed
+        // aspect ratio clipped the text at large type sizes.
+        for (var r = 0; r < cards.length; r += 2)
+          Padding(
+            padding: EdgeInsets.only(top: r == 0 ? 0 : S.x3),
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var i = r; i < r + 2; i++) ...[
+                    if (i > r) const SizedBox(width: S.x3),
+                    Expanded(
+                      child: i < cards.length
+                          ? _Appear(
+                              delay: Motion.stagger * i,
+                              child: _StarterCard(
+                                icon: cards[i].icon,
+                                color: cards[i].color,
+                                title: cards[i].title,
+                                prompt: cards[i].prompt,
+                                onTap: () => _send(cards[i].prompt),
+                              ),
+                            )
+                          : const SizedBox.shrink(),
+                    ),
+                  ],
+                ],
               ),
-          ],
-        ),
+            ),
+          ),
         const SizedBox(height: S.x3),
         _Appear(
-          delay: Duration(milliseconds: 60 * cards.length),
+          delay: Motion.stagger * cards.length,
           child: _StarterCard(
             icon: LucideIcons.sunrise,
             color: C.yellow,
@@ -852,12 +865,12 @@ class _CoachScreenState extends State<CoachScreen> {
           final listening = _voice.listening;
           final hasText = _input.text.trim().isNotEmpty;
           return AnimatedContainer(
-            duration: const Duration(milliseconds: 220),
+            duration: motion(c, Motion.base),
             curve: Curves.easeOutCubic,
             padding: const EdgeInsets.fromLTRB(S.x4, 4, 5, 4),
             decoration: BoxDecoration(
               color: p.card,
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: R.rXxl,
               border: Border.all(
                 color: listening ? p.on(kCoachAccent).withValues(alpha: .6) : p.line,
               ),
@@ -875,6 +888,7 @@ class _CoachScreenState extends State<CoachScreen> {
                             label: l?.coachAskLabel ?? 'Ask the coach',
                             textField: true,
                             child: TextField(
+                              onTapOutside: (_) => FocusScope.of(c).unfocus(),
                               controller: _input,
                               minLines: 1,
                               maxLines: 6,
@@ -910,7 +924,7 @@ class _CoachScreenState extends State<CoachScreen> {
                   onTap: _busy ? null : _toggleVoice,
                 ),
                 AnimatedSize(
-                  duration: const Duration(milliseconds: 200),
+                  duration: motion(c, Motion.base),
                   curve: Curves.easeOutCubic,
                   child: hasText || _busy
                       ? Padding(
@@ -946,11 +960,11 @@ class _Appear extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    final total = const Duration(milliseconds: 320) + delay;
+    final total = Motion.enter + delay;
     final start = delay.inMilliseconds / total.inMilliseconds;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: MediaQuery.disableAnimationsOf(c) ? Duration.zero : total,
+      duration: motion(c, total),
       builder: (_, t, child) {
         final v = Curves.easeOutCubic.transform(((t - start) / (1 - start)).clamp(0.0, 1.0));
         return Opacity(
@@ -971,16 +985,12 @@ class _CoachOrb extends StatefulWidget {
 }
 
 class _CoachOrbState extends State<_CoachOrb> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+  late final _c = AnimationController(vsync: this, duration: Motion.orb);
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat(reverse: true);
-    }
+    Motion.loop(_c, enabled: Motion.enabled(context), reverse: true);
   }
 
   @override
@@ -994,6 +1004,7 @@ class _CoachOrbState extends State<_CoachOrb> with SingleTickerProviderStateMixi
         animation: _c,
         builder: (_, _) {
           final t = Curves.easeInOut.transform(_c.value);
+          final p = P.of(c);
           return Container(
             width: 72,
             height: 72,
@@ -1010,8 +1021,8 @@ class _CoachOrbState extends State<_CoachOrb> with SingleTickerProviderStateMixi
                 ),
               ],
             ),
-            child: const Center(
-              child: Icon(LucideIcons.sparkles, color: Colors.white, size: 30),
+            child: Center(
+              child: Icon(LucideIcons.sparkles, color: p.inkOnFill, size: 30),
             ),
           );
         },
@@ -1040,7 +1051,7 @@ class _StarterCard extends StatelessWidget {
     final badge = Container(
       width: 36,
       height: 36,
-      decoration: BoxDecoration(color: p.wash(color), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: p.wash(color), borderRadius: R.rSm),
       child: Center(child: HealthIcon(icon, size: 19, color: p.on(color))),
     );
     final text = Column(
@@ -1053,7 +1064,7 @@ class _StarterCard extends StatelessWidget {
             style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
         const SizedBox(height: 2),
         Text(prompt,
-            maxLines: 2,
+            maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: F.cap.copyWith(color: p.ink3, height: 1.3)),
       ],
@@ -1065,7 +1076,7 @@ class _StarterCard extends StatelessWidget {
         padding: const EdgeInsets.all(S.x4),
         decoration: BoxDecoration(
           color: p.card,
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: R.rLg,
           border: Border.all(color: p.line),
         ),
         child: wide
@@ -1077,8 +1088,7 @@ class _StarterCard extends StatelessWidget {
               ])
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [badge, text],
+                children: [badge, const SizedBox(height: S.x3), text],
               ),
       ),
     );
@@ -1103,18 +1113,18 @@ class _RoundButton extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final bg = !filled ? Colors.transparent : (color ?? (onTap == null ? p.card2 : p.ink));
-    final fg = filled ? (color != null ? Colors.white : (onTap == null ? p.ink3 : p.onInk)) : p.ink2;
+    final fg = filled ? (color != null ? p.inkOnFill : (onTap == null ? p.ink3 : p.onInk)) : p.ink2;
     return Pressable(
       semanticLabel: semanticLabel,
       onTap: onTap,
       child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
+        duration: motion(c, Motion.base),
         width: 40,
         height: 40,
         decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
         child: Center(
           child: AnimatedSwitcher(
-            duration: const Duration(milliseconds: 160),
+            duration: motion(c, Motion.fast),
             transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
             child: HealthIcon(icon, key: ValueKey(icon), size: 19, color: fg),
           ),
@@ -1141,13 +1151,13 @@ class _Waveform extends StatelessWidget {
         children: [
           for (var i = 0; i < bars; i++)
             AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
+              duration: motion(c, Motion.fast),
               margin: const EdgeInsets.symmetric(horizontal: 1.5),
               width: 3,
               height: 4 + 22 * level * (0.35 + 0.65 * ((i * 7919) % 13) / 12),
               decoration: BoxDecoration(
                 color: p.on(kCoachAccent),
-                borderRadius: BorderRadius.circular(2),
+                borderRadius: R.rDot,
               ),
             ),
           const SizedBox(width: S.x3),
@@ -1170,8 +1180,13 @@ class _TypingIndicator extends StatefulWidget {
 }
 
 class _TypingIndicatorState extends State<_TypingIndicator> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))
-    ..repeat();
+  late final _c = AnimationController(vsync: this, duration: Motion.typing);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    Motion.loop(_c, enabled: Motion.enabled(context));
+  }
 
   @override
   void dispose() {
@@ -1212,7 +1227,7 @@ class _TypingIndicatorState extends State<_TypingIndicator> with SingleTickerPro
             const SizedBox(width: S.x2),
             Expanded(
               child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
+                duration: motion(c, Motion.base),
                 child: Text(widget.status!,
                     key: ValueKey(widget.status),
                     overflow: TextOverflow.ellipsis,
@@ -1251,7 +1266,7 @@ class _Bubble extends StatelessWidget {
             ),
             decoration: BoxDecoration(
               color: p.card2,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: R.rLg,
             ),
             child: Text(
               item.text ?? '',

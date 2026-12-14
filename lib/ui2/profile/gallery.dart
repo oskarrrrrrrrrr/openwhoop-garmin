@@ -58,6 +58,7 @@ import '../screens/calendar_week_chart.dart';
 import '../screens/night_signal_charts.dart';
 import '../screens/slot_scrub.dart';
 import '../screens/whoop_band_card.dart';
+import '../screens/coach_interactive_view.dart' show CoachInteractive;
 import '../screens/whoop_screenshot.dart';
 import '../screens/phenotypic_age_screen.dart';
 import '../activity/growth_review.dart';
@@ -428,6 +429,28 @@ Map<String, Widget> componentCases() => {
       'apple_segmented': StatefulBuilder(builder: (c, setState) => AppleSegmented(
           items: const ['Today', 'Week', 'Goals'], index: 0, onTap: (_) {})),
       'link_row': const LinkRow('Help and guides', icon: LucideIcons.circleHelp, onTap: _noop),
+      // The coach's tappable answers: a row of chips and a stack of cards, the
+      // longest labels the parser lets through, so the 3.1x sweep sees them.
+      'coach_interactive': Column(children: [
+        CoachInteractive(spec: const {
+          'type': 'choices',
+          'title': 'What should we look at?',
+          'options': [
+            {'label': 'Sleep this week', 'icon': 'moon'},
+            {'label': 'Why is my recovery low today?', 'icon': 'heart'},
+            'Plan tomorrow',
+          ],
+        }, onPick: (_) {}),
+        CoachInteractive(spec: const {
+          'type': 'cards',
+          'cards': [
+            {'title': 'Resting heart rate', 'value': '52 bpm', 'tone': 'good',
+              'body': 'Two beats under your 30-day average.', 'icon': 'heart'},
+            {'title': 'Sleep debt', 'value': '1 h 40 min', 'tone': 'warn',
+              'body': 'Three short nights in a row.', 'icon': 'moon'},
+          ],
+        }, onPick: null),
+      ]),
       // Past five destinations the row scrolls, with its edge hint.
       'sub_tabs_scrolling': SubTabs(
           const ['Day', 'Week', 'Month', 'Quarter', 'Year', 'All'], 0, (_) {},

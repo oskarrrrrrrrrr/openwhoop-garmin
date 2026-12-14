@@ -74,7 +74,12 @@ class _LocalCoachScreenState extends State<_LocalCoachScreen> {
                     style: F.body.copyWith(color: p.ink),
                   ),
                 TextButton(
-                  onPressed: () => setState(() => _week = _read()),
+                  onPressed: () {
+                    final next = _read();
+                    setState(() {
+                      _week = next;
+                    });
+                  },
                   child: Text(de ? 'Neu laden' : 'Reload'),
                 ),
               ],

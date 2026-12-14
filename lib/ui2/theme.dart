@@ -468,6 +468,30 @@ class Motion {
 
   static const guidePlanInterval = Duration(milliseconds: 50);
 
+  /// A message or starter card settling into the coach transcript.
+  static const enter = Duration(milliseconds: 320);
+
+  /// The offset between consecutive starter cards as they appear.
+  static const stagger = Duration(milliseconds: 60);
+
+  /// One slow breath of the coach's orb (forward, then back).
+  static const orb = Duration(seconds: 3);
+
+  /// One cycle of the coach's three "thinking" dots.
+  static const typing = Duration(milliseconds: 1100);
+
+  /// Runs [clock] as an ambient loop while [enabled], and parks it otherwise.
+  /// The one sanctioned way to loop outside the guide pulse: a screen calls it
+  /// from `didChangeDependencies` with `Motion.enabled(context)`, so reduced
+  /// motion stops the loop instead of merely shortening it.
+  static void loop(AnimationController clock, {required bool enabled, bool reverse = false}) {
+    if (enabled) {
+      if (!clock.isAnimating) clock.repeat(reverse: reverse);
+    } else {
+      clock.stop();
+    }
+  }
+
   /// The guide's auto-scroll to a target that is off screen (owner, round 4: ~600 ms,
   /// ease-in-out). Passed through [motion], so reduced motion jumps.
   static const guideScroll = Duration(milliseconds: 600);

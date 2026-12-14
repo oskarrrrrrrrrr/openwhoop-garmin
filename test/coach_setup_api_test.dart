@@ -63,8 +63,21 @@ Future<void> _preset(WidgetTester tester, String name) async {
   await tester.pumpAndSettle();
 }
 
+/// The setup form is a lazy list: a field below the fold is not built until
+/// scrolled to, so scroll like a user instead of assuming it exists.
+Future<void> _reveal(WidgetTester tester, Finder target) async {
+  if (target.evaluate().isEmpty) {
+    await tester.scrollUntilVisible(
+      target,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+  }
+  await tester.ensureVisible(target);
+}
+
 Future<void> _enter(WidgetTester tester, String label, String value) async {
-  await tester.ensureVisible(_textField(label));
+  await _reveal(tester, _textField(label));
   await tester.pumpAndSettle();
   await tester.enterText(_textField(label), value);
   await tester.pumpAndSettle();
@@ -72,7 +85,7 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
 
 Future<void> _save(WidgetTester tester) async {
   tester.testTextInput.hide();
-  await tester.ensureVisible(find.text('Save'));
+  await _reveal(tester, find.text('Save'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();

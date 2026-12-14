@@ -1,6 +1,11 @@
-// Native dictation for the coach composer: Apple's Speech framework on iOS
-// (on-device where the language supports it), Android's recognizer elsewhere.
-// Nothing is recorded or stored; partial transcripts stream into the field.
+// Native dictation for the coach composer: Apple's Speech framework on iOS,
+// Android's recognizer elsewhere. Recognition is not forced on-device, so the
+// platform may send the audio to Apple (or Google) for transcription — the
+// permission texts in ios/Runner/*.lproj/InfoPlist.strings say so. This app
+// records and stores nothing; partial transcripts stream into the field.
+//
+// Lives outside lib/ui2 because it is a service, not a widget: its timeouts
+// are recognition limits, not animation durations.
 
 import 'dart:async';
 

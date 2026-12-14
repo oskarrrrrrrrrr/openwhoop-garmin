@@ -369,8 +369,7 @@ class _BarColumn extends StatelessWidget {
           formatted,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: F.cap.copyWith(
-            fontSize: 10,
+          style: F.over.copyWith(
             color: isLatest ? p.ink : p.ink3,
             fontWeight: isLatest ? FontWeight.w700 : FontWeight.w500,
           ),
@@ -387,7 +386,7 @@ class _BarColumn extends StatelessWidget {
                   color: value == null
                       ? p.line
                       : (isLatest ? color : color.withValues(alpha: 0.55)),
-                  borderRadius: BorderRadius.circular(5),
+                  borderRadius: R.rDot,
                 ),
               ),
             ),
@@ -398,7 +397,7 @@ class _BarColumn extends StatelessWidget {
           label,
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
-          style: F.cap.copyWith(fontSize: 10, color: p.ink3),
+          style: F.over.copyWith(color: p.ink3, fontWeight: FontWeight.w500),
         ),
       ],
     );
@@ -456,7 +455,7 @@ class _PeriodSummaryCard extends StatelessWidget {
             if (spread != null)
               Text(
                 'P10–90: $spread',
-                style: F.cap.copyWith(fontSize: 10, color: p.ink3),
+                style: F.over.copyWith(color: p.ink3, fontWeight: FontWeight.w500),
               ),
           ],
         ),

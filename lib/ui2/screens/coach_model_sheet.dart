@@ -172,7 +172,7 @@ class _ModelSheetState extends State<_ModelSheet> {
         return Stack(
           children: [
             AnimatedPositioned(
-              duration: const Duration(milliseconds: 260),
+              duration: motion(context, Motion.slow),
               curve: Curves.easeOutCubic,
               left: w * i,
               top: 0,
@@ -227,11 +227,11 @@ class _ModelSheetState extends State<_ModelSheet> {
           semanticLabel: id,
           onTap: cfg.usesApple ? null : () => _pick(id),
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
+            duration: motion(context, Motion.base),
             padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
             decoration: BoxDecoration(
               color: selected ? p.wash(_accent) : p.bg,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: R.rLg,
               border: Border.all(color: selected ? p.on(_accent).withValues(alpha: .5) : p.line),
             ),
             child: Row(
@@ -248,7 +248,7 @@ class _ModelSheetState extends State<_ModelSheet> {
                   ),
                 ),
                 AnimatedOpacity(
-                  duration: const Duration(milliseconds: 180),
+                  duration: motion(context, Motion.base),
                   opacity: selected ? 1 : 0,
                   child: HealthIcon(LucideIcons.circleCheck, size: 22, color: p.on(_accent)),
                 ),
@@ -297,7 +297,7 @@ class _ModelSheetState extends State<_ModelSheet> {
                       style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
                   const Spacer(),
                   AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 180),
+                    duration: motion(context, Motion.base),
                     child: Text(_effortLabels[effortIndex],
                         key: ValueKey(effortIndex),
                         style: F.body.copyWith(

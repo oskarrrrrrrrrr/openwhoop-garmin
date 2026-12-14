@@ -349,8 +349,9 @@ void main() {
         final menu = find.byWidgetPredicate(
           (w) => w is Pressable && w.semanticLabel == l.coachMenuSemantic,
         );
-        await _waitFor(t, find.text(l.coachIntroBody));
-        final history = find.descendant(of: menu, matching: find.text(l.workoutTabHistory));
+        // The empty chat greets; history is the header's clock icon.
+        await _waitFor(t, find.text('Was möchtest du wissen?'));
+        final history = menu;
         expect(history.hitTestable(), findsOneWidget);
         _measure(t, 'N07-$suffix history', history);
         await _capture(t, key, 'N07-einstieg-$suffix');
@@ -362,6 +363,9 @@ void main() {
         await settleLiveGuide(t);
         await _waitFor(t, find.text(_answer, findRichText: true));
         await _capture(t, key, 'N07-gespraech-$suffix');
+        // With a chat open, the briefing lives in the history menu.
+        await t.tap(menu.hitTestable());
+        await settleLiveGuide(t);
         await t.tap(find.text(l.supplementMorningBriefing0da62b).hitTestable());
         await settleLiveGuide(t);
         expect(
