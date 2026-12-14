@@ -20,6 +20,38 @@ abstract interface class HrvStatusBandSource {
   Future<Map<String, NormalBand>> bands(String from, String to);
 }
 
+/// Garmin's own balanced HRV range, from the `hrv_baseline_balanced_low` /
+/// `hrv_baseline_balanced_upper` rows the Garmin ingest stores (PS-07). A day
+/// without both edges, or with an empty range, has no band. Band-only users
+/// have no rows, so the screen keeps its local range for them.
+class StoredHrvStatusBands implements HrvStatusBandSource {
+  const StoredHrvStatusBands();
+
+  static const lowKey = 'hrv_baseline_balanced_low';
+  static const highKey = 'hrv_baseline_balanced_upper';
+
+  @override
+  Future<Map<String, NormalBand>> bands(String from, String to) async {
+    final db = await LocalDb.instance;
+    final rows = await db.rawQuery(
+      'SELECT date, key, value FROM metric_series '
+      'WHERE key IN (?, ?) AND date >= ? AND date <= ? AND value IS NOT NULL',
+      [lowKey, highKey, from, to],
+    );
+    final lo = <String, double>{}, hi = <String, double>{};
+    for (final r in rows) {
+      final d = r['date'], k = r['key'], v = r['value'];
+      if (d is! String || v is! num || !v.isFinite) continue;
+      (k == lowKey ? lo : hi)[d] = v.toDouble();
+    }
+    return {
+      for (final MapEntry(key: d, value: l) in lo.entries)
+        if (hi[d] case final h? when h > l)
+          d: NormalBand((l + h) / 2, (h - l) / 2),
+    };
+  }
+}
+
 /// One bounded query over `metric_series`: five keys, the last
 /// [TrendData.lookbackDays] days. Three years of history stay a few thousand
 /// rows because the longest range never needs more than two years plus the

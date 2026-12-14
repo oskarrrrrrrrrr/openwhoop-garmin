@@ -4691,5 +4691,6 @@
   "fitnessAgeUnavailableForAge": "Das Fitnessalter ist für dein Alter nicht verfügbar. Es gilt für 18 bis 110 Jahre.",
   "fitnessAgeClampedNote": "Angezeigt mit dem niedrigsten Alter, das die Schätzung abdeckt: 18.",
   "morningBriefingBodyCheckYellow": "Körper-Check: Dein Körper ist unter Last, behalte es im Blick.",
-  "morningBriefingBodyCheckRed": "Körper-Check: Mehrere Nachtwerte liegen deutlich außerhalb deines üblichen Bereichs, lass es heute ruhig angehen."
+  "morningBriefingBodyCheckRed": "Körper-Check: Mehrere Nachtwerte liegen deutlich außerhalb deines üblichen Bereichs, lass es heute ruhig angehen.",
+  "trendsHrvGarminRangeNote": "Der Bereich ist Garmins ausgeglichener Bereich für deine HRV."
 }

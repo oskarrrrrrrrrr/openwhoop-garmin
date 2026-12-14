@@ -20139,5 +20139,6 @@
   "morningBriefingBodyCheckYellow": "Body check: your body is under some strain, keep an eye on it.",
   "@morningBriefingBodyCheckYellow": {"description": "Morning briefing rule text when the night's Körper-Check light is yellow. Calm, no diagnosis."},
   "morningBriefingBodyCheckRed": "Body check: several overnight values are well outside your usual range, so take it easy today.",
-  "@morningBriefingBodyCheckRed": {"description": "Morning briefing rule text when the night's Körper-Check light is red. Calm, no diagnosis."}
+  "@morningBriefingBodyCheckRed": {"description": "Morning briefing rule text when the night's Körper-Check light is red. Calm, no diagnosis."},
+  "trendsHrvGarminRangeNote": "The band is Garmin's balanced range for your HRV."
 }

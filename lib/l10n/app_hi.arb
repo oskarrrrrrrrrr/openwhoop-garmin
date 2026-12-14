@@ -4691,5 +4691,6 @@
   "fitnessAgeUnavailableForAge": "आपकी आयु के लिए फ़िटनेस आयु उपलब्ध नहीं है। यह 18 से 110 वर्ष तक लागू है।",
   "fitnessAgeClampedNote": "अनुमान की न्यूनतम आयु, 18, पर दिखाया गया है।",
   "morningBriefingBodyCheckYellow": "शरीर जाँच: आपके शरीर पर दबाव है, नज़र रखें।",
-  "morningBriefingBodyCheckRed": "शरीर जाँच: रात के कई मान आपकी सामान्य सीमा से काफ़ी बाहर हैं, आज आराम से रहें।"
+  "morningBriefingBodyCheckRed": "शरीर जाँच: रात के कई मान आपकी सामान्य सीमा से काफ़ी बाहर हैं, आज आराम से रहें।",
+  "trendsHrvGarminRangeNote": "यह पट्टी आपकी HRV के लिए Garmin की संतुलित सीमा है।"
 }

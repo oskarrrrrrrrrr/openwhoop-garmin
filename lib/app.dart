@@ -1,5 +1,6 @@
 import 'ui2/screens/trends/trends_screen.dart';
-import 'ui2/screens/trends/trends_source.dart' show StoredChangePoints;
+import 'ui2/screens/trends/trends_source.dart'
+    show StoredChangePoints, StoredHrvStatusBands;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -782,6 +783,7 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
           onSleep: () => _go(ShellDomain.sleep),
           onHealth: () => _go(ShellDomain.health),
           changePoints: const StoredChangePoints(),
+          hrvStatusBand: const StoredHrvStatusBands(),
         ),
         ShellDomain.coach => const CoachScreen(),
       },

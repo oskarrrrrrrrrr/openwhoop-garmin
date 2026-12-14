@@ -69,17 +69,37 @@ class _View {
     : windows = {for (final m in TrendMetric.values) m: l.data.window(m, days)},
       scatter = l.data.strainVsRecovery(days),
       week = [for (final m in TrendMetric.values) l.data.weekCompare(m)],
-      hrvBand = l.bands == null
-          ? l.data.hrvBand(days)
-          : [for (final d in TrendData.labels(l.data.today, days)) l.bands![d]],
+      _band = _hrvBand(l, days),
       shifts = _shifts(l, days);
 
   final int days;
   final Map<TrendMetric, TrendWindow> windows;
   final List<StrainRecovery> scatter;
   final List<WeekCompare> week;
-  final List<NormalBand?> hrvBand;
+  final ({List<NormalBand?> band, bool external}) _band;
   final List<ChangePoint> shifts;
+
+  List<NormalBand?> get hrvBand => _band.band;
+
+  /// Whether [hrvBand] is the external (Garmin) band, not the local one.
+  bool get externalBand => _band.external;
+
+  /// The external band when it has at least one day in this range (a day it
+  /// has no band for then abstains), else the local rolling normal range.
+  /// Never mixed per day: two definitions on one chart would read as a jump.
+  static ({List<NormalBand?> band, bool external}) _hrvBand(
+    _Loaded l,
+    int days,
+  ) {
+    final ext = l.bands;
+    if (ext != null) {
+      final out = [
+        for (final d in TrendData.labels(l.data.today, days)) ext[d],
+      ];
+      if (out.any((b) => b != null)) return (band: out, external: true);
+    }
+    return (band: l.data.hrvBand(days), external: false);
+  }
 
   static List<ChangePoint> _shifts(_Loaded l, int days) {
     final labels = TrendData.labels(l.data.today, days);
@@ -249,6 +269,7 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
                     key: ValueKey('trend-${m.name}'),
                     window: v.windows[m]!,
                     band: m == TrendMetric.hrv ? v.hrvBand : null,
+                    garminBand: m == TrendMetric.hrv && v.externalBand,
                     shifts: [
                       for (final c in v.shifts)
                         if (c.metric == m) c,
@@ -376,6 +397,7 @@ class _TrendCard extends StatelessWidget {
     super.key,
     required this.window,
     required this.band,
+    this.garminBand = false,
     required this.shifts,
     required this.selected,
     required this.onSelect,
@@ -383,6 +405,9 @@ class _TrendCard extends StatelessWidget {
 
   final TrendWindow window;
   final List<NormalBand?>? band;
+
+  /// [band] is Garmin's balanced HRV range, not the local 4-week range.
+  final bool garminBand;
   final List<ChangePoint> shifts;
   final int selected;
   final ValueChanged<int> onSelect;
@@ -424,7 +449,8 @@ class _TrendCard extends StatelessWidget {
     final dates = MaterialLocalizations.of(context);
     final notes = [
       if (dataAxis != null) l.trendsDaysWithData(window.current.n, days),
-      if (band != null && dataAxis != null) l.trendsNormalRangeNote,
+      if (band != null && dataAxis != null)
+        garminBand ? l.trendsHrvGarminRangeNote : l.trendsNormalRangeNote,
     ];
     final big = bigText(context);
 
