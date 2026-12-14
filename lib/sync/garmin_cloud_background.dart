@@ -10,11 +10,17 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'package:openstrap_analytics/garmin.dart' show GarminDayInput;
+
 import '../compute/derivation_engine.dart';
 import '../compute/profile.dart';
+import '../data/local_repository.dart';
+import '../data/local_repository_impl.dart';
 import '../import/garmin_ingest.dart';
+import '../integrations/garmin_activity_detail.dart' show GarminActivityDetail;
 import '../integrations/garmin_connect.dart';
 import '../state/wearable_preferences.dart';
+import 'garmin_post_sync.dart';
 import 'reset_gate.dart';
 
 /// Minimum gap between two background pulls. Garmin rarely has anything new
@@ -53,6 +59,21 @@ class GarminCloudSync {
 
   static void unlock() => _inFlight = false;
 
+  /// The read seam a background wake hands the widget refresh (no AppState).
+  @visibleForTesting
+  static LocalRepository Function(Profile profile) repoFor = (profile) =>
+      LocalRepositoryImpl(getProfileMap: () => profile.toMap());
+
+  /// Test seams: the due check, the Garmin Connect fetch and the ingest.
+  /// Null (the default) runs the real ones.
+  @visibleForTesting
+  static Future<bool> Function()? debugDue;
+  @visibleForTesting
+  static Future<List<GarminDayInput>> Function(int days)? debugFetchDays;
+  @visibleForTesting
+  static Future<GarminIngestResult> Function(List<GarminDayInput> days)?
+  debugIngest;
+
   /// Called after a background pull wrote days, so a live UI can reload.
   static VoidCallback? onBackgroundSynced;
 
@@ -72,40 +93,61 @@ class GarminCloudSync {
       final prefs = WearablePreferences.instance;
       await prefs.load();
       final client = GarminConnectClient.instance;
-      await client.load();
-      if (!garminBackgroundDue(
-        signedIn: client.signedIn,
-        authFailed: client.authFailed,
-        source: prefs.source,
-        lastSyncMs: client.lastSyncMs,
-        nowMs: DateTime.now().millisecondsSinceEpoch,
-      )) {
-        return null;
-      }
+      final due = debugDue != null
+          ? await debugDue!()
+          : await () async {
+              await client.load();
+              return garminBackgroundDue(
+                signedIn: client.signedIn,
+                authFailed: client.authFailed,
+                source: prefs.source,
+                lastSyncMs: client.lastSyncMs,
+                nowMs: DateTime.now().millisecondsSinceEpoch,
+              );
+            }();
+      if (!due) return null;
       if (!tryLock()) return null;
       try {
-        final existing = await GarminIngest.existingGarminActivityIds();
-        final fetched = await client
-            .fetchRecentDays(
-              days: days,
-              strictNocturnalOnly: prefs.strictNocturnalOnly,
-              skipActivityIds: existing,
-            )
-            .timeout(budget);
-        if (ResetGate.changedSince(generation)) return null;
-        final res = await GarminIngest.ingestDays(
-          fetched.days,
-          profile: profile,
-          engine: engine,
-          mergeWithLocalCache: true,
-        );
-        if (res.daysWritten + res.daysSkippedMeasured > 0) {
-          await client.recordSyncSuccess(
+        final List<GarminDayInput> fetchedDays;
+        Future<void> Function()? recordSuccess;
+        var activityDetails = const <String, GarminActivityDetail>{};
+        final fake = debugFetchDays;
+        if (fake != null) {
+          fetchedDays = await fake(days).timeout(budget);
+        } else {
+          final existing = await GarminIngest.existingGarminActivityIds();
+          final fetched = await client
+              .fetchRecentDays(
+                days: days,
+                strictNocturnalOnly: prefs.strictNocturnalOnly,
+                skipActivityIds: existing,
+              )
+              .timeout(budget);
+          fetchedDays = fetched.days;
+          activityDetails = fetched.activityDetails;
+          recordSuccess = () => client.recordSyncSuccess(
             watchModel: fetched.meta.watchModel,
             diagnostics: fetched.diagnostics,
           );
+        }
+        if (ResetGate.changedSince(generation)) return null;
+        final res =
+            await (debugIngest?.call(fetchedDays) ??
+                GarminIngest.ingestDays(
+                  fetchedDays,
+                  profile: profile,
+                  engine: engine,
+                  mergeWithLocalCache: true,
+                  activityDetails: activityDetails,
+                ));
+        if (res.daysWritten + res.daysSkippedMeasured > 0) {
+          await recordSuccess?.call();
           onBackgroundSynced?.call();
         }
+        // The night landed without the app open: widget + "recovery ready"
+        // push now, not at the next foreground (no derive pass carries them
+        // for a Garmin day). Same guard as the foreground path.
+        await GarminPostSync.afterSync(res, repo: repoFor(profile));
         debugPrint('[garmin-bg] wrote ${res.daysWritten} day(s)');
         return res;
       } finally {

@@ -997,6 +997,12 @@ bool isGuideChromeWidget(Widget w) =>
   return (top: top, bottom: bottom);
 }
 
+/// What a [Text] says to a screen reader: its `semanticsLabel` when it has one
+/// (Section and ScreenTitle draw "TIME IN ZONES" and speak "Time in zones"),
+/// else the words it draws.
+String _spoken(Text w) =>
+    (w.semanticsLabel ?? w.data ?? w.textSpan?.toPlainText() ?? '').trim();
+
 /// What a screen reader gets for something that stays readable while the rest
 /// of the screen is excluded: its words, whether it is a button, and what a
 /// double-tap does.
@@ -1216,7 +1222,7 @@ class SkeletonizeState extends State<Skeletonize> {
       for (final c in onstageElements(e)) {
         final w = c.widget;
         if (w is Text) {
-          final t = (w.data ?? w.textSpan?.toPlainText() ?? '').trim();
+          final t = _spoken(w);
           if (t.isNotEmpty) parts.add(t);
         }
       }
@@ -1243,7 +1249,7 @@ class SkeletonizeState extends State<Skeletonize> {
         return;
       }
       if (w is Text) {
-        take(e, (w.data ?? w.textSpan?.toPlainText() ?? '').trim(), false, null);
+        take(e, _spoken(w), false, null);
         return;
       }
       e.debugVisitOnstageChildren(walk);

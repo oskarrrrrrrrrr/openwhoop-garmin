@@ -22,9 +22,15 @@ Matrix4 _toRoot(RenderObject box, RenderObject root) { final inv = Matrix4.copy(
 /// root" the plan promises), honouring transforms.
 Rect skLocalRect(WidgetTester t, Finder f, Finder root) { final box = t.renderObject<RenderBox>(f); return MatrixUtils.transformRect(
       _toRoot(box, t.renderObject(root)), Offset.zero & box.size); }
+/// The paragraph a Text draws. A Text with a `semanticsLabel` (the upper-cased
+/// Section/ScreenTitle headings) renders a Semantics wrapper first, so the
+/// paragraph is its descendant rather than the Text's own render object.
+RenderParagraph _paragraphOf(WidgetTester t, Finder f) { final ro = t.renderObject(f); if (ro is RenderParagraph) return ro; RenderParagraph? found;
+  void visit(RenderObject c) { if (found != null) return; if (c is RenderParagraph) { found = c; } else { c.visitChildren(visit); } }
+  ro.visitChildren(visit); return found ?? (throw StateError('no RenderParagraph under $f')); }
 /// One rect per laid-out LINE of the Text found by [f], in [root]'s local
 /// space. Boxes of one line (several spans) are merged. Empty text -> none.
-List<Rect> skLineRects(WidgetTester t, Finder f, Finder root) { final para = t.renderObject<RenderParagraph>(f);
+List<Rect> skLineRects(WidgetTester t, Finder f, Finder root) { final para = _paragraphOf(t, f);
   final len = para.text.toPlainText().length; if (len == 0) return const [];
   final boxes = para.getBoxesForSelection(TextSelection(baseOffset: 0, extentOffset: len)); final byLine = <int, Rect>{};
   for (final b in boxes) { final r = Rect.fromLTRB(b.left, b.top, b.right, b.bottom); if (r.width <= 0 || r.height <= 0) continue;

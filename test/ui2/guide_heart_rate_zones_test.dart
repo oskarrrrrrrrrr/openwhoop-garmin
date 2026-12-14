@@ -11,7 +11,7 @@ import 'package:openstrap_edge/l10n/app_localizations.dart'; import 'package:ope
 import 'package:openstrap_edge/ui2/activity/zones.dart'; import 'package:openstrap_edge/ui2/guides/guide.dart';
 import 'package:openstrap_edge/ui2/guides/guide_heart_rate_zones.dart'; import 'package:openstrap_edge/ui2/guides/guide_target.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart'; import 'package:openstrap_edge/ui2/skeleton/skeleton.dart'; import 'package:openstrap_edge/ui2/ui2.dart';
-import '../support/guide_demo_data.dart'; import '../support/guide_demo_screens.dart'; import '../support/guide_view.dart'; import '../support/skeleton_fixture.dart';
+import '../support/guide_demo_data.dart'; import '../support/guide_demo_screens.dart'; import '../support/guide_view.dart'; import '../support/shown_text.dart'; import '../support/skeleton_fixture.dart';
 const _root = ValueKey('root'); List<GuideStep> _steps() => switch (heartRateZonesGuide.variantFor(BandGeneration.whoop4)) {
       GuideVariantFound(:final variant) => variant.steps, GuideNoVariant() => fail('guide #1 must cover WHOOP 4'), };
 /// Pumps [step]'s screen (or [screen]) filling a [w] x [h] root, in [locale].
@@ -143,7 +143,7 @@ void main() { setUpAll(() async { TestWidgetsFlutterBinding.ensureInitialized();
       // why: pinned decision - step 3 keeps "Your zones" (alsoKeep) though the target (the link) is outside that Section.
       final l = lookupAppLocalizations(const Locale('en')); final step = _steps()[2]; final root = await _pumpScreen(t, step);
       final plan = _plan(t, step, root, l); final yours = skLocalRect(
-          t, find.ancestor(of: find.text(l.activityZonesYourZonesSection), matching: find.byType(Section)).first, find.byKey(_root));
+          t, find.ancestor(of: findShown(l.activityZonesYourZonesSection), matching: find.byType(Section)).first, find.byKey(_root));
       final link = skLocalRect(t, find.text(l.activityZonesSetYourOwnLink), find.byKey(_root));
       _expectUntouched(plan, yours, 'the "Your zones" Section'); _expectUntouched(plan, link, 'the link');
       expect(plan, isNotEmpty, reason: 'something (the ceiling card) is still skeletonized');

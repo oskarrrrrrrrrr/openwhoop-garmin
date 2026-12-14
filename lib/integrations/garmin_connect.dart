@@ -28,6 +28,8 @@ import 'package:http/http.dart' as http;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'garmin_activity_detail.dart';
+
 class GarminAuthException implements Exception {
   final String message;
   final int? statusCode;
@@ -1104,6 +1106,7 @@ class GarminConnectClient extends ChangeNotifier {
       List<GarminDayInput> days,
       GarminUserMeta meta,
       GarminSyncDiagnostics diagnostics,
+      Map<String, GarminActivityDetail> activityDetails,
     })
   >
   fetchRecentDays({
@@ -1126,6 +1129,9 @@ class GarminConnectClient extends ChangeNotifier {
 
     // 1. Fetch activities in the date range (+ 1-Hz HR streams for new ones).
     final workoutsByDate = <String, List<GarminWorkoutInput>>{};
+    // Series + list fields per activityId. No entry for an id in
+    // [skipActivityIds]: its stored series must not be replaced by an empty one.
+    final activityDetails = <String, GarminActivityDetail>{};
     var workoutsFetched = 0;
     final rawActs = await _tolerantEndpoint(
       'activities',
@@ -1168,6 +1174,19 @@ class GarminConnectClient extends ChangeNotifier {
           );
           if (det is Map<String, dynamic>) {
             hrSeries.addAll(_extractActivityHr(det));
+          }
+          // Only a detail with samples is kept: a failed or empty response
+          // must not mark the activity as fetched (it is retried next sync)
+          // nor replace a stored series.
+          try {
+            final d = activityDetailFromResponse(
+              actId,
+              act.cast<String, dynamic>(),
+              det,
+            );
+            if (d != null) activityDetails[actId] = d;
+          } catch (e) {
+            partialErrors.add('activity_detail@$dayKey:parse');
           }
         }
         workoutsFetched++;
@@ -1330,7 +1349,12 @@ class GarminConnectClient extends ChangeNotifier {
       partialErrors: List<String>.unmodifiable(partialErrors),
     );
     // AppState records success only after the local import completes.
-    return (days: out, meta: meta, diagnostics: diag);
+    return (
+      days: out,
+      meta: meta,
+      diagnostics: diag,
+      activityDetails: activityDetails,
+    );
   }
 
   /// Fetch an endpoint with partial-failure tolerance:
@@ -1381,6 +1405,24 @@ class GarminConnectClient extends ChangeNotifier {
       call,
     );
     return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// The detail to keep for one activity's `/details` response, or null when
+  /// the request failed or the response has no samples: such an activity is
+  /// not marked as fetched (retried next sync) and replaces no stored series.
+  @visibleForTesting
+  static GarminActivityDetail? activityDetailFromResponse(
+    String actId,
+    Map<String, dynamic> listItem,
+    Object? response,
+  ) {
+    if (response is! Map<String, dynamic>) return null;
+    final d = GarminActivityDetail.fromGarmin(
+      activityId: actId,
+      listItem: listItem,
+      details: response,
+    );
+    return d.samples.isEmpty ? null : d;
   }
 
   static List<GarminTimedValue> _extractActivityHr(

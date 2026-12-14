@@ -22,7 +22,7 @@ import 'package:openstrap_edge/ui2/guides/guide_catalogue.dart'; import 'package
 import 'package:openstrap_edge/ui2/profile/alarm.dart' show AlarmScreenView; import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/screens/detected_activities.dart' show DetectedActivitiesScreen; import 'package:openstrap_edge/ui2/screens/log_workout.dart' show LogWorkout;
 import 'package:openstrap_edge/ui2/screens/sleep_tab.dart' show SleepTab; import 'package:path/path.dart' as p; import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import '../support/guide_search.dart'; import '../support/live_guide_harness.dart';
+import '../support/guide_search.dart'; import '../support/live_guide_harness.dart'; import '../support/wearable_source.dart';
 /// One step on its real screen.
 class _Scene { final String guideId, stepId;
   /// The ONE real screen class the anchor and the target must be found inside.
@@ -61,7 +61,9 @@ final _tuesdayOn = fillDefaultAlarmSchedule([const AlarmScheduleEntry(weekday: 1
 GuideStep _stepOf(_Scene s) { final guide = kGuideCatalogue.firstWhere((e) => e.guide.id == s.guideId).guide;
   final variant = (guide.variantFor(null) as GuideVariantFound).variant; return variant.steps.firstWhere((x) => x.id == s.stepId); }
 Finder _printed(String label) => find.byWidgetPredicate( (w) => w is Text && (w.data ?? w.textSpan?.toPlainText() ?? '').trim().toLowerCase() == label.trim().toLowerCase());
-void main() { setUpAll(() async { sqfliteFfiInit(); databaseFactory = databaseFactoryFfi; await LocalDb.close();
+void main() {
+  // The battery walks the WHOOP band's screens (the alarm's door needs a paired band), not the Garmin default.
+  setUpAll(pinWhoopSource); setUpAll(() async { sqfliteFfiInit(); databaseFactory = databaseFactoryFfi; await LocalDb.close();
     LocalDb.dbName = 'guide_conformance_test.db'; final dir = await databaseFactory.getDatabasesPath();
     await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName)); }); tearDownAll(() async => LocalDb.close());
   test('CLAIM(guide-covered): the table covers exactly the catalogue\'s steps, once each', () {

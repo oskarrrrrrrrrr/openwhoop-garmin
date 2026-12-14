@@ -56,6 +56,8 @@ const Map<String, String> kPrefsNotBackedUp = {
   'garmin_watch_model': 'label read from the Garmin account signed in on this '
       'phone; it returns with the next sign-in',
   'garmin_last_sync_diag_json': 'diagnostics of this install’s last Garmin sync',
+  'garmin_detail_skipped_ids': 'activity IDs this phone already fetched for '
+      'band-measured days; a new phone fetches them once more',
   'alarm_fired_at': 'last fire event from the old band, not the chosen schedule',
   'smart_wake_fired_epoch': 'records that the early buzz fired for one arm on the old band; '
       'a restored latch would suppress the buzz on the next night\'s arm',

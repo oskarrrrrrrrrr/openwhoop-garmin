@@ -18021,5 +18021,16 @@
   "presentationCoachStatusZScores": "กำลังเทียบกับช่วงปกติของคุณ…",
   "presentationCoachStatusHunch": "กำลังตามสัญชาตญาณผ่าน HRV ของคุณ…",
   "presentationCoachStatusThread": "กำลังคลี่ปม…",
-  "settingsResetGarminWarning": "ลบข้อมูลแอปแล้ว แต่ไม่สามารถนำการลงชื่อเข้าใช้ Garmin ออกจากโทรศัพท์เครื่องนี้ได้ ลบทั้งหมดอีกครั้งเพื่อลองใหม่"
+  "settingsResetGarminWarning": "ลบข้อมูลแอปแล้ว แต่ไม่สามารถนำการลงชื่อเข้าใช้ Garmin ออกจากโทรศัพท์เครื่องนี้ได้ ลบทั้งหมดอีกครั้งเพื่อลองใหม่",
+  "garminDetailTime": "เวลา",
+  "garminDetailDistance": "ระยะทาง",
+  "garminDetailAvgPace": "เพซเฉลี่ย",
+  "garminDetailGain": "ความสูงที่ไต่ขึ้น",
+  "garminDetailPaceTitle": "เพซ",
+  "garminDetailCadenceTitle": "รอบขา",
+  "garminDetailEffectTitle": "ผลการฝึกของ Garmin",
+  "garminDetailAerobic": "แอโรบิก",
+  "garminDetailAnaerobic": "แอนแอโรบิก",
+  "garminDetailVo2max": "VO₂max จาก Garmin",
+  "garminDetailSource": "ตัวเลขจาก Garmin Connect ไม่ได้วัดโดยแอปนี้"
 }

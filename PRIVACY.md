@@ -43,7 +43,10 @@ over HTTPS. It exchanges the sign-in ticket with Garmin for access and refresh
 tokens stored using the platform secure storage. An imported token is verified
 against Garmin. This unofficial integration requests profile and device details,
 daily wellness, sleep, heart rate, HRV, respiration, training readiness and
-activities directly from Garmin. Foreground refresh can be disabled. ZIP import
+activities directly from Garmin. For each activity it also requests the
+recorded detail series (heart rate, speed, elevation and cadence), which
+includes the GPS route when your watch recorded one. Foreground refresh can be
+disabled. ZIP import
 is local and does not require a Garmin sign-in.
 
 The local database and a separate app-private history file store health
@@ -78,7 +81,8 @@ sync, the app's recent sync log and error records, and a screenshot if you add
 one. It contains no health data unless you switch on "Include the last 2 weeks
 of health data" or the screenshot you add shows some. That option is off every time and attaches a copy of your database
 cut down to the last 14 days of health data (your sleep, heart rate and other
-health data), plus your daily scores and settings. If that would make the
+health data, including the GPS routes of workouts from those days), plus your
+daily scores and settings. If that would make the
 report too big to upload (the limit is 95 MB), the second-by-second data
 covers fewer days (7, 3 or 1) and everything else keeps 14. A separate switch, "Full
 health database (share locally only)", also off every time, puts your whole
@@ -215,6 +219,10 @@ so to be specific about it:
   start it, and it goes where you send it — not to us.
 - **You can delete it.** Deleting a workout deletes its route with it, and
   uninstalling the App removes all of it immediately.
+- **Routes imported from Garmin Connect** are stored in the same local table
+  and follow the same rules. Signing out of Garmin does not remove them: an
+  imported route stays on your phone until you delete that workout (or reset
+  all data).
 
 You can decline or revoke location access at any time in your device settings.
 The App still records the workout — heart rate, duration, strain and the rest —

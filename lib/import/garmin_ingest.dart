@@ -25,16 +25,20 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:openstrap_analytics/garmin.dart';
-import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
+import 'package:openstrap_analytics/onehz.dart'
+    show IllnessState, RrSeries, Sex;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import '../compute/crossday_pipeline.dart' show sanitizeForJson;
 import '../compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOvernightGiveUpSec;
 import '../compute/profile.dart';
 import '../data/db.dart';
+import '../integrations/garmin_activity_detail.dart';
 import '../state/wearable_preferences.dart';
 
 class GarminCancelToken {
@@ -122,6 +126,7 @@ class GarminIngest {
     Set<String>? onlyWriteDates,
     GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
+    Map<String, GarminActivityDetail> activityDetails = const {},
   }) async {
     if (cancelToken?.isCancelled == true) {
       return const GarminIngestResult(
@@ -210,6 +215,7 @@ class GarminIngest {
       if (writeFilter != null && !writeFilter.contains(ev.date)) continue;
 
       if (await LocalDb.isMeasuredDay(ev.date)) {
+        await _rememberSkippedDetails(byDate[ev.date], activityDetails);
         daysSkippedMeasured++;
         onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
         continue;
@@ -226,6 +232,7 @@ class GarminIngest {
           readinessMode: effReadinessMode,
         );
       } on MeasuredDayConflict {
+        await _rememberSkippedDetails(inp, activityDetails);
         daysSkippedMeasured++;
         onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
         continue;
@@ -238,12 +245,34 @@ class GarminIngest {
         if (await _writeWorkout(ev.date, wi, w, rawW)) {
           workoutsWritten++;
         }
+        final rawId = w.id ?? rawW?.id;
+        final detail = rawId == null ? null : activityDetails[rawId];
+        // Never store a detail without samples: it would mark the activity
+        // as fetched and its series would never be retried.
+        if (detail != null && detail.samples.isNotEmpty) {
+          // Best effort: a detail that fails to store never fails the day.
+          try {
+            await LocalDb.putGarminActivityDetail(
+              '$workoutIdPrefix$rawId',
+              detail,
+            );
+          } catch (e) {
+            debugPrint('[garmin] activity detail $rawId not stored: $e');
+          }
+        }
       }
       onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
     }
 
     if (mergeWithLocalCache && !cancelled) {
       await _saveCachedDays(allDays);
+    }
+    if (!cancelled) {
+      await _saveHistoryInsights({
+        'latest_date': allDays.last.date,
+        'sleep_long_term': report.sleepLongTerm.toJson(),
+        'change_points': report.changePoints.toJson(),
+      });
     }
     if (daysWritten > 0 && engine != null) {
       await engine.finalizeImport(profile);
@@ -498,7 +527,8 @@ class GarminIngest {
       SELECT date, key, value FROM metric_series
       WHERE key IN (
         'rhr', 'rmssd', 'resp_rate', 'readiness', 'strain', 'trimp',
-        'tst_min', 'efficiency', 'ctl', 'steps'
+        'tst_min', 'efficiency', 'ctl', 'steps', 'illness_state',
+        'anomaly_flag'
       )
       ORDER BY date ASC
     ''');
@@ -575,9 +605,15 @@ class GarminIngest {
     var totalTrimp = 0.0;
     var workoutCount = 0;
     var totalWorkoutMin = 0.0;
+    var illnessRedDays = 0;
+    var anomalyFlaggedDays = 0;
 
     for (final d in dates) {
       final m = byDate[d]!;
+      // Garmin-evaluated days only (see illnessStateValue): band days carry
+      // no illness_state row, so they never count here.
+      if ((m['illness_state'] ?? 0) >= 2) illnessRedDays++;
+      if ((m['anomaly_flag'] ?? 0) >= 1) anomalyFlaggedDays++;
       if (m['rmssd'] != null) hrvs.add(m['rmssd']!);
       if (m['rhr'] != null) rhrs.add(m['rhr']!);
       if (m['resp_rate'] != null) resps.add(m['resp_rate']!);
@@ -609,26 +645,69 @@ class GarminIngest {
       totalTrimp: totalTrimp,
       workoutCount: workoutCount,
       totalWorkoutMin: totalWorkoutMin,
-      illnessRedDays: 0,
-      anomalyFlaggedDays: 0,
+      illnessRedDays: illnessRedDays,
+      anomalyFlaggedDays: anomalyFlaggedDays,
     );
   }
 
-  /// Return existing Garmin workout IDs already stored in SQLite so live sync
-  /// skips redundant `/activity/{id}/details` network requests.
+  /// Return Garmin activity IDs whose details need no new
+  /// `/activity/{id}/details` request: a workout stored with HR zones AND a
+  /// stored detail series, or one on a locally measured day whose details
+  /// were fetched once already ([_kSkippedDetailIdsPref]). A workout synced
+  /// before schema v64, or whose detail request failed or came back empty,
+  /// has no detail row and is fetched again on the next sync.
   static Future<Set<String>> existingGarminActivityIds() async {
     final db = await LocalDb.instance;
     final rows = await db.query(
       'sessions',
       columns: ['id'],
-      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL',
+      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL '
+          'AND EXISTS (SELECT 1 FROM garmin_activity_detail g '
+          'WHERE g.session_id = sessions.id)',
       whereArgs: [sourceTag, '$workoutIdPrefix%'],
     );
+    final prefs = await SharedPreferences.getInstance();
     return {
       for (final r in rows)
         if (r['id'] is String)
           (r['id'] as String).substring(workoutIdPrefix.length),
+      ...?prefs.getStringList(_kSkippedDetailIdsPref),
     };
+  }
+
+  /// Activity IDs on days a Garmin import may not overwrite (the band
+  /// measured them). Their workouts are never written, so without this list
+  /// every sync would fetch their details again. IDs only, no health data;
+  /// capped so it cannot grow for ever.
+  static const _kSkippedDetailIdsPref = 'garmin_detail_skipped_ids';
+  static const _kSkippedDetailIdsCap = 500;
+
+  static Future<void> _rememberSkippedDetails(
+    GarminDayInput? day,
+    Map<String, GarminActivityDetail> activityDetails,
+  ) async {
+    if (day == null || activityDetails.isEmpty) return;
+    final ids = [
+      for (final w in day.workouts)
+        if (w.id != null &&
+            (activityDetails[w.id!]?.samples.isNotEmpty ?? false))
+          w.id!,
+    ];
+    if (ids.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final known = prefs.getStringList(_kSkippedDetailIdsPref) ?? const [];
+      final merged = [
+        ...known.where((k) => !ids.contains(k)),
+        ...ids,
+      ];
+      final capped = merged.length > _kSkippedDetailIdsCap
+          ? merged.sublist(merged.length - _kSkippedDetailIdsCap)
+          : merged;
+      await prefs.setStringList(_kSkippedDetailIdsPref, capped);
+    } catch (e) {
+      debugPrint('[garmin] skipped-detail ledger not updated: $e');
+    }
   }
 
   static List<GarminTimedValue> _mergeSamples(
@@ -856,6 +935,30 @@ class GarminIngest {
     putSeries('garmin_training_readiness', garminTr);
     putSeries('body_battery_max', input.bodyBatteryMax);
     putSeries('body_battery_min', input.bodyBatteryMin);
+    // Evaluations the analytics already computes for every day (PS-01). The
+    // early-warning, Today cards and rollups read them from here. A check
+    // that had no baseline yet writes nothing, so "not evaluated" never reads
+    // as "healthy"; [garminEvalSeriesKeys] are cleared when absent, so a
+    // re-sync that no longer produces a value drops the old one.
+    putSeries('skin_temp_delta', input.skinTempDeltaC);
+    if (eval.illness.cusum != null) {
+      putSeries('illness_state', illnessStateValue(eval.illness.state));
+      putSeries('illness_z', eval.illness.z);
+    }
+    if (eval.anomaly.mahalanobis != null) {
+      putSeries('anomaly_flag', eval.anomaly.flagged ? 1.0 : 0.0);
+      putSeries('anomaly_distance', eval.anomaly.mahalanobis);
+    }
+    if (eval.tempIllness.z != null) {
+      putSeries('temp_illness_flag', tempFlagValue(eval.tempIllness.flag.name));
+      putSeries('temp_illness_z', eval.tempIllness.z);
+    }
+    final needSec = eval.sleepNeed.value?.needSec;
+    // Not `sleep_need_min`: the cross-day pass owns that key.
+    putSeries('sleep_need_eval_min', needSec == null ? null : needSec / 60.0);
+    putSeries('sleep_performance_pct', eval.sleepPerformance.value?.pct);
+    putSeries('strain_target_min', eval.strainTarget.value?.targetMin);
+    putSeries('strain_target_max', eval.strainTarget.value?.targetMax);
 
     final bundle = <String, dynamic>{
       'date': eval.date,
@@ -917,6 +1020,15 @@ class GarminIngest {
                 : const ['garmin_sleep_summary'],
           },
         },
+      'garmin_eval': sanitizeForJson({
+        'illness': eval.illness.toJson(),
+        'anomaly': eval.anomaly.toJson(),
+        'temp_illness': eval.tempIllness.toJson(),
+        'percentiles': eval.percentiles.toJson(),
+        'sleep_need': eval.sleepNeed.toJson((v) => v.toJson()),
+        'sleep_performance': eval.sleepPerformance.toJson((v) => v.toJson()),
+        'strain_target': eval.strainTarget.toJson((v) => v.toJson()),
+      }, <String>[]),
       'series': {
         'hr_curve': hrCurve,
         'strain_curve': strainCurve,
@@ -943,8 +1055,43 @@ class GarminIngest {
       rmssd: rmssd,
       readiness: readinessScore,
       series: seriesMap,
+      clearIfAbsent: garminEvalSeriesKeys,
     );
   }
+
+  /// Series keys the per-day Garmin evaluation owns. They are recomputed from
+  /// the whole history on every ingest, so a key missing from a write means
+  /// "no longer", unlike raw readings, which are never cleared by a gap.
+  static const Set<String> garminEvalSeriesKeys = {
+    'illness_state',
+    'illness_z',
+    'anomaly_flag',
+    'anomaly_distance',
+    'temp_illness_flag',
+    'temp_illness_z',
+    'sleep_need_eval_min',
+    'sleep_performance_pct',
+    'strain_target_min',
+    'strain_target_max',
+  };
+
+  /// Stored `illness_state`: green 0, yellow 1, red 2. Explicit, so a
+  /// reordered enum upstream cannot shift what a stored row means.
+  @visibleForTesting
+  static double illnessStateValue(IllnessState s) => switch (s) {
+    IllnessState.green => 0.0,
+    IllnessState.yellow => 1.0,
+    IllnessState.red => 2.0,
+  };
+
+  /// Stored `temp_illness_flag`: normal 0, elevated 1. A rise the luteal
+  /// phase explains is -1, so a `>= 1` check never counts it as a warning.
+  @visibleForTesting
+  static double tempFlagValue(String flagName) => switch (flagName) {
+    'elevated' => 1.0,
+    'lutealConfound' => -1.0,
+    _ => 0.0,
+  };
 
   static Future<bool> _writeWorkout(
     String date,
@@ -1017,10 +1164,69 @@ class GarminIngest {
   }
 
   static Future<void> clearHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kSkippedDetailIdsPref);
+    } catch (_) {}
     final file = await _cacheFile();
-    if (file == null) return;
-    for (final item in [file, File('${file.path}.tmp')]) {
-      if (await item.exists()) await item.delete();
+    if (file != null) {
+      for (final item in [file, File('${file.path}.tmp')]) {
+        if (await item.exists()) await item.delete();
+      }
+    }
+    final insights = await _insightsFile();
+    if (insights == null) return;
+    final dir = insights.parent;
+    if (!await dir.exists()) return;
+    await for (final e in dir.list()) {
+      final name = p.basename(e.path);
+      if (e is File && name.startsWith(_insightsFileName)) await e.delete();
+    }
+  }
+
+  static const String _insightsFileName = 'garmin_history_insights.json';
+
+  /// History-wide evaluations of the last ingest: long-term sleep
+  /// (regularity, debt, social jetlag, chronotype) and the trend breaks per
+  /// signal. Null before the first Garmin ingest or after a reset.
+  static Future<Map<String, dynamic>?> loadHistoryInsights() async {
+    try {
+      final file = await _insightsFile();
+      if (file == null || !await file.exists()) return null;
+      final raw = jsonDecode(await file.readAsString());
+      return raw is Map<String, dynamic> ? raw : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _saveHistoryInsights(Map<String, dynamic> data) async {
+    try {
+      final file = await _insightsFile();
+      if (file == null) return;
+      await file.parent.create(recursive: true);
+      // One temp name per write: a sync and a reprojection may overlap.
+      final tmp = File(
+        '${file.path}.${pid}_${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
+      await tmp.writeAsString(
+        jsonEncode(sanitizeForJson(data, <String>[])),
+        flush: true,
+      );
+      await tmp.rename(file.path);
+    } catch (_) {
+      // Insights are derived; the next ingest writes them again.
+    }
+  }
+
+  /// Application Support, not Documents: Documents is visible in the Files
+  /// app (UIFileSharingEnabled), and these are health evaluations.
+  static Future<File?> _insightsFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File(p.join(dir.path, _insightsFileName));
+    } catch (_) {
+      return null;
     }
   }
 

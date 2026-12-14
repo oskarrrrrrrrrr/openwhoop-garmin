@@ -95,6 +95,7 @@ class CoachDb {
     'notifications', 'journal', 'cycle_log', 'cycle_symptom', 'notif_fired',
     'sleep_override', 'sleep_session_candidates', 'wake_day_features',
     'workout_suggestions', 'workout_route', 'live_coverage',
+    'garmin_activity_detail',
     'session_score_mask', 'session_sensor',
     // raw / decoded substrate
     'raw_records', 'raw_archive', 'raw_archive_frames', 'raw_archive_legacy',

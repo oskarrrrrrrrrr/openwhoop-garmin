@@ -192,10 +192,21 @@ void main() {
         expect(sleep, isTrue);
         await tap(find.text('Ernährung'));
         expectFade(C.domFood, 0);
-        expect(
-          t.getTopLeft(_key('stats-weight_trend_kg')).dy,
-          lessThan(t.getTopLeft(_key('stats-food_kcal')).dy),
-        );
+        // The header carries a third link (Monate & Jahre) since the long-term
+        // rollups landed; at 2.0x that puts the food card past the lazily built
+        // part of the page. Read the weight card where it is, scroll the food
+        // card in as a user would, compare both in page coordinates, then go
+        // back to the top for the period controls.
+        final page = t.state<ScrollableState>(find
+            .byWidgetPredicate(
+                (w) => w is Scrollable && w.axisDirection == AxisDirection.down)
+            .first);
+        double pageY(Finder f) => t.getTopLeft(f).dy + page.position.pixels;
+        final weightY = pageY(_key('stats-weight_trend_kg'));
+        await t.scrollUntilVisible(_key('stats-food_kcal'), 200,
+            scrollable: find.byWidget(page.widget));
+        await settleLiveGuide(t);
+        expect(weightY, lessThan(pageY(_key('stats-food_kcal'))));
         expect(
           find.descendant(
             of: _key('stats-food_kcal'),
@@ -203,6 +214,8 @@ void main() {
           ),
           findsOneWidget,
         );
+        page.position.jumpTo(0);
+        await settleLiveGuide(t);
         await tap(find.text('Cardio'));
         expectFade(C.cardio, .63);
         final steps = _key('stats-steps');

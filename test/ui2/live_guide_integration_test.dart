@@ -18,7 +18,7 @@ import 'package:openstrap_edge/ui2/guides/guide_catalogue.dart'; import 'package
 import 'package:openstrap_edge/ui2/guides/guide_runner.dart'; import 'package:openstrap_edge/ui2/guides/guide_step_card.dart';
 import 'package:openstrap_edge/ui2/guides/help_screen.dart'; import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart'; import 'package:openstrap_edge/ui2/grammar.dart' show Surface;
-import 'package:path/path.dart' as p; import 'package:sqflite_common_ffi/sqflite_ffi.dart'; import '../support/live_guide_harness.dart';
+import 'package:path/path.dart' as p; import 'package:sqflite_common_ffi/sqflite_ffi.dart'; import '../support/live_guide_harness.dart'; import '../support/wearable_source.dart';
 // skipOffstage: false - while Help is open the shell is offstage under it.
 AppLocalizations _l(WidgetTester t) => AppLocalizations.of(t.element(find.byType(AppMainShell, skipOffstage: false)))!;
 /// A text finder ignoring letter case: Home and the tab bar print some labels in capitals.
@@ -38,12 +38,17 @@ Future<void> _startFromHelp(WidgetTester t, LiveGuideApp app, String guideId) as
   expect(row.hitTestable(), findsOneWidget, reason: 'the Help row is visible before the user taps it'); await t.tap(row); await settleLiveGuide(t, frames: 18); }
 Future<void> _reveal(WidgetTester t) => settleLiveGuide(t, frames: 18);
 Future<int> _dbChanges() async => ((await (await LocalDb.instance) .rawQuery('SELECT total_changes() AS n')).single['n'] as num).toInt();
-void main() { setUpAll(() async { sqfliteFfiInit(); databaseFactory = databaseFactoryFfi; await LocalDb.close();
+void main() {
+  // The fake repository plays a paired WHOOP band (the alarm's door needs one), not the Garmin default.
+  setUpAll(pinWhoopSource); setUpAll(() async { sqfliteFfiInit(); databaseFactory = databaseFactoryFfi; await LocalDb.close();
     LocalDb.dbName = 'live_guide_integration_test.db'; final dir = await databaseFactory.getDatabasesPath();
     await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName)); }); tearDownAll(() async => LocalDb.close());
   testWidgets('HARNESS: the dashboard opens the band overview with the Strain ring and the Help list opens over it', (t) async {
     // why: the other tests assume the fake repository makes the real screens show their guide targets; this one pins it, so a harness gap fails HERE, named.
-    final app = await pumpLiveGuideApp(t); final l = _l(t); await t.tap(find.text(l.dashWearable)); await _reveal(t); expect(find.byType(HomeScreen), findsOneWidget);
+    final app = await pumpLiveGuideApp(t); final l = _l(t);
+    // The band card sits below the rings and today's session plan, past the lazily built part of a 844 pt screen: scroll to it as a user would.
+    await t.scrollUntilVisible(find.text(l.dashWearable), 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    await t.tap(find.text(l.dashWearable)); await _reveal(t); expect(find.byType(HomeScreen), findsOneWidget);
     expect(_label(l.homeRingStrain), findsOneWidget); app.navigator.push(MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
     await settleLiveGuide(t); expect(find.byType(HelpScreen), findsOneWidget); expect(find.byKey(HelpScreen.guideRowKey('heart-rate-zones')), findsOneWidget); });
   testWidgets('alarm starts on the real Sleep content and stays matched after revealing its lazy target', (t) async {

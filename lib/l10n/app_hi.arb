@@ -4514,5 +4514,16 @@
   "presentationCoachStatusZScores": "आपकी सामान्य सीमा से तुलना कर रहे हैं…",
   "presentationCoachStatusHunch": "आपकी HRV में एक अंदाज़ा परख रहे हैं…",
   "presentationCoachStatusThread": "धागा खींच रहे हैं…",
-  "settingsResetGarminWarning": "ऐप का डेटा मिटा दिया गया, लेकिन Garmin साइन-इन इस फ़ोन से नहीं हटाया जा सका। फिर से कोशिश करने के लिए सब कुछ दोबारा मिटाएँ।"
+  "settingsResetGarminWarning": "ऐप का डेटा मिटा दिया गया, लेकिन Garmin साइन-इन इस फ़ोन से नहीं हटाया जा सका। फिर से कोशिश करने के लिए सब कुछ दोबारा मिटाएँ।",
+  "garminDetailTime": "समय",
+  "garminDetailDistance": "दूरी",
+  "garminDetailAvgPace": "औसत पेस",
+  "garminDetailGain": "ऊंचाई में बढ़त",
+  "garminDetailPaceTitle": "पेस",
+  "garminDetailCadenceTitle": "कैडेंस",
+  "garminDetailEffectTitle": "Garmin ट्रेनिंग इफ़ेक्ट",
+  "garminDetailAerobic": "एरोबिक",
+  "garminDetailAnaerobic": "एनारोबिक",
+  "garminDetailVo2max": "Garmin का VO₂max",
+  "garminDetailSource": "Garmin Connect के आंकड़े, इस ऐप द्वारा मापे नहीं गए।"
 }

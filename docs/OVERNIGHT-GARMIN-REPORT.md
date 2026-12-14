@@ -112,3 +112,73 @@ Beide `main`-Branches wurden **nicht** verändert, gemergt oder gepusht; der urs
 5. **ChatGPT Workout Coach testen & danach optional auf GitHub pushen:**
    - Im **AI Coach** per „Sign in with ChatGPT“ anmelden und z. B. fragen: *„Wie haben sich meine HRV, mein Ruhepuls und meine Trainingsbelastung in den letzten 30 Tagen entwickelt?“*
    - Wenn im Live-Test alles passt, können wir `feat/garmin-overnight` in beiden Repos pushen und die gepinnte `analytics-garmin`-SHA in `openwhoop-garmin/pubspec.yaml` aktualisieren.
+
+---
+
+## 6. Abschluss & Potenzial (2026-12-14, Nachmittag)
+
+`main` ist in beiden Repos unverändert (App `4b850c4`, Analytics `856a1f2`). Es gab keinen Push und kein Deploy. Alle Commits liegen lokal auf `feat/garmin-overnight`.
+
+### Neue Commits
+**openwhoop-garmin**
+- `3f82a2b` fix(coach): Die 4 alten Coach-Tests sind an der Ursache repariert, und das Coach-Redesign nutzt jetzt Design-Tokens. Ursachen waren ein `setState` mit Future, die Starter-Zeilen, ein Überlauf bei 3,1-facher Schrift und rohe Werte statt Tokens.
+- `e7f4022` feat(ios): Mikrofon- und Spracherkennungstexte auf Deutsch über `InfoPlist.strings` (de/en). SwiftPM-Lockfiles (`Package.resolved`) sind committet.
+- `c9f4b10` feat(garmin): Garmin-Sync im Hintergrund (BGTask, gemeinsame Sperre, frühestens alle 2 h). Garmins eigener Schlafbedarf wird übernommen. Die Erholung zeigt ehrlich an, woher der Wert kommt.
+- `9589a97` fix: App-Fehler, die die Wächter-Tests gefunden haben: Absturz beim erneuten Laden in Zyklus- und Phänotyp-Ansicht, nicht eingeordnete Painter, fehlende Übersetzungen.
+- `e5e67ac` test: Upstream-Drift an der Ursache repariert: Garmin als Standardquelle, großgeschriebene Überschriften, Dock-Navigation.
+- `902b3b9` fix: Die Statuszeilen des Coaches erscheinen jetzt in allen 8 Sprachen statt auf Englisch. Die Limit-Karte mit „Modell wechseln“ ist per Test abgesichert. Die Garmin-Einstellungen haben eine Backup-Regel. „Alles löschen“ meldet einen Garmin-Abmeldefehler nicht mehr als Backup-Fehler.
+
+**analytics-garmin**
+- `2951f2c` feat(garmin): Garmins Schlafbedarf (`sleepNeed.actual`, begrenzt auf 240–840 min) läuft durch Parser, Merge und Coach-Export.
+- `f7d9aaf` docs: Toms Abschnitt „Optional on-demand estimates“ ist in `ALGORITHMS.md` übernommen.
+
+### Toms neue Veröffentlichungen (GitHub)
+- `Tomadm21/openwhoop` enthält nur `4b850c4` und ist damit identisch mit unserem `main`.
+- `Tomadm21/analytics` `main` ist identisch mit unserem `main`.
+- Branch `edge-estimates`: Code und Tests sind byteweise gleich mit unserem Stand. Nur der Doku-Abschnitt fehlte, er ist übernommen (`f7d9aaf`).
+- Es gibt keine Releases, PRs oder Issues. Darüber hinaus gab es nichts zu übernehmen.
+
+### Aufräumen: `ios/**/swiftpm`
+- `Package.resolved` (20 öffentliche Pins, keine Secrets) ist **committet**. So bauen alle mit denselben Paketversionen.
+- Die leeren `configuration/`-Ordner bleiben untracked. Sie werden von Xcode lokal erzeugt.
+
+### iPhone-Prüfung (iPhone von Oskar, hochkant, Release-Build)
+Gesteuert über agent-device. Außer den Prüfschritten wurde nichts angetippt.
+
+| Prüfung | Ergebnis | Beleg |
+|---|---|---|
+| Neu installieren und starten | ✅ installiert, Start auf „Heute“ (Forerunner 265, Sync 17:10) | `phone/01_heute.png` |
+| Modellwahl nach Familien | ✅ Reiter **Astra · Sol · Terra** (dazu **Luna**), darunter die Modelle der Familie (Sol 6.2 / 6.1 / 6). Der Denkzeit-Regler steht auf Auto. | `phone/03_modelle.png`, `phone/04_sol62.png` |
+| Echte Antwort mit Chips und Karten | ✅ Frage mit `gpt-6.2-sol`: „Wie war mein Schlaf diese Woche?“. Antwort mit Balkendiagramm „Schlafdauer der letzten sieben Nächte“, Lücken-Hinweis, Text, Karte „Dein Schlaf“ und den Chips „Schlafzeiten ansehen“ und „Ruhepuls vergleichen“. | `phone/06_antwort_sol62.png`, `phone/07_chart.png` |
+| Limit-Meldung samt „Modell wechseln“ | ⚠️ Live nicht auslösbar: `gpt-6.2-sol` war zum Testzeitpunkt **nicht mehr im Limit** und hat normal geantwortet. Die Karte ist stattdessen per Widget-Test abgesichert (`test/coach_limit_card_test.dart`, de und en, Tipp öffnet die Modellwahl, andere Fehler führen zu den KI-Einstellungen) und steht in der Galerie (`coach_error`). | Test 4/4 grün |
+| Modell zurückstellen | ✅ Steht auf **gpt-6.2-sol** und bleibt es auch nach einem App-Neustart. Vorher stand es auf gpt-6.1-sol. | `phone/08_nach_neustart.png` |
+
+Funde dabei:
+- Die Lade-Statuszeilen waren englisch („Asking your heart rate a few questions…“). Behoben in `902b3b9`, neu gebaut und installiert. Live bestätigt: „Lese deine nächtlichen Herzschlag-Abstände…“ (`phone/09_status_de.png`).
+- In 4 der letzten 7 Nächte fehlt die Schlafdauer. Der Coach sagt das ehrlich. Ursache sind Daten oder Sync-Lücken, kein App-Fehler (siehe Potenzial).
+
+### Testergebnisse
+- `analytics-garmin` `dart test`: **3.127 bestanden, 7 übersprungen, 0 Fehler**. Die 7 Übersprünge betreffen die lokal fehlende `whoop_hist.jsonl`.
+- `openwhoop-garmin` `flutter test` (gesamt, ~11.250 Tests): Jeder Fehler wurde gegen den Ausgangsstand geprüft (`main` plus nötiger Flutter-3.50-Fix, gleiche Testdateien):
+  - **82 Fehler gibt es schon auf `main`.** Das sind Upstream-Fehler, vor allem Guide-, Skeleton- und Pixeltests mit Flutter 3.50. Unser Branch behebt davon nebenbei rund 20, darunter `coach_flow` und „Why is this blank“ in `ui2_wiring_r2`.
+  - **38 Fehler waren durch unseren Branch neu.** Behoben sind die Backup-Wächter (3), der Reset (1), die Schlaf-Lade-Fehler (3), Home-Wiring (1) und die Guide- und Layout-Tests (`7de9768`, siehe unten).
+  - **2 bleiben bewusst offen** (`db_serve_version_and_reads`, `ed2b_checkpoints`). Sie kommen vom lokalen `pubspec_overrides.yaml`: Die App ist auf einen älteren Analytics-Stand gepinnt, lokal läuft das neuere analytics-garmin (RSA-Format v4). Grün werden sie erst mit dem Neu-Pinnen, siehe Offen.
+- Garmin- und Coach-Suite: grün, inklusive `coach_limit_card_test` und `coach_flow_test`.
+- **Guide- und Layout-Tests** (`7de9768`):
+  - 7 von 9 Dateien sind wieder grün. Ursachen:
+    - Der Wecker-Guide braucht ein Band, deshalb pinnen diese Tests WHOOP statt der Garmin-Standardquelle.
+    - Neue Garmin-, Monats- und Jahres-Links schieben Zeilen unter den sichtbaren Bereich.
+    - Überschriften werden jetzt großgeschrieben.
+  - Dabei wurde ein echter App-Fehler behoben: Der Screenreader sagte in Guides „SCREEN TITLE“ statt „Screen title“.
+  - Offen bleiben die Start-Karte auf fr/hi/ru bei 1,3-facher Schrift und 8 Sprach-Tests der Herzfrequenzzonen. Beides scheitert schon auf `main`.
+
+### Offen
+1. **Neu pinnen vor dem Push** (inzwischen freigegeben, Ablauf siehe Push-Regel): analytics-garmin pushen, dann in der App `pubspec.yaml`-SHA, `kAnalyticsPin` und `kAlgoVersion` nachziehen. Danach `pubspec.lock` ohne Override neu auflösen. Der committete Lock zeigt derzeit auf den lokalen Pfad `../analytics-garmin`.
+2. 82 Upstream-Fehler auf `main` (Guides, Skeleton, Pixel). Sie stammen nicht von uns und sind ein eigenes Thema für Tom bzw. Upstream.
+3. Die Limit-Karte ist nur per Test geprüft. Beim nächsten echten Limit kurz live ansehen.
+4. **Wecker-Guide für Garmin-Nutzer:** Im Garmin-Modus ist die Wecker-Zeile im Schlaf-Tab ausgeblendet, der Guide führt also ins Leere. Er sollte für Nutzer ohne Band ausgeblendet werden (Kandidat für PS-13).
+
+### Nächstes größtes Potenzial
+1. **Schlaf-Lücken schließen:** In 4 von 7 Nächten fehlt die Schlafdauer, obwohl die Uhr Garmin-Daten hat. Ein Abgleich „fehlende Nacht → gezielter Nachlade-Sync für genau diesen Tag“ (plus Anzeige „Nacht bei Garmin noch nicht da“) würde Erholung, Schlafbedarf und Coach-Antworten direkt verbessern.
+2. **Repin und sauberer Lock** (siehe Offen 1). Damit ist der Branch für andere baubar und alle Tests außer den Upstream-Fehlern sind grün.
+3. **Upstream-Guide-Tests** gemeinsam mit Tom angehen. Sie verdecken echte Regressionen im Gesamtlauf.

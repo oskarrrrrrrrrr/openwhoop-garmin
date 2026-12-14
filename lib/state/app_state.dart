@@ -24,6 +24,8 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/widgets.dart';
 
+export 'recovery_ready.dart' show recoveryNightSettled;
+
 import '../ai/ai_prefs.dart';
 import 'locale_controller.dart';
 import '../ai/briefing.dart';
@@ -58,12 +60,10 @@ import '../ble/ultrahuman_link.dart' show UltrahumanLink;
 import '../cloud/companion_client.dart';
 import '../compute/derivation_engine.dart';
 import '../compute/derive_scheduler.dart';
-import '../compute/inputs/garmin_inputs.dart' show isWearableFamily;
 import '../compute/inputs/canonical.dart'
     show
         activeWearable,
         flagOnOrPrimary,
-        wearableLastTs,
         onWearableDaysChanged,
         refreshSessionSensorSources,
         substrateDays;
@@ -91,6 +91,8 @@ import '../data/auto_backup.dart' as backup
     show runBackupIfDue, selectedBackupFolder, saveBackupFolder, deleteAutomaticBackups;
 import 'alarm_schedule.dart';
 import 'derive_coordinator.dart';
+import 'recovery_ready.dart';
+import '../sync/garmin_post_sync.dart';
 import 'gesture_controller.dart';
 import 'live_stream_controller.dart';
 import 'sync_controller.dart';
@@ -114,7 +116,6 @@ import '../gps/gps_source.dart';
 import '../gps/route_tracker.dart';
 import '../gps/screen_wake.dart';
 import '../data/local_repository_impl.dart';
-import '../data/series_codec.dart';
 import '../notify/battery_forecast.dart';
 import '../notify/med_buzzer.dart';
 import '../integrations/hue.dart' show hueSunriseFor;
@@ -193,29 +194,6 @@ PairedDevice? healedPairing(PairedDevice? current, String? reportedSerial) {
   if (clean == null || clean == current.serial) return null;
   if (current.remoteId.isEmpty) return null;
   return PairedDevice(current.remoteId, clean, generation: current.generation);
-}
-
-/// Whether [dayId]'s night is settled enough to announce its recovery: today's
-/// row goes through the same [overnightSettled] gate Home uses (#448), older
-/// rows are past it.
-@visibleForTesting
-bool recoveryNightSettled({
-  required String dayId,
-  required Map<String, dynamic>? payload,
-  required int dataEdgeSec,
-  required int nowSec,
-}) {
-  if (dayId != todayLabel()) return true;
-  // A no-sleep window's `value` is the string '—', not a Map.
-  final sleep = payload?['sleep'];
-  final window = sleep is Map ? sleep['window'] : null;
-  final value = window is Map ? window['value'] : null;
-  final offsetMs = value is Map ? value['offset_ms'] : null;
-  return overnightSettled(
-    sleepOffsetSec: offsetMs is num ? offsetMs ~/ 1000 : null,
-    dataEdgeSec: dataEdgeSec,
-    nowSec: nowSec,
-  );
 }
 
 /// What "Re-analyze data" did: days derived, days the pass could not derive,
@@ -871,6 +849,7 @@ class AppState extends ChangeNotifier {
         profile: _profile,
         engine: _derive,
         mergeWithLocalCache: true,
+        activityDetails: fetched.activityDetails,
         onProgress: (done, total) =>
             onProgress?.call(done, total, 'Berechne Tag $done/$total'),
       );
@@ -884,6 +863,9 @@ class AppState extends ChangeNotifier {
       lastGarminSync = res;
       lastGarminError = null;
       bumpInsights();
+      // No derive pass runs for a Garmin day, so DeriveCoordinator's widget
+      // refresh and recovery push never saw it (pure Garmin mode had neither).
+      unawaited(GarminPostSync.afterSync(res, repo: repo));
       return res;
     } catch (e) {
       lastGarminError = GarminAuthException.userMessage(e);
@@ -912,6 +894,9 @@ class AppState extends ChangeNotifier {
         lastGarminSync = res;
         bumpInsights();
         notifyListeners();
+        // Same nights, new readiness mode: the widget follows, but this is
+        // no "recovery ready" moment.
+        unawaited(GarminPostSync.afterSync(res, repo: repo, notify: false));
       }
       return res;
     } finally {
@@ -942,6 +927,7 @@ class AppState extends ChangeNotifier {
       lastGarminSync = res;
       bumpInsights();
       notifyListeners();
+      unawaited(GarminPostSync.afterSync(res, repo: repo));
       return res;
     } finally {
       _garminSyncInFlight = false;
@@ -2845,97 +2831,11 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Local push when a NEW physiological day's recovery lands (sleep window
-  /// closed + recovery computed). Best-effort; fires at most once per day_id —
-  /// the last-notified day is persisted so a relaunch/re-derive never re-fires.
-  ///
-  /// This is the user-need cadence hook from the derive-completion path: you
-  /// wake into a new day and your recovery is ready.
-  static const String _kLastRecoveryNotifDay = 'last_recovery_notif_day';
-  Future<void> _maybeNotifyRecoveryReady() async {
-    try {
-      final row = await LocalDb.latestDayResult();
-      if (row == null) return;
-      final dayId = (row['day_id'] ?? row['date'])?.toString();
-      if (dayId == null || dayId.isEmpty) return;
-      // The pinned headline wins, same as Home: a later re-derive can move
-      // day_result's readiness off the number every other surface shows.
-      final score = await LocalDb.headlinePinFor(dayId) ??
-          (row['readiness'] as num?)?.round();
-      if (score == null) {
-        return; // recovery not computed (no nocturnal HRV) → no fire
-      }
-      final prefs = await SharedPreferences.getInstance();
-      if (prefs.getString(_kLastRecoveryNotifDay) == dayId) {
-        return; // already fired
-      }
-      final payload = SeriesCodec.decodePayloadJson(
-        (row['payload_json'] ?? '{}').toString(),
-      );
-      // Home holds a partial night back; announcing it would also spend the
-      // day's guard before the real recovery lands.
-      if (!recoveryNightSettled(
-        dayId: dayId,
-        payload: payload,
-        // The edge of the device the night came off: the active wearable's
-        // for a wearable night (the band's is 0 there, so it settled only
-        // through the 12 h give-up), the band's otherwise. Never the larger
-        // of the two: a wearable synced to 08:00 would certify a band night
-        // whose own data stops at its 06:00 wake.
-        dataEdgeSec: isWearableFamily(payload?['device_family'] as String?)
-            ? await wearableLastTs() ?? 0
-            : await LocalDb.lastDecodedRecTs() ?? 0,
-        nowSec: DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      )) {
-        return;
-      }
-
-      // Sleep hours from the day's bundle accounting (tst), for the body copy.
-      String slept = '';
-      try {
-        if (payload != null) {
-          final acct = ((payload['sleep'] as Map?)?['accounting'] as Map?);
-          final tstSec = ((acct?['value'] as Map?)?['tst_sec'] as num?)
-              ?.toDouble();
-          if (tstSec != null && tstSec > 0) {
-            final m = (tstSec / 60).round();
-            slept = ', slept ${m ~/ 60}h ${m % 60}m';
-          }
-        }
-      } catch (_) {
-        /* body just omits the slept-for clause */
-      }
-
-      // GUARD AFTER PRESENT. Writing _kLastRecoveryNotifDay before the emit
-      // burned the once-per-day guard on an event that never reached the user:
-      // a band syncing at 06:40 lands the new day's recovery inside the DEFAULT
-      // 22:00–07:00 quiet window, emit drops it, and the guard then blocked
-      // every retry for the rest of the day. emitOncePerDay consumes the guard
-      // only on a real present, so the next derive pass after 07:00 fires it.
-      final fired = await NotificationCenter.instance.emitOncePerDay(
-        prefsKey: _kLastRecoveryNotifDay,
-        dayId: dayId,
-        e: NotificationEvent(
-          dedupeKey: '$dayId:recovery_ready',
-          category: NotifCategory.recovery,
-          priority: NotifPriority.normal,
-          title: 'Your recovery is ready',
-          body: 'Recovery $score$slept.',
-          date: dayId,
-          // kRouteRecovery, NOT the bare /today: this event sat dead for
-          // months because the recovery channel was one `classOf` dropped —
-          // it is the route that re-sanctions it as a prompt (and
-          // recoveryEnabled that mutes it).
-          route: kRouteRecovery,
-        ),
-      );
-      if (fired) {
-        _log('[notify] recovery-ready fired for $dayId (score=$score)');
-      }
-    } catch (e) {
-      _log('[notify] recovery-ready skipped: $e');
-    }
-  }
+  /// "Recovery ready" push — see [maybeNotifyRecoveryReady]. One function for
+  /// the band's derive pass, the Garmin sync and the background wake, so the
+  /// once-per-day guard is one guard however many paths land the night.
+  Future<void> _maybeNotifyRecoveryReady() =>
+      maybeNotifyRecoveryReady(log: _log);
 
   /// Foreground cadence pass. Wind-down + weekly recap are now REAL OS-scheduled
   /// notifications (see _ensureRemindersScheduled) so they fire even when the app
