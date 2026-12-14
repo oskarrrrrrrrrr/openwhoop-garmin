@@ -25,6 +25,7 @@ import '../long_term_rollups_screen.dart';
 import '../statistics_screen.dart';
 import 'trends_model.dart';
 import 'trends_source.dart';
+import '../../skeleton/guide_plot.dart';
 
 class TrendsScreen extends StatefulWidget {
   const TrendsScreen({
@@ -535,7 +536,7 @@ class _TrendCard extends StatelessWidget {
 
 /// The personal normal range as a shaded corridor behind the line. A day
 /// without a band (warm-up, zero spread) is a gap, never an interpolation.
-class _BandPainter extends CustomPainter {
+class _BandPainter extends CustomPainter implements GuidePlotOverlay {
   _BandPainter(this.band, this.axis, this.color);
   final List<NormalBand?> band;
   final AxisSpec axis;
@@ -695,7 +696,10 @@ class _ScatterCard extends StatelessWidget {
   }
 }
 
-class _ScatterPainter extends CustomPainter {
+class _ScatterPainter extends CustomPainter implements GuidePlot {
+  @override
+  Color get guideLineColor => color;
+
   _ScatterPainter(
     this.points,
     this.x,
