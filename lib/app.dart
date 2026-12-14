@@ -1,4 +1,4 @@
-import 'ui2/screens/statistics_screen.dart';
+import 'ui2/screens/trends/trends_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -770,7 +770,8 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
         ShellDomain.sleep => const SleepTab(),
         ShellDomain.activity => WorkoutScreen(onNutrition: () => _go(ShellDomain.nutrition)),
         ShellDomain.health => const HealthScreen(),
-        ShellDomain.statistics => StatisticsScreen(
+        // Trends replaces the 7-day statistics view on the same tab route.
+        ShellDomain.statistics => TrendsScreen(
           onSleep: () => _go(ShellDomain.sleep),
           onHealth: () => _go(ShellDomain.health),
         ),
