@@ -245,6 +245,13 @@ class GarminIngest {
     if (mergeWithLocalCache && !cancelled) {
       await _saveCachedDays(allDays);
     }
+    if (!cancelled) {
+      await _saveHistoryInsights({
+        'latest_date': allDays.last.date,
+        'sleep_long_term': report.sleepLongTerm.toJson(),
+        'change_points': report.changePoints.toJson(),
+      });
+    }
     if (daysWritten > 0 && engine != null) {
       await engine.finalizeImport(profile);
     }
@@ -498,7 +505,8 @@ class GarminIngest {
       SELECT date, key, value FROM metric_series
       WHERE key IN (
         'rhr', 'rmssd', 'resp_rate', 'readiness', 'strain', 'trimp',
-        'tst_min', 'efficiency', 'ctl', 'steps'
+        'tst_min', 'efficiency', 'ctl', 'steps', 'illness_state',
+        'anomaly_flag'
       )
       ORDER BY date ASC
     ''');
@@ -575,9 +583,14 @@ class GarminIngest {
     var totalTrimp = 0.0;
     var workoutCount = 0;
     var totalWorkoutMin = 0.0;
+    var illnessRedDays = 0;
+    var anomalyFlaggedDays = 0;
 
     for (final d in dates) {
       final m = byDate[d]!;
+      // illness_state stores IllnessState.index: green 0, yellow 1, red 2.
+      if ((m['illness_state'] ?? 0) >= 2) illnessRedDays++;
+      if ((m['anomaly_flag'] ?? 0) >= 1) anomalyFlaggedDays++;
       if (m['rmssd'] != null) hrvs.add(m['rmssd']!);
       if (m['rhr'] != null) rhrs.add(m['rhr']!);
       if (m['resp_rate'] != null) resps.add(m['resp_rate']!);
@@ -609,8 +622,8 @@ class GarminIngest {
       totalTrimp: totalTrimp,
       workoutCount: workoutCount,
       totalWorkoutMin: totalWorkoutMin,
-      illnessRedDays: 0,
-      anomalyFlaggedDays: 0,
+      illnessRedDays: illnessRedDays,
+      anomalyFlaggedDays: anomalyFlaggedDays,
     );
   }
 
@@ -856,6 +869,20 @@ class GarminIngest {
     putSeries('garmin_training_readiness', garminTr);
     putSeries('body_battery_max', input.bodyBatteryMax);
     putSeries('body_battery_min', input.bodyBatteryMin);
+    // Evaluations the analytics already computes for every day (PS-01). The
+    // early-warning, Today cards and rollups read them from here.
+    putSeries('skin_temp_delta', input.skinTempDeltaC);
+    putSeries('illness_state', eval.illness.state.index.toDouble());
+    putSeries('illness_z', eval.illness.z);
+    putSeries('anomaly_flag', eval.anomaly.flagged ? 1.0 : 0.0);
+    putSeries('anomaly_distance', eval.anomaly.mahalanobis);
+    putSeries('temp_illness_flag', eval.tempIllness.flag.index.toDouble());
+    putSeries('temp_illness_z', eval.tempIllness.z);
+    final needSec = eval.sleepNeed.value?.needSec;
+    putSeries('sleep_need_min', needSec == null ? null : needSec / 60.0);
+    putSeries('sleep_performance_pct', eval.sleepPerformance.value?.pct);
+    putSeries('strain_target_min', eval.strainTarget.value?.targetMin);
+    putSeries('strain_target_max', eval.strainTarget.value?.targetMax);
 
     final bundle = <String, dynamic>{
       'date': eval.date,
@@ -917,6 +944,15 @@ class GarminIngest {
                 : const ['garmin_sleep_summary'],
           },
         },
+      'garmin_eval': {
+        'illness': eval.illness.toJson(),
+        'anomaly': eval.anomaly.toJson(),
+        'temp_illness': eval.tempIllness.toJson(),
+        'percentiles': eval.percentiles.toJson(),
+        'sleep_need': eval.sleepNeed.toJson((v) => v.toJson()),
+        'sleep_performance': eval.sleepPerformance.toJson((v) => v.toJson()),
+        'strain_target': eval.strainTarget.toJson((v) => v.toJson()),
+      },
       'series': {
         'hr_curve': hrCurve,
         'strain_curve': strainCurve,
@@ -1019,8 +1055,45 @@ class GarminIngest {
   static Future<void> clearHistory() async {
     final file = await _cacheFile();
     if (file == null) return;
-    for (final item in [file, File('${file.path}.tmp')]) {
+    final insights = File(p.join(p.dirname(file.path), _insightsFileName));
+    for (final item in [
+      file,
+      File('${file.path}.tmp'),
+      insights,
+      File('${insights.path}.tmp'),
+    ]) {
       if (await item.exists()) await item.delete();
+    }
+  }
+
+  static const String _insightsFileName = 'garmin_history_insights.json';
+
+  /// History-wide evaluations of the last ingest: long-term sleep
+  /// (regularity, debt, social jetlag, chronotype) and the trend breaks per
+  /// signal. Null before the first Garmin ingest or after a reset.
+  static Future<Map<String, dynamic>?> loadHistoryInsights() async {
+    try {
+      final f = await _cacheFile();
+      if (f == null) return null;
+      final file = File(p.join(p.dirname(f.path), _insightsFileName));
+      if (!await file.exists()) return null;
+      final raw = jsonDecode(await file.readAsString());
+      return raw is Map<String, dynamic> ? raw : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> _saveHistoryInsights(Map<String, dynamic> data) async {
+    try {
+      final f = await _cacheFile();
+      if (f == null) return;
+      final path = p.join(p.dirname(f.path), _insightsFileName);
+      final tmp = File('$path.tmp');
+      await tmp.writeAsString(jsonEncode(data), flush: true);
+      await tmp.rename(path);
+    } catch (_) {
+      // Insights are derived; the next ingest writes them again.
     }
   }
 
