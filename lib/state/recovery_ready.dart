@@ -51,7 +51,15 @@ bool recoveryNightSettled({
 const String kLastRecoveryNotifDay = 'last_recovery_notif_day';
 
 /// Returns whether the push was presented.
-Future<bool> maybeNotifyRecoveryReady({void Function(String line)? log}) async {
+///
+/// [allowPermissionPrompt] false never raises the OS "allow notifications?"
+/// dialog: a Garmin sync runs mid sign-in flow or in a background wake with no
+/// UI, so without permission the push is simply not shown (and its guard is
+/// not spent).
+Future<bool> maybeNotifyRecoveryReady({
+  void Function(String line)? log,
+  bool allowPermissionPrompt = true,
+}) async {
   final say = log ?? debugPrint;
   try {
     final row = await LocalDb.latestDayResult();
@@ -121,6 +129,7 @@ Future<bool> maybeNotifyRecoveryReady({void Function(String line)? log}) async {
     // every retry for the rest of the day. emitOncePerDay consumes the guard
     // only on a real present, so the next derive pass after 07:00 fires it.
     final fired = await NotificationCenter.instance.emitOncePerDay(
+      allowPermissionPrompt: allowPermissionPrompt,
       prefsKey: kLastRecoveryNotifDay,
       dayId: dayId,
       e: NotificationEvent(

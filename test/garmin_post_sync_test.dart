@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/import/garmin_ingest.dart'
     show GarminIngestResult;
+import 'package:openstrap_edge/notify/notification_center.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/sync/garmin_post_sync.dart';
 
@@ -90,6 +91,13 @@ void main() {
       expect(pushChecks, 0);
     });
 
+    test('a re-projection (readiness mode changed) refreshes the widget, '
+        'no push', () async {
+      await GarminPostSync.afterSync(_res(), repo: null, notify: false);
+      expect(widgetRefreshes, hasLength(1));
+      expect(pushChecks, 0);
+    });
+
     test('a failing widget refresh does not stop the push or throw', () async {
       GarminPostSync.refreshWidget = (_) async => throw StateError('no group');
       await GarminPostSync.afterSync(_res(), repo: null);
@@ -112,6 +120,18 @@ void main() {
       await GarminPostSync.afterSync(_res(), repo: null);
       expect(sink.shown, [sink.todayKey]);
       expect(widgetRefreshes, 1);
+    });
+
+    test('a Garmin sync never asks for notification permission', () async {
+      final prompts = <bool>[];
+      NotificationCenter.instance.presentSink =
+          (e, {bool allowPermissionPrompt = true}) async {
+            prompts.add(allowPermissionPrompt);
+            return true;
+          };
+      await _putGarminToday();
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(prompts, [false]);
     });
 
     test('a second sync the same morning does not push again', () async {

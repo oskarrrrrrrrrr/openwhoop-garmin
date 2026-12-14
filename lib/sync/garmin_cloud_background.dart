@@ -10,6 +10,8 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'package:openstrap_analytics/garmin.dart' show GarminDayInput;
+
 import '../compute/derivation_engine.dart';
 import '../compute/profile.dart';
 import '../data/local_repository.dart';
@@ -61,6 +63,16 @@ class GarminCloudSync {
   static LocalRepository Function(Profile profile) repoFor = (profile) =>
       LocalRepositoryImpl(getProfileMap: () => profile.toMap());
 
+  /// Test seams: the due check, the Garmin Connect fetch and the ingest.
+  /// Null (the default) runs the real ones.
+  @visibleForTesting
+  static Future<bool> Function()? debugDue;
+  @visibleForTesting
+  static Future<List<GarminDayInput>> Function(int days)? debugFetchDays;
+  @visibleForTesting
+  static Future<GarminIngestResult> Function(List<GarminDayInput> days)?
+  debugIngest;
+
   /// Called after a background pull wrote days, so a live UI can reload.
   static VoidCallback? onBackgroundSynced;
 
@@ -80,38 +92,52 @@ class GarminCloudSync {
       final prefs = WearablePreferences.instance;
       await prefs.load();
       final client = GarminConnectClient.instance;
-      await client.load();
-      if (!garminBackgroundDue(
-        signedIn: client.signedIn,
-        authFailed: client.authFailed,
-        source: prefs.source,
-        lastSyncMs: client.lastSyncMs,
-        nowMs: DateTime.now().millisecondsSinceEpoch,
-      )) {
-        return null;
-      }
+      final due = debugDue != null
+          ? await debugDue!()
+          : await () async {
+              await client.load();
+              return garminBackgroundDue(
+                signedIn: client.signedIn,
+                authFailed: client.authFailed,
+                source: prefs.source,
+                lastSyncMs: client.lastSyncMs,
+                nowMs: DateTime.now().millisecondsSinceEpoch,
+              );
+            }();
+      if (!due) return null;
       if (!tryLock()) return null;
       try {
-        final existing = await GarminIngest.existingGarminActivityIds();
-        final fetched = await client
-            .fetchRecentDays(
-              days: days,
-              strictNocturnalOnly: prefs.strictNocturnalOnly,
-              skipActivityIds: existing,
-            )
-            .timeout(budget);
-        if (ResetGate.changedSince(generation)) return null;
-        final res = await GarminIngest.ingestDays(
-          fetched.days,
-          profile: profile,
-          engine: engine,
-          mergeWithLocalCache: true,
-        );
-        if (res.daysWritten + res.daysSkippedMeasured > 0) {
-          await client.recordSyncSuccess(
+        final List<GarminDayInput> fetchedDays;
+        Future<void> Function()? recordSuccess;
+        final fake = debugFetchDays;
+        if (fake != null) {
+          fetchedDays = await fake(days).timeout(budget);
+        } else {
+          final existing = await GarminIngest.existingGarminActivityIds();
+          final fetched = await client
+              .fetchRecentDays(
+                days: days,
+                strictNocturnalOnly: prefs.strictNocturnalOnly,
+                skipActivityIds: existing,
+              )
+              .timeout(budget);
+          fetchedDays = fetched.days;
+          recordSuccess = () => client.recordSyncSuccess(
             watchModel: fetched.meta.watchModel,
             diagnostics: fetched.diagnostics,
           );
+        }
+        if (ResetGate.changedSince(generation)) return null;
+        final res =
+            await (debugIngest?.call(fetchedDays) ??
+                GarminIngest.ingestDays(
+                  fetchedDays,
+                  profile: profile,
+                  engine: engine,
+                  mergeWithLocalCache: true,
+                ));
+        if (res.daysWritten + res.daysSkippedMeasured > 0) {
+          await recordSuccess?.call();
           onBackgroundSynced?.call();
         }
         // The night landed without the app open: widget + "recovery ready"

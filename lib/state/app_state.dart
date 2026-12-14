@@ -893,7 +893,9 @@ class AppState extends ChangeNotifier {
         lastGarminSync = res;
         bumpInsights();
         notifyListeners();
-        unawaited(GarminPostSync.afterSync(res, repo: repo));
+        // Same nights, new readiness mode: the widget follows, but this is
+        // no "recovery ready" moment.
+        unawaited(GarminPostSync.afterSync(res, repo: repo, notify: false));
       }
       return res;
     } finally {

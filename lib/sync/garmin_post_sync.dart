@@ -34,8 +34,13 @@ class GarminPostSync {
   @visibleForTesting
   static void resetForTest() {
     refreshWidget = WidgetService.refresh;
-    notifyRecoveryReady = () => maybeNotifyRecoveryReady();
+    notifyRecoveryReady = _notifyNoPrompt;
   }
+
+  // Never prompts for permission: a Garmin sync runs inside the connect flow
+  // or in a background wake, neither a moment to ask.
+  static Future<bool> _notifyNoPrompt() =>
+      maybeNotifyRecoveryReady(allowPermissionPrompt: false);
 
   /// Whether [res] wrote anything a surface could show. A sync that only
   /// skipped days (the band already measured them) or was cancelled changed
@@ -44,10 +49,12 @@ class GarminPostSync {
       !res.cancelled && (res.daysWritten > 0 || res.workoutsWritten > 0);
 
   /// Widget refresh, then the recovery push (its own guard decides whether a
-  /// night is settled and not yet announced). Never throws.
+  /// night is settled and not yet announced). [notify] false skips the push:
+  /// a re-projection after a Settings change is not a new night. Never throws.
   static Future<void> afterSync(
     GarminIngestResult res, {
     required LocalRepository? repo,
+    bool notify = true,
   }) async {
     if (!hasNewData(res)) return;
     try {
@@ -55,6 +62,7 @@ class GarminPostSync {
     } catch (e) {
       debugPrint('[garmin-post] widget refresh failed: $e');
     }
+    if (!notify) return;
     try {
       await notifyRecoveryReady();
     } catch (e) {
