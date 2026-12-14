@@ -25,14 +25,14 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 
 | ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
 |---|---|---|---|---|---|---|---|
-| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics-Worktree (PS-01a), danach App (PS-01b) | – |
-| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | in Arbeit | App-Checkout | – |
-| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | offen | – | – |
-| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | offen | – | – |
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics: `ps/garmin-felder` · App-Persistenz: `feat/garmin-overnight` (Orchestrator) | – |
+| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | in Arbeit | `ps/widgets-push` | – |
+| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine: `ps/koerper-check-engine` · App-Karte: Orchestrator nach Merge | – |
+| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | in Arbeit | `ps/navigation` | – |
 | PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | offen | – | – |
-| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | offen | – | – |
-| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | offen | – | – |
-| PS-08 | Workout-Details | P2 | M | – | offen | – | – |
+| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` | – |
+| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | in Arbeit | `ps/trends` | – |
+| PS-08 | Workout-Details | P2 | M | – | in Arbeit | `ps/workout-details` | – |
 | PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | offen | – | – |
 | PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
 | PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | offen | – | – |
@@ -41,6 +41,8 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | offen | – | – |
 
 ## Bahnen für parallele Subagenten
+
+**Aktiv seit 2026-12-14 (Watchdog-Start, Opus 5.5, je eigener Worktree, kein Bahn-Merge/-Push):** `ps/garmin-felder`, `ps/koerper-check-engine`, `ps/koerper-check-validation` (analytics-garmin) · `ps/navigation`, `ps/widgets-push`, `ps/workout-details`, `ps/trends` (openwhoop-garmin). Integration, Merge, Pin-Bump und App-Persistenz/Körper-Check-Karte macht der Orchestrator.
 
 PS-01 und PS-02 laufen zuerst. Sie berühren getrennte Dateien und können deshalb parallel laufen. Danach:
 
