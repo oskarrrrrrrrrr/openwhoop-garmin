@@ -4702,5 +4702,19 @@
   "fitnessAgeSourceGarmin": "来源：Garmin，最近一次活动",
   "fitnessAgeSourceRuns": "来源：根据你的跑步估算",
   "fitnessAgeVo2HintGarmin": "Garmin 的最新数值；色条显示它在同龄同性别人群中的位置。",
-  "trendsHrvGarminRangeNote": "色带是 Garmin 为你的心率变异性给出的平衡范围。"
+  "trendsHrvGarminRangeNote": "色带是 Garmin 为你的心率变异性给出的平衡范围。",
+  "checkSickLocal": "我生病了",
+  "checkFalseLocal": "误报",
+  "checkLocalNote": "仅保存在本机。再次轻点可撤销。",
+  "coachPromptHint": "问问教练",
+  "coachVoiceStop": "停止听写",
+  "coachVoiceStart": "听写",
+  "coachVoiceError": "请检查麦克风和语音识别权限。",
+  "helpGarminSteps": "将手表与 Garmin Connect 同步。在 Garmin 设置中登录或选择导出的 ZIP 文件。下拉“今天”即可刷新。",
+  "garminWaitLimit": "Garmin 限制了请求次数，请稍后重试。",
+  "garminOfflineMsg": "无法连接 Garmin，请检查网络。",
+  "garminServerMsg": "Garmin 暂时无法响应，请稍后重试。",
+  "garminAuthMsg": "请检查 Garmin 登录信息和验证码。",
+  "garminRetryMsg": "无法处理 Garmin 数据，请重试。",
+  "coachListeningNow": "正在听…"
 }

@@ -4702,5 +4702,19 @@
   "fitnessAgeSourceGarmin": "Quelle: Garmin, letzte Aktivität",
   "fitnessAgeSourceRuns": "Quelle: Schätzung aus deinen Läufen",
   "fitnessAgeVo2HintGarmin": "Garmins letzter Wert; der Balken ordnet ihn bei Menschen deines Alters und Geschlechts ein.",
-  "trendsHrvGarminRangeNote": "Der Bereich ist Garmins ausgeglichener Bereich für deine HRV."
+  "trendsHrvGarminRangeNote": "Der Bereich ist Garmins ausgeglichener Bereich für deine HRV.",
+  "checkSickLocal": "Ich bin krank",
+  "checkFalseLocal": "Fehlalarm",
+  "checkLocalNote": "Nur auf diesem Gerät. Erneut tippen zum Aufheben.",
+  "coachPromptHint": "Frag deinen Coach",
+  "coachVoiceStop": "Aufnahme beenden",
+  "coachVoiceStart": "Spracheingabe",
+  "coachVoiceError": "Prüfe in den Einstellungen den Zugriff auf Mikrofon und Spracherkennung.",
+  "helpGarminSteps": "Synchronisiere deine Uhr mit Garmin Connect. Öffne dann die Garmin-Einstellungen und melde dich an oder wähle dein Export-ZIP. Ziehe „Heute“ zum Aktualisieren nach unten.",
+  "garminWaitLimit": "Garmin begrenzt die Anfragen. Bitte versuche es später erneut.",
+  "garminOfflineMsg": "Garmin ist nicht erreichbar. Prüfe deine Verbindung.",
+  "garminServerMsg": "Garmin antwortet derzeit nicht. Bitte versuche es später erneut.",
+  "garminAuthMsg": "Prüfe deine Garmin-Anmeldedaten und den Bestätigungscode.",
+  "garminRetryMsg": "Garmin-Daten konnten nicht verarbeitet werden. Bitte erneut versuchen.",
+  "coachListeningNow": "Ich höre zu …"
 }

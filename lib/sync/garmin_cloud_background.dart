@@ -157,7 +157,7 @@ class GarminCloudSync {
         unlock();
       }
     } catch (e) {
-      debugPrint('[garmin-bg] skipped: ${GarminAuthException.userMessage(e)}');
+      debugPrint('[garmin-bg] sync skipped');
       return null;
     }
   }

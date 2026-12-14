@@ -18209,5 +18209,19 @@
   "fitnessAgeSourceGarmin": "แหล่งที่มา: Garmin กิจกรรมล่าสุด",
   "fitnessAgeSourceRuns": "แหล่งที่มา: ค่าประมาณจากการวิ่งของคุณ",
   "fitnessAgeVo2HintGarmin": "ค่าล่าสุดจาก Garmin แถบแสดงตำแหน่งเทียบกับคนเพศและวัยเดียวกัน",
-  "trendsHrvGarminRangeNote": "แถบนี้คือช่วงสมดุลของ Garmin สำหรับ HRV ของคุณ"
+  "trendsHrvGarminRangeNote": "แถบนี้คือช่วงสมดุลของ Garmin สำหรับ HRV ของคุณ",
+  "checkSickLocal": "ฉันป่วย",
+  "checkFalseLocal": "เตือนผิด",
+  "checkLocalNote": "เฉพาะอุปกรณ์นี้ แตะอีกครั้งเพื่อยกเลิก",
+  "coachPromptHint": "ถามโค้ช",
+  "coachVoiceStop": "หยุดป้อนเสียง",
+  "coachVoiceStart": "ป้อนเสียง",
+  "coachVoiceError": "ตรวจสอบสิทธิ์ไมโครโฟนและการรู้จำเสียง",
+  "helpGarminSteps": "ซิงค์นาฬิกากับ Garmin Connect เข้าสู่ระบบในการตั้งค่า Garmin หรือเลือกไฟล์ ZIP ดึงหน้าวันนี้ลงเพื่อรีเฟรช",
+  "garminWaitLimit": "Garmin จำกัดคำขอ ลองใหม่ภายหลัง",
+  "garminOfflineMsg": "เชื่อมต่อ Garmin ไม่ได้ โปรดตรวจสอบการเชื่อมต่อ",
+  "garminServerMsg": "Garmin ไม่ตอบสนอง ลองใหม่ภายหลัง",
+  "garminAuthMsg": "ตรวจสอบข้อมูลเข้าสู่ระบบ Garmin และรหัสยืนยัน",
+  "garminRetryMsg": "ประมวลผลข้อมูล Garmin ไม่สำเร็จ โปรดลองอีกครั้ง",
+  "coachListeningNow": "กำลังฟัง…"
 }

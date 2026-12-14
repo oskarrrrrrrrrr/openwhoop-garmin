@@ -97,6 +97,30 @@ void main() {
     });
   });
 
+  test('local feedback replaces, clears and never moves to Documents', () async {
+    PathProviderPlatform.instance = _Paths(docs.path, support.path);
+    const date = '2026-04-04';
+    await GarminIngest.recordCheckFeedback(date, true);
+    expect(await GarminIngest.checkFeedback(date), isTrue);
+    await GarminIngest.recordCheckFeedback(date, false, signals: {'hrv'});
+    expect(await GarminIngest.checkFeedback(date), isFalse);
+    expect(await docs.list().isEmpty, isTrue);
+    await GarminIngest.clearHistory();
+    expect(await GarminIngest.checkFeedback(date), isNull);
+  });
+
+  test('journal tags explain the next night and exclude the sick day', () {
+    final days = _days(2);
+    final nights = GarminIngest.koerperNightsOf(days, tags: {
+      days.first.date: {'alcohol', 'vaccination'},
+      days.last.date: {'sick'},
+    });
+    expect(nights.first.alcohol, isFalse);
+    expect(nights.last.alcohol, isTrue);
+    expect(nights.last.vaccination, isTrue);
+    expect(nights.last.markedSick, isTrue);
+  });
+
   group('Garmin day cache', () {
     test('an old cache in Documents is moved, content kept, not refetched',
         () async {

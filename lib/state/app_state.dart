@@ -1969,8 +1969,9 @@ class AppState extends ChangeNotifier {
       // so no row write already under way lands after the wipe. Bounded: one
       // stuck in its compute isolate cannot write before its next check.
       if (!await GarminIngest.waitForIngestsToStop()) {
-        _log('[reset] a Garmin ingest is still computing; its writes are '
-            'refused');
+        // A slow SQLite call may still be committing. Do not claim a wipe
+        // succeeded until the writer has drained.
+        throw StateError('Garmin wird noch beendet. Bitte erneut zurücksetzen.');
       }
       // Wait for a running backup and remove copies while the selected folder
       // grant is still known. Queued scheduled writes see Off inside the lock.
@@ -2014,7 +2015,7 @@ class AppState extends ChangeNotifier {
         resetLeftGarmin = false;
       } catch (e) {
         resetLeftGarmin = true;
-        _log('[reset] Garmin sign-in clear failed: $e');
+        _log('[reset] Garmin sign-in clear failed');
       }
       await LocalDb.wipeAll();
       // The rows are gone; the cached fit is not. Without this a walk banked

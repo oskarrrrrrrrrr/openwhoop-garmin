@@ -280,6 +280,7 @@ class GarminIngest {
     final elapsedTodayMin = (now.hour * 60 + now.minute).clamp(1, 1440);
 
     // Single-pass analytics computation off the UI isolate.
+    final context = await _checkContext();
     final computed = await Isolate.run(() {
       final report = evaluateGarminHistory(allDays, profile: gProfile);
       final latestIsToday = allDays.last.date == todayStr;
@@ -300,7 +301,7 @@ class GarminIngest {
       // Körper-Check (PS-03) over the whole merged history: one verdict per
       // night. The stored light is the single source for the rollups, the
       // red push and the briefing.
-      final koerper = koerperCheckSeries(koerperNightsOf(allDays));
+      final koerper = koerperCheckSeries(koerperNightsOf(allDays, tags: context.tags), falseAlarms: context.alarms);
       final koerperByDate = {for (final k in koerper) k.date: k};
       final facts = MorningFacts.fromCoachExport(
         export,
@@ -337,12 +338,14 @@ class GarminIngest {
       if (writeFilter != null && !writeFilter.contains(ev.date)) continue;
 
       if (await LocalDb.isMeasuredDay(ev.date)) {
+        if (resetSince()) break;
         await _rememberSkippedDetails(byDate[ev.date], activityDetails);
         daysSkippedMeasured++;
         onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
         continue;
       }
 
+      if (resetSince()) break;
       final inp = byDate[ev.date]!;
       final isLatest = i == report.days.length - 1;
       try {
@@ -363,6 +366,7 @@ class GarminIngest {
       daysWritten++;
 
       for (var wi = 0; wi < ev.workouts.length; wi++) {
+        if (resetSince()) break;
         final w = ev.workouts[wi];
         final rawW = wi < inp.workouts.length ? inp.workouts[wi] : null;
         if (await _writeWorkout(ev.date, wi, w, rawW)) {
@@ -372,7 +376,7 @@ class GarminIngest {
         final detail = rawId == null ? null : activityDetails[rawId];
         // Never store a detail without samples: it would mark the activity
         // as fetched and its series would never be retried.
-        if (detail != null && detail.samples.isNotEmpty) {
+        if (!resetSince() && detail != null && detail.samples.isNotEmpty) {
           // Best effort: a detail that fails to store never fails the day.
           try {
             await LocalDb.putGarminActivityDetail(
@@ -380,7 +384,7 @@ class GarminIngest {
               detail,
             );
           } catch (e) {
-            debugPrint('[garmin] activity detail $rawId not stored: $e');
+            debugPrint('[garmin] activity detail not stored');
           }
         }
       }
@@ -840,7 +844,7 @@ class GarminIngest {
           : merged;
       await prefs.setStringList(_kSkippedDetailIdsPref, capped);
     } catch (e) {
-      debugPrint('[garmin] skipped-detail ledger not updated: $e');
+      debugPrint('[garmin] skipped-detail ledger not updated');
     }
   }
 
@@ -1294,17 +1298,105 @@ class GarminIngest {
     KoerperLight.red => 2.0,
   };
 
-  /// Körper-Check nights for [days]. The Body Battery and sleep-stress
-  /// support signals come from the sleep details when Garmin sent them and
-  /// stay empty otherwise; all-day values never stand in (see
-  /// [KoerperNight.fromGarminDay]).
-  ///
-  /// The luteal-phase temperature flag (`temp_illness_flag = -1`) is not
-  /// passed: the engine has no confounder for it yet (no `KoerperCause`).
-  static List<KoerperNight> koerperNightsOf(List<GarminDayInput> days) => [
-    for (final d in days) KoerperNight.fromGarminDay(d),
-  ];
+  // Feedback stays outside the journal, exports and coach queries. It shares
+  // the insights prefix so reset also removes interrupted writes.
+  static Future<File?> _feedbackFile() async {
+    final insights = await _insightsFile();
+    return insights == null ? null : File('${insights.path}.feedback');
+  }
 
+  static Future<Map<String, dynamic>> _feedback() async {
+    final file = await _feedbackFile();
+    if (file == null || !await file.exists()) return {};
+    return jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+  }
+
+  /// null removes a previous answer. A second answer replaces the first.
+  static Future<void> recordCheckFeedback(String date, bool? sick,
+      {Set<String> signals = const {}}) async {
+    final generation = ResetGate.generation;
+    await _withFileLock(() async {
+      final file = await _feedbackFile();
+      if (file == null || ResetGate.changedSince(generation)) {
+        throw StateError('Storage unavailable');
+      }
+      final values = await _feedback();
+      if (sick == null) {
+        values.remove(date);
+      } else {
+        values[date] = sick ? 'sick' : [
+          for (final s in KoerperSignal.values)
+            if (signals.contains(s.name)) s.name,
+        ];
+      }
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(jsonEncode(values), flush: true);
+      await tmp.rename(file.path);
+      _koerperMemo = null;
+    });
+  }
+
+  static Future<bool?> checkFeedback(String date) async {
+    final value = (await _feedback())[date];
+    return value == null ? null : value == 'sick';
+  }
+
+  static Future<({Map<String, Set<String>> tags,
+    Map<String, Set<KoerperSignal>> alarms})> _checkContext() async {
+    final tags = <String, Set<String>>{};
+    final alarms = <String, Set<KoerperSignal>>{};
+    for (final row in await LocalDb.journalRows()) {
+      try {
+        final raw = jsonDecode(row['tags_json'] as String);
+        if (raw is List) tags[row['date'] as String] = raw.whereType<String>().toSet();
+      } on FormatException {
+        // Ignore one invalid legacy tag list.
+      }
+    }
+    for (final e in (await LocalDb.journalMetricsByDay()).entries) {
+      if ((e.value['alcohol_units']?.value ?? 0) > 0) {
+        (tags[e.key] ??= {}).add('alcohol');
+      }
+    }
+    for (final e in (await _feedback()).entries) {
+      if (e.value == 'sick') {
+        (tags[e.key] ??= {}).add('sick');
+      } else if (e.value is List) {
+        alarms[e.key] = {for (final s in KoerperSignal.values)
+          if ((e.value as List).contains(s.name)) s};
+      }
+    }
+    return (tags: tags, alarms: alarms);
+  }
+
+  static List<KoerperNight> koerperNightsOf(List<GarminDayInput> days,
+      {Map<String, Set<String>> tags = const {}}) {
+    final history = {for (final d in days) d.date: d};
+    return days.map((d) {
+      final prior = DateTime.parse('${d.date}T00:00:00Z')
+          .subtract(const Duration(days: 1)).toIso8601String().substring(0, 10);
+      final yesterday = history[prior];
+      final previous = tags[prior] ?? const <String>{};
+      final current = tags[d.date] ?? const <String>{};
+      final sleep = d.sleep;
+      final offset = sleep?.utcOffsetMinutes;
+      final before = yesterday?.sleep?.utcOffsetMinutes;
+      final start = sleep?.startMs;
+      final hour = start == null ? null :
+          ((start ~/ 60000 + (offset ?? 0)) % 1440) ~/ 60;
+      // Use recorded workout energy only, never infer load from missing days.
+      final kcal = yesterday?.workouts.map((w) => w.garminCaloriesKcal)
+          .whereType<double>().where((v) => v.isFinite && v > 0).toList();
+      return KoerperNight.fromGarminDay(d,
+        markedSick: current.contains('sick'),
+        alcohol: previous.contains('alcohol'),
+        vaccination: previous.contains('vaccination') || current.contains('vaccination'),
+        priorDayTrainingLoad: kcal == null || kcal.isEmpty ? null : kcal.reduce((a,b) => a+b),
+        timeZoneChange: offset != null && before != null && (offset-before).abs() >= 120,
+        lateBedtime: hour != null && hour >= 2 && hour < 6,
+      );
+    }).toList();
+  }
   /// Stored `temp_illness_flag`: normal 0, elevated 1. A rise the luteal
   /// phase explains is -1, so a `>= 1` check never counts it as a warning.
   @visibleForTesting
@@ -1613,12 +1705,13 @@ class GarminIngest {
         memo.size == stat.size) {
       return memo.h;
     }
+    final context = await _checkContext();
     final h = await Isolate.run(() {
       final rows = jsonDecode(File(path).readAsStringSync()) as List;
       final days = [
         for (final row in rows) _dayFromCacheJson(row as Map<String, dynamic>),
       ];
-      final full = koerperCheckHistory(koerperNightsOf(days));
+      final full = koerperCheckHistory(koerperNightsOf(days, tags: context.tags), falseAlarms: context.alarms);
       final latest = full.latest;
       if (latest == null) return null;
       return KoerperCheckHistory(days: [latest], trends: full.trends);

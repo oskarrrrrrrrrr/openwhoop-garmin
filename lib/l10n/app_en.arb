@@ -20171,5 +20171,19 @@
   "fitnessAgeSourceGarmin": "Source: Garmin, latest activity",
   "fitnessAgeSourceRuns": "Source: estimate from your runs",
   "fitnessAgeVo2HintGarmin": "Garmin's latest value; the bar places it among people of your age and sex.",
-  "trendsHrvGarminRangeNote": "The band is Garmin's balanced range for your HRV."
+  "trendsHrvGarminRangeNote": "The band is Garmin's balanced range for your HRV.",
+  "checkSickLocal": "I’m sick",
+  "checkFalseLocal": "False alarm",
+  "checkLocalNote": "Only on this device. Tap again to undo.",
+  "coachPromptHint": "Ask your coach",
+  "coachVoiceStop": "Stop dictation",
+  "coachVoiceStart": "Dictate",
+  "coachVoiceError": "Check microphone and speech recognition permissions in Settings.",
+  "helpGarminSteps": "Sync your watch with Garmin Connect. Open Garmin settings and sign in or choose your export ZIP. Pull down on Today to refresh.",
+  "garminWaitLimit": "Garmin is limiting requests. Try again later.",
+  "garminOfflineMsg": "Cannot reach Garmin. Check your connection.",
+  "garminServerMsg": "Garmin is unavailable. Try again later.",
+  "garminAuthMsg": "Check your Garmin login and verification code.",
+  "garminRetryMsg": "Could not process Garmin data. Please try again.",
+  "coachListeningNow": "Listening …"
 }

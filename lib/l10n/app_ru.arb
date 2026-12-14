@@ -10620,5 +10620,19 @@
   "fitnessAgeSourceGarmin": "Источник: Garmin, последняя тренировка",
   "fitnessAgeSourceRuns": "Источник: оценка по вашим пробежкам",
   "fitnessAgeVo2HintGarmin": "Последнее значение Garmin; шкала сравнивает его с людьми вашего возраста и пола.",
-  "trendsHrvGarminRangeNote": "Полоса — сбалансированный диапазон Garmin для вашей ВСР."
+  "trendsHrvGarminRangeNote": "Полоса — сбалансированный диапазон Garmin для вашей ВСР.",
+  "checkSickLocal": "Я болею",
+  "checkFalseLocal": "Ложная тревога",
+  "checkLocalNote": "Только на этом устройстве. Нажмите ещё раз для отмены.",
+  "coachPromptHint": "Спросите тренера",
+  "coachVoiceStop": "Остановить диктовку",
+  "coachVoiceStart": "Диктовать",
+  "coachVoiceError": "Проверьте доступ к микрофону и распознаванию речи.",
+  "helpGarminSteps": "Синхронизируйте часы с Garmin Connect. В настройках Garmin войдите в аккаунт или выберите ZIP. Потяните экран «Сегодня» вниз для обновления.",
+  "garminWaitLimit": "Garmin ограничивает запросы. Повторите позже.",
+  "garminOfflineMsg": "Нет связи с Garmin. Проверьте подключение.",
+  "garminServerMsg": "Garmin не отвечает. Повторите позже.",
+  "garminAuthMsg": "Проверьте данные для входа в Garmin и код подтверждения.",
+  "garminRetryMsg": "Не удалось обработать данные Garmin. Попробуйте ещё раз.",
+  "coachListeningNow": "Слушаю…"
 }

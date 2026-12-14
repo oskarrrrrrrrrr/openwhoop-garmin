@@ -451,7 +451,7 @@ class CoachEngine {
           }
         }
       } catch (e) {
-        debugPrint('[coach] chats not moved out of Documents: $e');
+        debugPrint('[coach] chat migration deferred');
         _legacyMovedFor = null;
       }
     }();

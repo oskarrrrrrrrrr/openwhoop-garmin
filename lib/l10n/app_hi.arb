@@ -4702,5 +4702,19 @@
   "fitnessAgeSourceGarmin": "स्रोत: Garmin, हाल की गतिविधि",
   "fitnessAgeSourceRuns": "स्रोत: आपकी दौड़ों से अनुमान",
   "fitnessAgeVo2HintGarmin": "Garmin का नवीनतम मान; पट्टी इसे आपकी आयु और लिंग के लोगों में रखती है।",
-  "trendsHrvGarminRangeNote": "यह पट्टी आपकी HRV के लिए Garmin की संतुलित सीमा है।"
+  "trendsHrvGarminRangeNote": "यह पट्टी आपकी HRV के लिए Garmin की संतुलित सीमा है।",
+  "checkSickLocal": "मैं बीमार हूँ",
+  "checkFalseLocal": "गलत चेतावनी",
+  "checkLocalNote": "सिर्फ़ इस डिवाइस पर। हटाने के लिए फिर टैप करें।",
+  "coachPromptHint": "कोच से पूछें",
+  "coachVoiceStop": "बोलना बंद करें",
+  "coachVoiceStart": "बोलें",
+  "coachVoiceError": "माइक्रोफ़ोन और आवाज़ पहचान की अनुमतियाँ जाँचें।",
+  "helpGarminSteps": "घड़ी को Garmin Connect से सिंक करें। Garmin सेटिंग में साइन इन करें या ZIP चुनें। अपडेट के लिए आज की स्क्रीन नीचे खींचें।",
+  "garminWaitLimit": "Garmin अनुरोध सीमित कर रहा है। बाद में प्रयास करें।",
+  "garminOfflineMsg": "Garmin से कनेक्ट नहीं हुआ। कनेक्शन जाँचें।",
+  "garminServerMsg": "Garmin उपलब्ध नहीं है। बाद में प्रयास करें।",
+  "garminAuthMsg": "Garmin लॉगिन और सत्यापन कोड जाँचें।",
+  "garminRetryMsg": "Garmin डेटा संसाधित नहीं हुआ। फिर प्रयास करें।",
+  "coachListeningNow": "सुन रहा हूँ…"
 }

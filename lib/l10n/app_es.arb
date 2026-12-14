@@ -4702,5 +4702,19 @@
   "fitnessAgeSourceGarmin": "Fuente: Garmin, última actividad",
   "fitnessAgeSourceRuns": "Fuente: estimación de tus carreras",
   "fitnessAgeVo2HintGarmin": "Último valor de Garmin; la barra lo sitúa entre personas de tu edad y sexo.",
-  "trendsHrvGarminRangeNote": "La banda es el rango equilibrado de Garmin para tu VFC."
+  "trendsHrvGarminRangeNote": "La banda es el rango equilibrado de Garmin para tu VFC.",
+  "checkSickLocal": "Estoy enfermo",
+  "checkFalseLocal": "Falsa alarma",
+  "checkLocalNote": "Solo en este dispositivo. Toca de nuevo para deshacer.",
+  "coachPromptHint": "Pregunta a tu entrenador",
+  "coachVoiceStop": "Detener dictado",
+  "coachVoiceStart": "Dictar",
+  "coachVoiceError": "Comprueba los permisos del micrófono y del reconocimiento de voz.",
+  "helpGarminSteps": "Sincroniza el reloj con Garmin Connect. Inicia sesión en los ajustes de Garmin o elige el ZIP. Desliza hacia abajo en Hoy para actualizar.",
+  "garminWaitLimit": "Garmin limita las solicitudes. Inténtalo más tarde.",
+  "garminOfflineMsg": "Comprueba tu conexión con Garmin.",
+  "garminServerMsg": "Garmin no responde. Inténtalo más tarde.",
+  "garminAuthMsg": "Comprueba tus datos de acceso y el código de Garmin.",
+  "garminRetryMsg": "No se pudieron procesar los datos de Garmin. Inténtalo de nuevo.",
+  "coachListeningNow": "Escuchando…"
 }
