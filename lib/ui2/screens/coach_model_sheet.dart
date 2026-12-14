@@ -20,7 +20,7 @@ String _routeKey(CoachConfig cfg) =>
 
 /// A one-line, plain-language hint for a model id. Heuristic on purpose:
 /// providers publish no such field.
-String coachModelHint(String id, bool de) {
+String? coachModelHint(String id, bool de) {
   final m = id.toLowerCase();
   if (m.contains('nano') || m.contains('mini') || m.contains('haiku') || m.contains('flash')) {
     return de ? 'Schnell und sparsam' : 'Fast and light';
@@ -29,8 +29,18 @@ String coachModelHint(String id, bool de) {
   if (m.contains('pro') || m.contains('opus') || m.contains('max')) {
     return de ? 'Höchste Qualität, langsamer' : 'Highest quality, slower';
   }
-  return de ? 'Ausgewogen für den Alltag' : 'Balanced for everyday use';
+  return null;
 }
+
+/// `gpt-6.3-astra` → (family: 'astra', version: '6.3'); null when the id has
+/// no such shape.
+({String family, String version})? coachModelFamily(String id) {
+  final m = RegExp(r'^[a-z]+-(\d+(?:\.\d+)*)-([a-z]+)$').firstMatch(id.toLowerCase());
+  if (m == null) return null;
+  return (family: m.group(2)!, version: m.group(1)!);
+}
+
+String _cap(String s) => s.isEmpty ? s : s[0].toUpperCase() + s.substring(1);
 
 Future<void> showCoachModelSheet(BuildContext context, {VoidCallback? onMoreSettings}) {
   final p = P.of(context);
@@ -120,6 +130,134 @@ class _ModelSheetState extends State<_ModelSheet> {
   Future<void> _setEffort(double v) async {
     final i = v.round();
     await _cfg.setReasoningEffort(i == 0 ? null : CoachConfig.reasoningEfforts[i - 1]);
+  }
+
+  String? _family;
+
+  List<String> _families(List<String> models) {
+    final out = <String>[];
+    for (final id in models) {
+      final f = coachModelFamily(id)?.family;
+      if (f != null && !out.contains(f)) out.add(f);
+    }
+    return out;
+  }
+
+  /// The models of the chosen family, newest first; everything when the ids
+  /// carry no family.
+  List<String> _visible(List<String> models, String current) {
+    final fams = _families(models);
+    if (fams.length < 2) return models;
+    final fam = _family ?? coachModelFamily(current)?.family ?? fams.first;
+    final list = [for (final id in models) if (coachModelFamily(id)?.family == fam) id];
+    int cmp(String a, String b) {
+      final va = coachModelFamily(a)!.version.split('.').map(int.parse).toList();
+      final vb = coachModelFamily(b)!.version.split('.').map(int.parse).toList();
+      for (var i = 0; i < 3; i++) {
+        final x = i < va.length ? va[i] : 0, y = i < vb.length ? vb[i] : 0;
+        if (x != y) return y.compareTo(x);
+      }
+      return 0;
+    }
+    return list..sort(cmp);
+  }
+
+  Widget _familySelector(BuildContext c, P p, List<String> fams, String selected) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: p.bg, borderRadius: R.rPill, border: Border.all(color: p.line)),
+      child: LayoutBuilder(builder: (c, box) {
+        final w = box.maxWidth / fams.length;
+        final i = fams.indexOf(selected).clamp(0, fams.length - 1);
+        return Stack(
+          children: [
+            AnimatedPositioned(
+              duration: const Duration(milliseconds: 260),
+              curve: Curves.easeOutCubic,
+              left: w * i,
+              top: 0,
+              bottom: 0,
+              width: w,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: p.wash(_accent), borderRadius: R.rPill,
+                    border: Border.all(color: p.on(_accent).withValues(alpha: .5))),
+              ),
+            ),
+            Row(
+              children: [
+                for (final f in fams)
+                  Expanded(
+                    child: Semantics(
+                      selected: f == selected,
+                      child: Pressable(
+                        semanticLabel: _cap(f),
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _family = f);
+                        },
+                        child: SizedBox(
+                          height: 40,
+                          child: Center(
+                            child: Text(_cap(f),
+                                style: F.body.copyWith(
+                                    color: f == selected ? p.on(_accent) : p.ink2,
+                                    fontWeight: FontWeight.w700)),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      }),
+    );
+  }
+
+  Widget _modelTile(BuildContext c, P p, CoachConfig cfg, String id, String current) {
+    final fam = coachModelFamily(id);
+    final hint = coachModelHint(id, _de);
+    final selected = id == current;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: S.x2),
+      child: Semantics(
+        selected: selected,
+        child: Pressable(
+          semanticLabel: id,
+          onTap: cfg.usesApple ? null : () => _pick(id),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
+            decoration: BoxDecoration(
+              color: selected ? p.wash(_accent) : p.bg,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: selected ? p.on(_accent).withValues(alpha: .5) : p.line),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(fam == null ? id : '${_cap(fam.family)} ${fam.version}',
+                          style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
+                      Text(hint ?? (fam == null ? '' : id),
+                          style: F.cap.copyWith(color: p.ink3)),
+                    ],
+                  ),
+                ),
+                AnimatedOpacity(
+                  duration: const Duration(milliseconds: 180),
+                  opacity: selected ? 1 : 0,
+                  child: HealthIcon(LucideIcons.circleCheck, size: 22, color: p.on(_accent)),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   @override
@@ -220,50 +358,14 @@ class _ModelSheetState extends State<_ModelSheet> {
                     : 'Could not load models. Current: $current',
                 style: F.cap.copyWith(color: p.ink2),
               )
-            else
-              for (final id in models)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: S.x2),
-                  child: Semantics(
-                    selected: id == current,
-                    child: Pressable(
-                      semanticLabel: id,
-                      onTap: cfg.usesApple ? null : () => _pick(id),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: S.x3),
-                        decoration: BoxDecoration(
-                          color: id == current ? p.wash(_accent) : p.bg,
-                          borderRadius: R.rLg,
-                          border: Border.all(
-                            color: id == current
-                                ? p.on(_accent).withValues(alpha: .5)
-                                : p.line,
-                          ),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(id,
-                                      style: F.body.copyWith(
-                                          color: p.ink, fontWeight: FontWeight.w700)),
-                                  Text(coachModelHint(id, _de),
-                                      style: F.cap.copyWith(color: p.ink2)),
-                                ],
-                              ),
-                            ),
-                            if (id == current)
-                              HealthIcon(LucideIcons.circleCheck,
-                                  size: 22, color: p.on(_accent)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            else ...[
+              if (_families(models).length > 1) ...[
+                _familySelector(c, p, _families(models), _family ?? coachModelFamily(current)?.family ?? _families(models).first),
+                const SizedBox(height: S.x3),
+              ],
+              for (final id in _visible(models, current))
+                _modelTile(c, p, cfg, id, current),
+            ],
             if (widget.onMoreSettings != null) ...[
               const SizedBox(height: S.x2),
               Center(

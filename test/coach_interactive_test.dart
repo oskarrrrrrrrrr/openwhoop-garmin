@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/coach/coach_interactive.dart';
 import 'package:openstrap_edge/ui2/screens/coach_interactive_view.dart';
-import 'package:openstrap_edge/ui2/screens/coach_model_sheet.dart' show coachModelHint;
+import 'package:openstrap_edge/ui2/screens/coach_model_sheet.dart' show coachModelHint, coachModelFamily;
 
 void main() {
   test('choices parse loosely and cap at five', () {
@@ -83,6 +83,9 @@ void main() {
   test('model hints', () {
     expect(coachModelHint('gpt-5.4-mini', true), 'Schnell und sparsam');
     expect(coachModelHint('gpt-5.5-pro', false), 'Highest quality, slower');
-    expect(coachModelHint('gpt-5.5', true), 'Ausgewogen für den Alltag');
+    expect(coachModelHint('gpt-5.5', true), isNull);
+    expect(coachModelFamily('gpt-6.3-astra'), (family: 'astra', version: '6.3'));
+    expect(coachModelFamily('gpt-6-sol'), (family: 'sol', version: '6'));
+    expect(coachModelFamily('claude-opus-5'), isNull);
   });
 }

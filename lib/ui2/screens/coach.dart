@@ -43,6 +43,7 @@ import '../../integrations/openrouter.dart';
 import 'coach_figures.dart';
 import 'coach_interactive_view.dart';
 import 'coach_model_sheet.dart';
+import 'coach_voice.dart';
 import 'local_coach.dart';
 import 'home_screen.dart' show go, pad, repoOf;
 import 'journal_compose.dart' show OsTextField;
@@ -128,6 +129,7 @@ class _CoachScreenState extends State<CoachScreen> {
   final _input = TextEditingController();
   final _scroll = ScrollController();
   final _busyState = ValueNotifier(_CoachActivity.idle);
+  final _voice = CoachVoice();
   bool get _busy => _busyState.value != _CoachActivity.idle;
   String? _status;
 
@@ -182,6 +184,8 @@ class _CoachScreenState extends State<CoachScreen> {
       _items
         ..clear()
         ..addAll(engine.transcript);
+      _animateFrom = _items.length;
+      _animated.clear();
     });
     _scrollDown();
     final first = widget.initialMessage;
@@ -196,6 +200,7 @@ class _CoachScreenState extends State<CoachScreen> {
   @override
   void dispose() {
     _busyState.dispose();
+    _voice.dispose();
     _input.dispose();
     _scroll.dispose();
     // Not `_engine?.dispose()`: a `send` can still be in flight (a local
@@ -332,7 +337,11 @@ class _CoachScreenState extends State<CoachScreen> {
   void _newChat() {
     if (_busy) return;
     _engine?.newSession();
-    setState(_items.clear);
+    setState(() {
+      _items.clear();
+      _animateFrom = 0;
+      _animated.clear();
+    });
   }
 
   // Opening or deleting a chat swaps the engine's open chat, so the composer
@@ -356,6 +365,8 @@ class _CoachScreenState extends State<CoachScreen> {
       _items
         ..clear()
         ..addAll(engine.transcript);
+      _animateFrom = _items.length;
+      _animated.clear();
     });
     _scrollDown();
   }
@@ -498,124 +509,116 @@ class _CoachScreenState extends State<CoachScreen> {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final l = AppLocalizations.of(c);
     final cfg = c.watch<CoachConfig>();
     if (!cfg.configured && !cfg.keyUnreadable) {
       return localCoachScreen(onSetup: _settings);
     }
+    final ready = cfg.configured && !cfg.keyUnreadable && _engine != null;
     return Scaffold(
       backgroundColor: p.bg,
-      body: StudioFade.safe(
+      body: SafeArea(
+        bottom: false,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: S.x4),
-              child: NavBar(
-                l?.coachNavTitle ?? 'Coach',
-                sub: cfg.configured
-                    ? (cfg.usesChatGpt
-                        ? '${cfg.model} · ${uiText(c, 'Using ChatGPT plan')}'
-                        : cfg.model)
-                    : (l?.coachNotSetUp ?? 'Not set up'),
-                trailingWidth: (MediaQuery.textScalerOf(c).scale(F.cap.fontSize!) * 4.8)
-                    .clamp(S.tap, MediaQuery.sizeOf(c).width / 3).toDouble(),
-                trailing: Pressable(
-                  semanticLabel: l?.coachMenuSemantic ?? 'Chat history',
-                  onTap: _menu,
-                  child: ExcludeSemantics(
-                    child: Text(l?.workoutTabHistory ?? 'History',
-                        textAlign: TextAlign.end,
-                        style: F.cap.copyWith(color: p.on(C.blue))),
+            _header(c, p, cfg),
+            Expanded(
+              child: GestureDetector(
+                behavior: HitTestBehavior.translucent,
+                onTap: () => FocusScope.of(c).unfocus(),
+                child: AnimatedSwitcher(
+                  duration: const Duration(milliseconds: 260),
+                  switchInCurve: Curves.easeOutCubic,
+                  child: KeyedSubtree(
+                    key: ValueKey(_items.isEmpty),
+                    child: _body(c, p, cfg),
                   ),
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x2, 0),
-              child: Row(
-                children: [
-                  Flexible(child: _modelPill(c, p, cfg)),
-                  const Spacer(),
-                  TextButton.icon(
-                    icon: const Icon(LucideIcons.fileText, size: 18),
-                    label: Text(l?.supplementMorningBriefing0da62b ?? 'Morning briefing'),
-                    onPressed: () => go(c, const AiBriefingScreen(period: BriefingPeriod.morning)),
-                  ),
-                ],
-              ),
-            ),
-            Expanded(child: _body(c, p, cfg)),
-            if (_status != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(S.x5, S.x2, S.x5, 0),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator.adaptive(
-                        strokeWidth: 2,
-                        valueColor: AlwaysStoppedAnimation<Color>(p.on(kCoachAccent)),
-                      ),
-                    ),
-                    const SizedBox(width: S.x3),
-                    Expanded(
-                      child: Text(
-                        coachPresentationText(
-                          AppLocalizations.of(context),
-                          _status ?? '',
-                        ),
-                        style: F.cap.copyWith(color: p.ink3),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            if (cfg.configured && !cfg.keyUnreadable && _engine != null) _composer(c, p),
+            if (ready)
+              SafeArea(top: false, child: _composer(c, p)),
           ],
         ),
       ),
     );
   }
 
-  /// The ChatGPT-style model switcher: current model and thinking depth,
-  /// one tap away.
-  Widget _modelPill(BuildContext c, P p, CoachConfig cfg) {
-    final de = Localizations.localeOf(c).languageCode == 'de';
-    final effort = switch (cfg.supportsReasoningEffort ? cfg.reasoningEffort : null) {
-      'low' => de ? 'Schnell' : 'Fast',
-      'medium' => 'Standard',
-      'high' => de ? 'Gründlich' : 'Thorough',
-      _ => null,
-    };
-    return Pressable(
-      semanticLabel: de ? 'Modell wählen' : 'Choose model',
-      onTap: _busy || !cfg.configured
-          ? null
-          : () => showCoachModelSheet(context, onMoreSettings: _settings),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: 8),
-        decoration: BoxDecoration(
-          color: p.card,
-          borderRadius: R.rPill,
-          border: Border.all(color: p.line),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            HealthIcon(LucideIcons.sparkles, size: 15, color: p.on(kCoachAccent)),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(
-                effort == null ? cfg.model : '${cfg.model} · $effort',
-                overflow: TextOverflow.ellipsis,
-                style: F.cap.copyWith(color: p.ink, fontWeight: FontWeight.w700),
+  bool get _de => Localizations.localeOf(context).languageCode == 'de';
+
+  String? _effortLabel(CoachConfig cfg) =>
+      switch (cfg.supportsReasoningEffort ? cfg.reasoningEffort : null) {
+        'low' => _de ? 'Schnell' : 'Fast',
+        'medium' => 'Standard',
+        'high' => _de ? 'Gründlich' : 'Thorough',
+        _ => null,
+      };
+
+  /// ChatGPT-style top bar: the model is the title and opens the picker.
+  Widget _header(BuildContext c, P p, CoachConfig cfg) {
+    final l = AppLocalizations.of(c);
+    final canPop = Navigator.of(c).canPop();
+    final effort = _effortLabel(cfg);
+    Widget icon(IconData i, String label, VoidCallback? onTap) => Pressable(
+          semanticLabel: label,
+          onTap: onTap,
+          child: SizedBox(
+            width: 44,
+            height: 44,
+            child: Center(child: HealthIcon(i, size: 22, color: onTap == null ? p.ink3 : p.ink)),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(S.x2, S.x1, S.x2, S.x1),
+      child: Row(
+        children: [
+          if (canPop)
+            icon(LucideIcons.chevronLeft, _de ? 'Zurück' : 'Back', () => Navigator.of(c).maybePop())
+          else
+            icon(LucideIcons.history, l?.coachMenuSemantic ?? 'Chat history', _busy ? null : _menu),
+          Expanded(
+            child: Center(
+              child: Pressable(
+                semanticLabel: _de ? 'Modell wählen' : 'Choose model',
+                onTap: _busy || !cfg.configured
+                    ? null
+                    : () => showCoachModelSheet(context, onMoreSettings: _settings),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: 6),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              cfg.model,
+                              overflow: TextOverflow.ellipsis,
+                              style: F.subhead.copyWith(color: p.ink, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          HealthIcon(LucideIcons.chevronDown, size: 16, color: p.ink3),
+                        ],
+                      ),
+                      Text(
+                        [
+                          l?.coachNavTitle ?? 'Coach',
+                          if (cfg.usesChatGpt) 'ChatGPT',
+                          ?effort,
+                        ].join(' · '),
+                        style: F.cap.copyWith(color: p.ink3),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
-            const SizedBox(width: 4),
-            HealthIcon(LucideIcons.chevronDown, size: 15, color: p.ink3),
-          ],
-        ),
+          ),
+          if (canPop) icon(LucideIcons.history, l?.coachMenuSemantic ?? 'Chat history', _busy ? null : _menu),
+          icon(LucideIcons.squarePen, l?.coachNewChat ?? 'New chat',
+              _busy || _items.isEmpty ? null : _newChat),
+        ],
       ),
     );
   }
@@ -666,125 +669,560 @@ class _CoachScreenState extends State<CoachScreen> {
         ],
       );
     }
-    if (_items.isEmpty) {
-      return ListView(
-        padding: pad,
-        children: [
-          const SizedBox(height: S.x2),
-          Section(
-            l?.coachIntroBody ?? 'Questions about your measurements',
-            Surface(
-              pad: const EdgeInsets.symmetric(vertical: S.x1),
-              child: Column(
-                children: [
-                  for (final s in _starters(c))
-                    Pressable(
-                      onTap: () => _send(s),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: S.x4,
-                          vertical: S.x3,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                s,
-                                style: F.body.copyWith(color: p.ink2),
-                              ),
-                            ),
-                            HealthIcon(
-                              LucideIcons.chevronRight,
-                              size: 16,
-                              color: p.ink3,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-        ],
-      );
-    }
+    if (_items.isEmpty) return _emptyState(c, p, cfg);
+    final showTyping = _busyState.value == _CoachActivity.replying;
     return ListView.builder(
       controller: _scroll,
-      padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x4),
-      itemCount: _items.length,
-      itemBuilder: (_, i) => _Bubble(
-        item: _items[i],
-        onSettings: _busy ? null : _settings,
-        // Only the latest turn's options stay live; older ones are history.
-        onPick: _busy || _items.skip(i + 1).any((it) => it.kind == CoachItemKind.user)
-            ? null
-            : _send,
-      ),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(S.x4, S.x3, S.x4, S.x4),
+      itemCount: _items.length + (showTyping ? 1 : 0),
+      itemBuilder: (_, i) {
+        if (i == _items.length) {
+          return _TypingIndicator(
+            status: _status == null
+                ? null
+                : coachPresentationText(AppLocalizations.of(context), _status!),
+          );
+        }
+        final animate = i >= _animateFrom && _animated.add(i);
+        final bubble = _Bubble(
+          item: _items[i],
+          onSettings: _busy ? null : _settings,
+          onModel: _busy ? null : () => showCoachModelSheet(context, onMoreSettings: _settings),
+          // Only the latest turn's options stay live; older ones are history.
+          onPick: _busy || _items.skip(i + 1).any((it) => it.kind == CoachItemKind.user)
+              ? null
+              : _send,
+        );
+        return animate ? _Appear(child: bubble) : bubble;
+      },
     );
+  }
+
+  /// Items restored from disk are shown as-is; only new ones animate in.
+  int _animateFrom = 0;
+  final Set<int> _animated = {};
+
+  Widget _emptyState(BuildContext c, P p, CoachConfig cfg) {
+    final de = _de;
+    final starters = _starters(c);
+    final cards = <({IconData icon, Color color, String title, String prompt})>[
+      (
+        icon: LucideIcons.batteryCharging,
+        color: C.green,
+        title: de ? 'Erholung heute' : 'Recovery today',
+        prompt: starters[0],
+      ),
+      if (starters.length > 2)
+        (
+          icon: LucideIcons.chartLine,
+          color: C.purple,
+          title: de ? 'HRV-Trend' : 'HRV trend',
+          prompt: starters[1],
+        ),
+      (
+        icon: LucideIcons.moon,
+        color: C.indigo,
+        title: de ? 'Schlaf der Woche' : 'Sleep this week',
+        prompt: starters.length > 2 ? starters[2] : starters[1],
+      ),
+      if (starters.length > 3)
+        (
+          icon: LucideIcons.utensils,
+          color: C.orange,
+          title: de ? 'Ernährung' : 'Nutrition',
+          prompt: starters[3],
+        ),
+    ];
+    final quick = starters.length > 4 ? starters.sublist(4) : const <String>[];
+    return ListView(
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+      padding: const EdgeInsets.fromLTRB(S.x5, S.x5, S.x5, S.x4),
+      children: [
+        const Center(child: _CoachOrb()),
+        const SizedBox(height: S.x5),
+        Text(
+          de ? 'Was möchtest du wissen?' : 'What would you like to know?',
+          textAlign: TextAlign.center,
+          style: F.t2.copyWith(color: p.ink),
+        ),
+        const SizedBox(height: S.x2),
+        Text(
+          de
+              ? 'Ich kenne deinen Schlaf, deine Erholung, dein Training und deine Ernährung.'
+              : 'I know your sleep, recovery, training and nutrition.',
+          textAlign: TextAlign.center,
+          style: F.body.copyWith(color: p.ink2),
+        ),
+        const SizedBox(height: S.x6),
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: S.x3,
+          crossAxisSpacing: S.x3,
+          childAspectRatio: bigText(c) ? 1.0 : 1.35,
+          children: [
+            for (final (i, card) in cards.indexed)
+              _Appear(
+                delay: Duration(milliseconds: 60 * i),
+                child: _StarterCard(
+                  icon: card.icon,
+                  color: card.color,
+                  title: card.title,
+                  prompt: card.prompt,
+                  onTap: () => _send(card.prompt),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: S.x3),
+        _Appear(
+          delay: Duration(milliseconds: 60 * cards.length),
+          child: _StarterCard(
+            icon: LucideIcons.sunrise,
+            color: C.yellow,
+            title: AppLocalizations.of(c)?.supplementMorningBriefing0da62b ?? 'Morning briefing',
+            prompt: de ? 'Dein Tag auf einen Blick' : 'Your day at a glance',
+            wide: true,
+            onTap: () => go(c, const AiBriefingScreen(period: BriefingPeriod.morning)),
+          ),
+        ),
+        if (quick.isNotEmpty) ...[
+          const SizedBox(height: S.x5),
+          Wrap(
+            spacing: S.x2,
+            runSpacing: S.x2,
+            alignment: WrapAlignment.center,
+            children: [
+              for (final q in quick)
+                Pressable(
+                  semanticLabel: q,
+                  onTap: () => _send(q),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: 10),
+                    decoration: BoxDecoration(
+                      borderRadius: R.rPill,
+                      border: Border.all(color: p.line),
+                    ),
+                    child: Text(q, style: F.cap.copyWith(color: p.ink2)),
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  Future<void> _toggleVoice() async {
+    final voice = _voice;
+    if (voice.listening) {
+      await voice.stop();
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    final before = _input.text.trim();
+    final ok = await voice.start(
+      languageCode: Localizations.localeOf(context).languageCode,
+      onText: (t) {
+        final text = before.isEmpty ? t : '$before $t';
+        _input.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length),
+        );
+      },
+    );
+    if (!ok && mounted) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
+        content: Text(_de
+            ? 'Spracheingabe nicht verfügbar. Erlaube Mikrofon und Spracherkennung in den iOS-Einstellungen.'
+            : 'Voice input unavailable. Allow microphone and speech recognition in Settings.'),
+      ));
+    }
   }
 
   Widget _composer(BuildContext c, P p) {
     final l = AppLocalizations.of(c);
     return Padding(
-    padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x3),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
-      children: [
-        Expanded(
-          child: Container(
-            padding: const EdgeInsets.symmetric(
-              horizontal: S.x4,
-              vertical: S.x2,
-            ),
+      padding: const EdgeInsets.fromLTRB(S.x3, S.x2, S.x3, S.x3),
+      child: ListenableBuilder(
+        listenable: Listenable.merge([_input, _voice, _busyState]),
+        builder: (c, _) {
+          final listening = _voice.listening;
+          final hasText = _input.text.trim().isNotEmpty;
+          return AnimatedContainer(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.fromLTRB(S.x4, 4, 5, 4),
             decoration: BoxDecoration(
               color: p.card,
-              borderRadius: R.rXl,
-              border: Border.all(color: p.line),
-            ),
-            child: Semantics(
-              label: l?.coachAskLabel ?? 'Ask the coach',
-              textField: true,
-              child: TextField(
-                controller: _input,
-                minLines: 1,
-                maxLines: 4,
-                enabled: !_busy,
-                style: F.body.copyWith(color: p.ink),
-                cursorColor: p.on(kCoachAccent),
-                textInputAction: TextInputAction.send,
-                onSubmitted: _busy ? null : _send,
-                decoration: InputDecoration(
-                  isDense: true,
-                  border: InputBorder.none,
-                  hintText: l?.coachInputHint ?? 'Your question',
-                  hintStyle: F.body.copyWith(color: p.ink3),
-                ),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: listening ? p.on(kCoachAccent).withValues(alpha: .6) : p.line,
               ),
+              boxShadow: p.el(2),
             ),
-          ),
-        ),
-        const SizedBox(width: S.x2),
-        Pressable(
-          semanticLabel: l?.coachSendLabel ?? 'Send',
-          onTap: _busy ? null : () => _send(_input.text),
-          child: Container(
-            width: 44,
-            height: 44,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: listening && !hasText
+                        ? _Waveform(voice: _voice, label: _de ? 'Ich höre zu …' : 'Listening …')
+                        : Semantics(
+                            label: l?.coachAskLabel ?? 'Ask the coach',
+                            textField: true,
+                            child: TextField(
+                              controller: _input,
+                              minLines: 1,
+                              maxLines: 6,
+                              enabled: !_busy,
+                              style: F.body.copyWith(color: p.ink, height: 1.35),
+                              cursorColor: p.on(kCoachAccent),
+                              textCapitalization: TextCapitalization.sentences,
+                              textInputAction: TextInputAction.send,
+                              onSubmitted: _busy ? null : _send,
+                              decoration: InputDecoration(
+                                isCollapsed: true,
+                                filled: false,
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                                contentPadding: const EdgeInsets.symmetric(vertical: 6),
+                                hintText: _de ? 'Frag deinen Coach' : 'Ask your coach',
+                                hintStyle: F.body.copyWith(color: p.ink3),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                _RoundButton(
+                  icon: listening ? LucideIcons.square : LucideIcons.mic,
+                  semanticLabel: listening
+                      ? (_de ? 'Aufnahme beenden' : 'Stop dictation')
+                      : (_de ? 'Spracheingabe' : 'Dictate'),
+                  filled: listening,
+                  color: listening ? C.red : null,
+                  onTap: _busy ? null : _toggleVoice,
+                ),
+                AnimatedSize(
+                  duration: const Duration(milliseconds: 200),
+                  curve: Curves.easeOutCubic,
+                  child: hasText || _busy
+                      ? Padding(
+                          padding: const EdgeInsets.only(left: 4),
+                          child: _RoundButton(
+                            icon: _busy ? LucideIcons.loader : LucideIcons.arrowUp,
+                            semanticLabel: l?.coachSendLabel ?? 'Send',
+                            filled: true,
+                            onTap: _busy || !hasText
+                                ? null
+                                : () {
+                                    _voice.stop();
+                                    _send(_input.text);
+                                  },
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Fades and lifts a new message into place.
+class _Appear extends StatelessWidget {
+  final Widget child;
+  final Duration delay;
+  const _Appear({required this.child, this.delay = Duration.zero});
+
+  @override
+  Widget build(BuildContext c) {
+    final total = const Duration(milliseconds: 320) + delay;
+    final start = delay.inMilliseconds / total.inMilliseconds;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: 1),
+      duration: MediaQuery.disableAnimationsOf(c) ? Duration.zero : total,
+      builder: (_, t, child) {
+        final v = Curves.easeOutCubic.transform(((t - start) / (1 - start)).clamp(0.0, 1.0));
+        return Opacity(
+          opacity: v,
+          child: Transform.translate(offset: Offset(0, 10 * (1 - v)), child: child),
+        );
+      },
+      child: child,
+    );
+  }
+}
+
+/// The coach's mark: a softly breathing gradient orb.
+class _CoachOrb extends StatefulWidget {
+  const _CoachOrb();
+  @override
+  State<_CoachOrb> createState() => _CoachOrbState();
+}
+
+class _CoachOrbState extends State<_CoachOrb> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: 3));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) {
+          final t = Curves.easeInOut.transform(_c.value);
+          return Container(
+            width: 72,
+            height: 72,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: _busy ? p.card2 : p.ink,
+              gradient: SweepGradient(
+                transform: GradientRotation(t * 3.1416),
+                colors: const [C.blue, C.purple, C.pink, C.teal, C.blue],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: C.purple.withValues(alpha: .25 + .2 * t),
+                  blurRadius: 24 + 12 * t,
+                ),
+              ],
             ),
-            child: HealthIcon(
-              LucideIcons.arrowUp,
-              size: 20,
-              color: _busy ? p.ink3 : p.onInk,
+            child: const Center(
+              child: Icon(LucideIcons.sparkles, color: Colors.white, size: 30),
             ),
+          );
+        },
+      );
+}
+
+class _StarterCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String prompt;
+  final bool wide;
+  final VoidCallback onTap;
+  const _StarterCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.prompt,
+    required this.onTap,
+    this.wide = false,
+  });
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final badge = Container(
+      width: 36,
+      height: 36,
+      decoration: BoxDecoration(color: p.wash(color), borderRadius: BorderRadius.circular(12)),
+      child: Center(child: HealthIcon(icon, size: 19, color: p.on(color))),
+    );
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: F.body.copyWith(color: p.ink, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 2),
+        Text(prompt,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: F.cap.copyWith(color: p.ink3, height: 1.3)),
+      ],
+    );
+    return Pressable(
+      semanticLabel: '$title. $prompt',
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.all(S.x4),
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: p.line),
+        ),
+        child: wide
+            ? Row(children: [
+                badge,
+                const SizedBox(width: S.x3),
+                Expanded(child: text),
+                HealthIcon(LucideIcons.chevronRight, size: 16, color: p.ink3),
+              ])
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [badge, text],
+              ),
+      ),
+    );
+  }
+}
+
+class _RoundButton extends StatelessWidget {
+  final IconData icon;
+  final String semanticLabel;
+  final bool filled;
+  final Color? color;
+  final VoidCallback? onTap;
+  const _RoundButton({
+    required this.icon,
+    required this.semanticLabel,
+    required this.onTap,
+    this.filled = false,
+    this.color,
+  });
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final bg = !filled ? Colors.transparent : (color ?? (onTap == null ? p.card2 : p.ink));
+    final fg = filled ? (color != null ? Colors.white : (onTap == null ? p.ink3 : p.onInk)) : p.ink2;
+    return Pressable(
+      semanticLabel: semanticLabel,
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
+        child: Center(
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 160),
+            transitionBuilder: (w, a) => ScaleTransition(scale: a, child: w),
+            child: HealthIcon(icon, key: ValueKey(icon), size: 19, color: fg),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+  }
+}
+
+/// Live microphone level while dictating.
+class _Waveform extends StatelessWidget {
+  final CoachVoice voice;
+  final String label;
+  const _Waveform({required this.voice, required this.label});
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    final level = voice.level;
+    const bars = 18;
+    return SizedBox(
+      height: 28,
+      child: Row(
+        children: [
+          for (var i = 0; i < bars; i++)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              margin: const EdgeInsets.symmetric(horizontal: 1.5),
+              width: 3,
+              height: 4 + 22 * level * (0.35 + 0.65 * ((i * 7919) % 13) / 12),
+              decoration: BoxDecoration(
+                color: p.on(kCoachAccent),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          const SizedBox(width: S.x3),
+          Expanded(
+            child: Text(label,
+                overflow: TextOverflow.ellipsis, style: F.cap.copyWith(color: p.ink3)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Three dots and what the coach is doing right now.
+class _TypingIndicator extends StatefulWidget {
+  final String? status;
+  const _TypingIndicator({this.status});
+  @override
+  State<_TypingIndicator> createState() => _TypingIndicatorState();
+}
+
+class _TypingIndicatorState extends State<_TypingIndicator> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))
+    ..repeat();
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: S.x4, top: S.x1),
+      child: Row(
+        children: [
+          AnimatedBuilder(
+            animation: _c,
+            builder: (_, _) => Row(
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Builder(builder: (_) {
+                    final t = ((_c.value - i * .15) % 1.0);
+                    final up = t < .5 ? Curves.easeOut.transform(t * 2) : Curves.easeIn.transform(2 - t * 2);
+                    return Container(
+                      margin: const EdgeInsets.only(right: 5),
+                      width: 8,
+                      height: 8,
+                      transform: Matrix4.translationValues(0, -4 * up, 0),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: p.on(kCoachAccent).withValues(alpha: .45 + .55 * up),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+          if (widget.status != null) ...[
+            const SizedBox(width: S.x2),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 200),
+                child: Text(widget.status!,
+                    key: ValueKey(widget.status),
+                    overflow: TextOverflow.ellipsis,
+                    style: F.cap.copyWith(color: p.ink3)),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 
@@ -795,7 +1233,8 @@ class _Bubble extends StatelessWidget {
   final CoachItem item;
   final VoidCallback? onSettings;
   final ValueChanged<String>? onPick;
-  const _Bubble({required this.item, required this.onSettings, this.onPick});
+  final VoidCallback? onModel;
+  const _Bubble({required this.item, required this.onSettings, this.onPick, this.onModel});
 
   @override
   Widget build(BuildContext c) {
@@ -805,14 +1244,14 @@ class _Bubble extends StatelessWidget {
         return Align(
           alignment: Alignment.centerRight,
           child: Container(
-            margin: const EdgeInsets.only(bottom: S.x3, left: S.x12),
+            margin: const EdgeInsets.only(bottom: S.x4, left: S.x12),
             padding: const EdgeInsets.symmetric(
               horizontal: S.x4,
-              vertical: S.x3,
+              vertical: 10,
             ),
             decoration: BoxDecoration(
-              color: p.wash(kCoachAccent),
-              borderRadius: R.rLg,
+              color: p.card2,
+              borderRadius: BorderRadius.circular(22),
             ),
             child: Text(
               item.text ?? '',
@@ -844,13 +1283,30 @@ class _Bubble extends StatelessWidget {
       case CoachItemKind.error:
         return Padding(
           padding: const EdgeInsets.only(bottom: S.x4),
-          child: StatusCard(
-            AppLocalizations.of(c)?.coachErrorTitle ?? 'That did not go through',
-            coachPresentationText(AppLocalizations.of(c), item.text ?? ''),
-            icon: LucideIcons.triangleAlert,
-            fix: AppLocalizations.of(c)?.coachSetupNavTitle ?? 'AI settings',
-            onFix: onSettings,
-          ),
+          child: () {
+            final raw = item.text ?? '';
+            final de = Localizations.localeOf(c).languageCode == 'de';
+            final limit = raw.toLowerCase().contains('usage limit') ||
+                raw.toLowerCase().contains('rate limit');
+            if (limit) {
+              return StatusCard(
+                de ? 'Limit für dieses Modell erreicht' : 'Limit reached for this model',
+                de
+                    ? 'Dein ChatGPT-Tarif lässt gerade keine weiteren Anfragen mit diesem Modell zu. Wähle ein anderes Modell oder versuch es später noch einmal.'
+                    : 'Your ChatGPT plan allows no more requests with this model right now. Pick another model or try again later.',
+                icon: LucideIcons.gauge,
+                fix: de ? 'Modell wechseln' : 'Switch model',
+                onFix: onModel ?? onSettings,
+              );
+            }
+            return StatusCard(
+              AppLocalizations.of(c)?.coachErrorTitle ?? 'That did not go through',
+              coachPresentationText(AppLocalizations.of(c), raw),
+              icon: LucideIcons.triangleAlert,
+              fix: AppLocalizations.of(c)?.coachSetupNavTitle ?? 'AI settings',
+              onFix: onSettings,
+            );
+          }(),
         );
     }
   }

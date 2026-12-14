@@ -170,6 +170,10 @@
 	     (PedometerBridge). -->
 	<key>NSMotionUsageDescription</key>
 	<string>OpenStrap counts your daily steps from this iPhone's own motion chip, because a band on your wrist cannot tell walking from stirring a pot, and the phone in your pocket can. It reads step counts only — never your location or anything else the motion chip records — and only the last few days of them. Your steps stay on this device and are never uploaded.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Speak to the coach instead of typing. Your voice is turned into text for the question field and is not recorded or saved.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Turns what you say to the coach into text. Recognition runs on this iPhone where supported; nothing is stored.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan a barcode or photograph food to suggest a name from the image and package text. The app analyzes the photo on this phone without saving or uploading it.</string>
 	<key>NSHealthUpdateUsageDescription</key>

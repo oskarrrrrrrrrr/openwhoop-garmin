@@ -86,9 +86,9 @@ class CoachInteractive extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: S.x4, vertical: 10),
                 decoration: BoxDecoration(
-                  color: p.wash(_accent),
+                  color: p.card,
                   borderRadius: R.rPill,
-                  border: Border.all(color: p.on(_accent).withValues(alpha: .25)),
+                  border: Border.all(color: p.line),
                 ),
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
@@ -99,8 +99,8 @@ class CoachInteractive extends StatelessWidget {
                     ],
                     Flexible(
                       child: Text(o.label,
-                          style: F.body.copyWith(
-                              color: p.on(_accent), fontWeight: FontWeight.w600)),
+                          style: F.cap.copyWith(
+                              color: p.ink, fontWeight: FontWeight.w600)),
                     ),
                   ],
                 ),
@@ -123,7 +123,7 @@ class CoachInteractive extends StatelessWidget {
                   padding: const EdgeInsets.all(S.x4),
                   decoration: BoxDecoration(
                     color: p.card,
-                    borderRadius: R.rLg,
+                    borderRadius: BorderRadius.circular(20),
                     border: Border.all(color: p.line),
                   ),
                   child: Row(
