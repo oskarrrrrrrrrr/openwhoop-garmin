@@ -163,6 +163,9 @@ void main() {
     addTearDown(t.view.reset);
     await _pump(t, const Locale('de'));
     final meds = find.text('Medikamente');
+    // PS-12's fitness-age section sits above the wellness links now; scroll to them.
+    await t.ensureVisible(meds);
+    await t.pump();
     expect(meds.hitTestable(), findsOneWidget);
     await t.tap(meds);
     await t.pump();

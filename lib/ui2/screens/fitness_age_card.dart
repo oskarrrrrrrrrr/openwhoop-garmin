@@ -33,6 +33,7 @@ import '../../l10n/app_localizations.dart';
 import '../../l10n/decimal_text.dart' show displayFixed;
 import '../ui2.dart';
 import 'home_screen.dart' show ChartPoint, pointsOf, repoOf;
+import '../skeleton/guide_plot.dart';
 
 enum Vo2Category { veryPoor, poor, fair, good, excellent }
 
@@ -228,7 +229,7 @@ class FitnessAgeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    final l = AppLocalizations.of(c)!;
+    final l = AppLocalizations.of(c) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(c);
     final d = data;
     final Widget child;
@@ -338,7 +339,7 @@ class Vo2CategoryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    final l = AppLocalizations.of(c)!;
+    final l = AppLocalizations.of(c) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(c);
     final idx = category.index;
     return Semantics(
@@ -368,7 +369,10 @@ class Vo2CategoryBar extends StatelessWidget {
   }
 }
 
-class _TrendPainter extends CustomPainter {
+class _TrendPainter extends CustomPainter implements GuidePlot {
+  @override
+  Color get guideLineColor => color;
+
   final List<double> values;
   final Color color;
   final Color track;
