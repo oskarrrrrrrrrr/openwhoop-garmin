@@ -37,6 +37,7 @@ import 'dart:typed_data' show Uint8List;
 import 'package:file_picker/file_picker.dart';
 import '../../data/day_label.dart' show dayLabelOf;
 import '../../gps/gpx_export.dart';
+import '../../integrations/garmin_activity_detail.dart';
 import '../../integrations/intervals_icu.dart';
 import '../../integrations/tcx.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -940,6 +941,12 @@ class ActivityResult {
   // match
   final List<(int, int)> gameScore;
 
+  /// The Garmin Connect detail behind an imported workout: its name, the
+  /// per-sample series and Garmin's own training effect / VO2max. Null on
+  /// every session that was not imported from Garmin. Garmin's VO2max is NOT
+  /// [vo2max] (this app's own estimate) and is shown under its own label.
+  final GarminActivityDetail? garminDetail;
+
   const ActivityResult(
     this.activity, {
     required this.start,
@@ -977,6 +984,7 @@ class ActivityResult {
     this.poses = const [],
     this.breathsPerMin,
     this.gameScore = const [],
+    this.garminDetail,
   });
 
   /// A copy carrying the things a session can only learn after it ends — the
@@ -1005,6 +1013,7 @@ class ActivityResult {
     double? lossM,
     List<KmSplit>? splits,
     StrengthLog? strength,
+    GarminActivityDetail? garminDetail,
   }) =>
       ActivityResult(
         activity,
@@ -1046,6 +1055,7 @@ class ActivityResult {
         poses: poses,
         breathsPerMin: breathsPerMin,
         gameScore: gameScore,
+        garminDetail: garminDetail ?? this.garminDetail,
       );
 
   Arch get arch => archOf(activity);
@@ -1882,9 +1892,12 @@ class _ActivitySummaryState extends State<ActivitySummary> {
         ),
       ],
     );
+    final garminName = r.garminDetail?.name?.trim();
     return appleSubPage(
       c,
-      a.displayName(c),
+      garminName != null && garminName.isNotEmpty
+          ? garminName
+          : a.displayName(c),
       [
         for (final (label, onTap) in <(String, VoidCallback)>[
           if (canPost && IntervalsIcu.instance.signedIn)
@@ -1932,6 +1945,238 @@ class _ActivitySummaryState extends State<ActivitySummary> {
       accent: C.domMove,
       trailing: trailingActions,
     );
+  }
+
+  // ─────────────────── GARMIN IMPORT ───────────────────
+  //
+  // An imported Garmin workout brings its own name, streams and Garmin's own
+  // training effect / VO2max. Every figure below is dropped when Garmin did
+  // not send it (AGENTS.md §3.3): no 0, no "null", no stand-in.
+
+  /// Time, distance, average pace and climb under the hero, for an imported
+  /// Garmin workout. A stat Garmin (or the session) does not carry is omitted.
+  List<Widget> _garminHeader(BuildContext c, P p) {
+    final d = r.garminDetail;
+    if (d == null) return const [];
+    final l = AppLocalizations.of(c);
+    final u = _u;
+    final stats = <(String, String)>[];
+    if (r.duration.inSeconds > 0) {
+      stats.add((l?.garminDetailTime ?? 'Time', hms(r.duration)));
+    }
+    final dist = _distance;
+    if (dist != null && dist.$1 > 0) {
+      stats.add((
+        l?.garminDetailDistance ?? 'Distance',
+        '${displayFixed(dist.$1, 2, locale: l?.localeName)} ${dist.$2}',
+      ));
+    }
+    final secPerKm = d.avgPaceSecPerKm;
+    if (secPerKm != null) {
+      final perUnit = u == null ? 1.0 : u.distanceUnitMeters / 1000;
+      final pace = UnitsController.formatPace(secPerKm * perUnit);
+      if (pace != null) {
+        stats.add((l?.garminDetailAvgPace ?? 'Avg pace', '$pace /$_distanceUnit'));
+      }
+    }
+    final gain = d.elevationGainM ?? r.gainM;
+    if (gain != null && gain.isFinite && gain >= 0) {
+      stats.add((l?.garminDetailGain ?? 'Elevation gain', '+${elevationText(gain, u)}'));
+    }
+    if (stats.isEmpty) return const [];
+    return [
+      const SizedBox(height: S.x3),
+      Wrap(
+        spacing: S.x5,
+        runSpacing: S.x2,
+        children: [
+          for (final (label, value) in stats)
+            MergeSemantics(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(label, style: F.cap.copyWith(color: p.ink2)),
+                  Text(value, style: F.head.copyWith(color: p.ink)),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ];
+  }
+
+  /// Garmin's training effect (0–5) and Garmin's VO2max, labelled as Garmin's.
+  /// Hidden entirely when Garmin sent none of the three.
+  List<Widget> _garminEffectCard(BuildContext c, P p) {
+    final d = r.garminDetail;
+    if (d == null) return const [];
+    final l = AppLocalizations.of(c);
+    final loc = l?.localeName;
+    bool te(double? v) => v != null && v.isFinite && v >= 0 && v <= 5;
+    final rows = <(String, String)>[
+      if (te(d.aerobicTrainingEffect))
+        (l?.garminDetailAerobic ?? 'Aerobic',
+            '${displayFixed(d.aerobicTrainingEffect!, 1, locale: loc)} / 5'),
+      if (te(d.anaerobicTrainingEffect))
+        (l?.garminDetailAnaerobic ?? 'Anaerobic',
+            '${displayFixed(d.anaerobicTrainingEffect!, 1, locale: loc)} / 5'),
+      if (d.vo2max != null && d.vo2max!.isFinite && d.vo2max! > 0)
+        (l?.garminDetailVo2max ?? 'Garmin VO₂max',
+            '${displayFixed(d.vo2max!, d.vo2max! % 1 == 0 ? 0 : 1, locale: loc)} ml/kg/min'),
+    ];
+    if (rows.isEmpty) return const [];
+    final large = bigText(c);
+    return [
+      const SizedBox(height: S.x3),
+      Surface(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l?.garminDetailEffectTitle ?? 'Garmin training effect',
+                style: F.head.copyWith(color: p.ink)),
+            const SizedBox(height: S.x3),
+            for (var i = 0; i < rows.length; i++) ...[
+              if (i > 0) Divider(color: p.line, height: S.x4),
+              MergeSemantics(
+                child: large
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(rows[i].$1, style: F.body.copyWith(color: p.ink)),
+                          Text(rows[i].$2, style: F.head.copyWith(color: p.ink)),
+                        ],
+                      )
+                    : Row(children: [
+                        Expanded(
+                            child: Text(rows[i].$1,
+                                style: F.body.copyWith(color: p.ink))),
+                        const SizedBox(width: S.x2),
+                        Text(rows[i].$2, style: F.head.copyWith(color: p.ink)),
+                      ]),
+              ),
+            ],
+            const SizedBox(height: S.x3),
+            Text(
+              l?.garminDetailSource ??
+                  'Figures from Garmin Connect, not measured by this app.',
+              style: F.cap.copyWith(color: p.ink3),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
+
+  /// Pace, elevation, heart rate and cadence from the Garmin samples, stacked
+  /// on ONE time axis: every series is binned onto the same grid of elapsed
+  /// time from the first sample, so the same x is the same second in every
+  /// chart. A series with no data is not drawn. Empty without a detail, with
+  /// fewer than two samples, or with no time span.
+  List<Widget> _garminCharts(BuildContext c, P p) {
+    final d = r.garminDetail;
+    if (d == null || d.samples.length < 2) return const [];
+    final samples = d.samples;
+    final t0 = samples.first.tsMs;
+    final spanMs = samples.last.tsMs - t0;
+    if (spanMs <= 0) return const [];
+    final bins = samples.length < 120 ? samples.length : 120;
+
+    List<double?> binned(double? Function(GarminActivitySample) pick) {
+      final sum = List<double>.filled(bins, 0);
+      final n = List<int>.filled(bins, 0);
+      for (final s in samples) {
+        final v = pick(s);
+        if (v == null || !v.isFinite) continue;
+        var i = ((s.tsMs - t0) / spanMs * bins).floor();
+        if (i < 0) continue;
+        if (i >= bins) i = bins - 1;
+        sum[i] += v;
+        n[i]++;
+      }
+      return [for (var i = 0; i < bins; i++) n[i] == 0 ? null : sum[i] / n[i]];
+    }
+
+    final l = AppLocalizations.of(c);
+    final u = _u;
+    final perUnit = u == null ? 1.0 : u.distanceUnitMeters / 1000;
+    final charts = <(String, String, Color, List<double?>, List<double?>, AxisSpec)>[];
+    void add(String title, String unit, Color color, List<double?> drawn,
+        List<double?> spoken, AxisSpec? axis) {
+      if (axis == null || drawn.whereType<double>().length < 2) return;
+      charts.add((title, unit, color, drawn, spoken, axis));
+    }
+
+    if (d.hasPace) {
+      final pace = binned((s) {
+        final v = s.paceSecPerKm;
+        return v == null ? null : v * perUnit;
+      });
+      // Drawn negated so faster sits higher, the way a runner reads pace; the
+      // axis labels un-negate it.
+      final drawn = [for (final v in pace) v == null ? null : -v];
+      add(
+        l?.garminDetailPaceTitle ?? 'Pace',
+        '/$_distanceUnit',
+        C.blue,
+        drawn,
+        pace,
+        AxisSpec.of(drawn.whereType<double>(),
+            format: (v) => UnitsController.formatPace(-v) ?? ''),
+      );
+    }
+    if (d.hasElevation) {
+      final e = binned((s) {
+        final v = s.elevationM;
+        return v == null ? null : (u?.elevationValue(v) ?? v);
+      });
+      add(l?.activitySummaryElevationTitle ?? 'Elevation', _elevUnit, C.teal,
+          e, e, AxisSpec.of(e.whereType<double>()));
+    }
+    if (d.hasHr) {
+      final h = binned((s) => s.hr);
+      add(l?.activitySummaryHeartRateTitle ?? 'Heart rate', 'bpm', C.red, h, h,
+          AxisSpec.of(h.whereType<double>()));
+    }
+    if (d.hasCadence) {
+      final cad = binned((s) => s.cadence);
+      add(l?.garminDetailCadenceTitle ?? 'Cadence', a.gait ? 'spm' : 'rpm',
+          C.orange, cad, cad, AxisSpec.of(cad.whereType<double>()));
+    }
+    if (charts.isEmpty) return const [];
+
+    final spanSec = (spanMs / 1000).round();
+    final xLabels = [clock(0), clock(spanSec ~/ 2), clock(spanSec)];
+    // Every chart reserves the same gutter, so the plots line up vertically
+    // and one x position is one moment across the whole stack.
+    final gutter = [
+      for (final ch in charts)
+        for (final v in ch.$6.tickValues) ch.$6.format(v),
+    ];
+    return [
+      for (final ch in charts)
+        Padding(
+          padding: const EdgeInsets.only(bottom: S.x3),
+          child: Surface(
+            child: ChartFrame(
+              title: ch.$1,
+              unit: ch.$2,
+              height: 110,
+              yAxis: ch.$6,
+              sharedGutterLabels: gutter,
+              xLabels: xLabels,
+              series: ch.$5,
+              child: RepaintBoundary(
+                child: CustomPaint(
+                  size: Size.infinite,
+                  painter: LineChart(ch.$4, p.on(ch.$3),
+                      axis: ch.$6, t: animate(context, 1)),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ];
   }
 
   // ─────────────────── OVERVIEW ───────────────────
@@ -1984,10 +2229,12 @@ class _ActivitySummaryState extends State<ActivitySummary> {
       ]),
       const SizedBox(height: S.x1),
       Text(hero.$3, style: F.cap.copyWith(color: p.ink2)),
+      ..._garminHeader(c, p),
       const SizedBox(height: S.x5),
       ..._definingObject(c, p),
       const SizedBox(height: S.x5),
       SessionStats(r),
+      ..._garminEffectCard(c, p),
       // TS-09 — directly under the measurements, because that is what it is
       // being asked against, and directly where the answer lands: once rated,
       // this card is gone and 'Your rating' is the last row of the card above.
@@ -3172,6 +3419,11 @@ class _ActivitySummaryState extends State<ActivitySummary> {
   // ─────────────────── GRAPHS ───────────────────
   List<Widget> _graphs(BuildContext c, P p) {
     final l = AppLocalizations.of(c);
+    // An imported Garmin workout carries its own per-sample streams: those
+    // are drawn stacked on one shared time axis and stand in for the
+    // per-minute charts below, which would plot the same session twice.
+    final garmin = _garminCharts(c, p);
+    if (garmin.isNotEmpty) return garmin;
     final series = <(String, String, Color, List<double?>)>[
       if (r.hr.length > 1) ('Heart rate', 'bpm', C.red, r.hr),
       if (r.elevationM.length > 1)

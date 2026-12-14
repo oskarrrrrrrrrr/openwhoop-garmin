@@ -10395,5 +10395,16 @@
   "presentationCoachStatusZScores": "Сравниваю с вашим обычным диапазоном…",
   "presentationCoachStatusHunch": "Проверяю догадку по вашей ВСР…",
   "presentationCoachStatusThread": "Тяну за ниточку…",
-  "settingsResetGarminWarning": "Данные приложения удалены, но вход в Garmin не удалось удалить с этого телефона. Удалите всё ещё раз, чтобы повторить попытку."
+  "settingsResetGarminWarning": "Данные приложения удалены, но вход в Garmin не удалось удалить с этого телефона. Удалите всё ещё раз, чтобы повторить попытку.",
+  "garminDetailTime": "Время",
+  "garminDetailDistance": "Дистанция",
+  "garminDetailAvgPace": "Средний темп",
+  "garminDetailGain": "Набор высоты",
+  "garminDetailPaceTitle": "Темп",
+  "garminDetailCadenceTitle": "Каденс",
+  "garminDetailEffectTitle": "Тренировочный эффект Garmin",
+  "garminDetailAerobic": "Аэробный",
+  "garminDetailAnaerobic": "Анаэробный",
+  "garminDetailVo2max": "VO₂max по Garmin",
+  "garminDetailSource": "Данные из Garmin Connect, не измерены этим приложением."
 }

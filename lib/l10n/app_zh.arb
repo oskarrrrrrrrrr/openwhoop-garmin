@@ -4513,5 +4513,16 @@
   "presentationCoachStatusZScores": "正在与你的常态范围比较…",
   "presentationCoachStatusHunch": "顺着一个猜想查看你的 HRV…",
   "presentationCoachStatusThread": "正在顺藤摸瓜…",
-  "settingsResetGarminWarning": "应用数据已删除，但无法从此手机移除 Garmin 登录。请再次删除全部内容以重试。"
+  "settingsResetGarminWarning": "应用数据已删除，但无法从此手机移除 Garmin 登录。请再次删除全部内容以重试。",
+  "garminDetailTime": "时间",
+  "garminDetailDistance": "距离",
+  "garminDetailAvgPace": "平均配速",
+  "garminDetailGain": "累计爬升",
+  "garminDetailPaceTitle": "配速",
+  "garminDetailCadenceTitle": "步频",
+  "garminDetailEffectTitle": "Garmin 训练效果",
+  "garminDetailAerobic": "有氧",
+  "garminDetailAnaerobic": "无氧",
+  "garminDetailVo2max": "Garmin 最大摄氧量",
+  "garminDetailSource": "数据来自 Garmin Connect，并非本应用测量。"
 }
