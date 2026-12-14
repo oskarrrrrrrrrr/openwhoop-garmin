@@ -44,6 +44,7 @@
 		BEEF00000000000000000002 /* BreathingLiveActivityBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEEF00000000000000000001 /* BreathingLiveActivityBridge.swift */; };
 		F1629CE702B3A256CDBC6039 /* AppShortcuts.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6525E3A38304FE738F7F8AC9 /* AppShortcuts.strings */; };
 		FADE0001FADE0001FADE0001 /* OpenStrapWatch Watch App.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 53962EBE2FF6EF790061A61B /* OpenStrapWatch Watch App.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		0A11CE5700000000000000B1 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 0A11CE5700000000000000B2 /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -176,6 +177,8 @@
 		942C7D25DF42A00C1A66043E /* fr */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = fr; path = fr.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		D47FEB14632AEA45DBAC67FD /* de */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
 		E61009EAB74320FA4CDB016B /* th */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.strings; name = th; path = th.lproj/AppShortcuts.strings; sourceTree = "<group>"; };
+		0A11CE5700000000000000B3 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		0A11CE5700000000000000B4 /* de */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = de; path = de.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -370,6 +373,7 @@
 				8A09BA3706FB4907A11AAA8A /* SystemControls.swift */,
 				A8C1E3F507294B6D81A0C2E4 /* HealthKitSleepWriter.swift */,
 				6525E3A38304FE738F7F8AC9 /* AppShortcuts.strings */,
+				0A11CE5700000000000000B2 /* InfoPlist.strings */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -610,6 +614,7 @@
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 				511D97990D2F790E7357E9B4 /* GoogleService-Info.plist in Resources */,
 				F1629CE702B3A256CDBC6039 /* AppShortcuts.strings in Resources */,
+				0A11CE5700000000000000B1 /* InfoPlist.strings in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -844,6 +849,15 @@
 /* End PBXTargetDependency section */
 
 /* Begin PBXVariantGroup section */
+		0A11CE5700000000000000B2 /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				0A11CE5700000000000000B3 /* en */,
+				0A11CE5700000000000000B4 /* de */,
+			);
+			name = InfoPlist.strings;
+			sourceTree = "<group>";
+		};
 		6525E3A38304FE738F7F8AC9 /* AppShortcuts.strings */ = {
 			isa = PBXVariantGroup;
 			children = (

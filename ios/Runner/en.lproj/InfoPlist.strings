@@ -1,0 +1,3 @@
+/* Coach dictation. Speech is recognized by Apple; the app keeps no audio. */
+"NSMicrophoneUsageDescription" = "So you can speak your questions to the coach instead of typing. This app does not keep recordings of your voice.";
+"NSSpeechRecognitionUsageDescription" = "Turns what you say to the coach into text using Apple speech recognition. Your speech is sent to Apple and processed there. This app does not store your voice.";
