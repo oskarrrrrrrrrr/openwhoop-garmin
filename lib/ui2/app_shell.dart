@@ -404,14 +404,18 @@ class _DockItem extends StatelessWidget {
     final coach = domain == ShellDomain.coach;
     final label = domain.title(context);
     final ink = coach ? p.on(domain.accent) : on ? p.ink : p.ink2;
-    return Semantics(
-      selected: on, button: true, inMutuallyExclusiveGroup: true,
+    // One node per entry: the label, the button role, the tap and the
+    // selected state must sit together, or VoiceOver reads "selected" off a
+    // parent node every entry shares (Pressable opens a node of its own).
+    return MergeSemantics(child: Semantics(
+      selected: on, inMutuallyExclusiveGroup: true,
       child: Pressable(
         key: ValueKey(domain), semanticLabel: label, onTap: onTap,
         child: Tooltip(message: label, excludeFromSemantics: true,
           child: AnimatedContainer(
             duration: motion(context, Motion.base), curve: Curves.easeOutCubic,
-            constraints: const BoxConstraints(minHeight: 54),
+            // Full slot width: every lit pill has the same shape, whatever its label.
+            constraints: const BoxConstraints(minHeight: 54, minWidth: double.infinity),
             padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
             decoration: BoxDecoration(
               borderRadius: R.rPill,
@@ -431,6 +435,6 @@ class _DockItem extends StatelessWidget {
             ]),
           )),
       ),
-    );
+    ));
   }
 }

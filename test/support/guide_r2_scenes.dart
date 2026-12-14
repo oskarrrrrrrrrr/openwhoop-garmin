@@ -18,9 +18,9 @@ Finder r2Tabs({bool hidden = false}) => find.byWidgetPredicate( (w) => w.runtime
 Finder r2Tab(int index, {bool hidden = false}) => find.byKey(
     ValueKey(ShellDomain.values[index]), skipOffstage: !hidden);
 /// Opens shell tab [index] the way the app reaches it. The phone shell's compact
-/// dock carries Today, Activity, Nutrition, Statistics and Coach; Sleep and Health
-/// have no button there, and the app reaches them as a guide hop does, through the
-/// shell's [GuideShellLink.selectTab]. A tab with a button on screen is tapped.
+/// dock carries Today, Sleep, Activity, Health, Trends and Coach; Nutrition has no
+/// button there, and the app reaches it as a guide hop does, through the shell's
+/// [GuideShellLink.selectTab]. A tab with a button on screen is tapped.
 Future<void> r2OpenTab(WidgetTester t, int index) async {
   final tab = r2Tab(index);
   if (tab.evaluate().isNotEmpty) {
