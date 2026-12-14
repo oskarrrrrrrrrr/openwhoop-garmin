@@ -21,6 +21,10 @@
 
 import 'dart:convert';
 import '../screens/nutrition_overview.dart';
+import '../screens/morning_briefing_card.dart';
+import '../../ai/morning_briefing.dart';
+import '../screens/fitness_age_card.dart';
+import '../screens/sleep_regularity.dart';
 import 'dart:math';
 
 import 'dart:io';
@@ -82,8 +86,12 @@ import '../activity/summary.dart' hide clock;
 import '../onboarding/welcome.dart' show ImportOutcome, ImportReport;
 // Screens are deliberately not re-exported from the ui2 barrel (see the
 // barrel test), so their components are imported by path.
+import '../screens/garmin_today_cards.dart';
 import '../screens/screens.dart';
 import '../ui2.dart';
+import '../koerper_check/koerper_check_card.dart';
+import '../koerper_check/koerper_check_detail.dart';
+import '../koerper_check/koerper_check_view_data.dart';
 import 'devices.dart';
 import 'profile.dart';
 import 'wearable_numbers.dart';
@@ -102,6 +110,83 @@ const _bandedRhr = <double>[55, 53, 56, 55, 54, 57, 55, 58, 61];
 /// in the trailing slot nobody could look at.
 const _rising = <double?>[50, 51, 50, 52, 51, 53, 58, 59, 60];
 const _falling = <double?>[60, 59, 58, 53, 51, 52, 50, 51, 50];
+const _koerperRhr = KoerperSignalView(
+  signal: KoerperSignalKind.restingHr,
+  state: KoerperSignalStateView.evaluated,
+  value: 61,
+  baseline: 52,
+  rangeLow: 48,
+  rangeHigh: 56,
+  deviation: 3.9,
+  outside: true,
+  series: [52, 51, 53, 52, null, 50, 52, 53, 51, 52, 54, 52, 58, 61],
+);
+const _koerperSignals = [
+  KoerperSignalView(
+    signal: KoerperSignalKind.respRate,
+    state: KoerperSignalStateView.evaluated,
+    value: 16.9,
+    baseline: 14.3,
+    rangeLow: 13.6,
+    rangeHigh: 15.1,
+    deviation: 4.1,
+    outside: true,
+    series: [14.2, 14.4, 14.1, 14.3, 14.5, 14.2, null, 14.3, 14.4, 14.1, 14.6, 14.3, 16.2, 16.9],
+  ),
+  _koerperRhr,
+  KoerperSignalView(
+    signal: KoerperSignalKind.skinTemp,
+    state: KoerperSignalStateView.evaluated,
+    value: .4,
+    baseline: 0,
+    rangeLow: -.3,
+    rangeHigh: .3,
+    deviation: 2.2,
+    series: [0, .1, -.1, 0, .2, 0, -.1, .1, 0, -.2, .1, 0, .3, .4],
+  ),
+  KoerperSignalView(
+    signal: KoerperSignalKind.hrv,
+    state: KoerperSignalStateView.evaluated,
+    value: 44,
+    baseline: 55,
+    rangeLow: 42,
+    rangeHigh: 68,
+    deviation: 1.6,
+    series: [56, 54, 58, 55, 53, 57, 55, 54, 56, 52, 55, 57, 47, 44],
+  ),
+  KoerperSignalView(signal: KoerperSignalKind.spo2, state: KoerperSignalStateView.missing),
+];
+const _koerperReasons = [
+  KoerperReasonView(
+      signal: KoerperSignalKind.respRate, kind: KoerperReasonKindView.outside, delta: 2.6, nights: 2),
+  KoerperReasonView(
+      signal: KoerperSignalKind.restingHr, kind: KoerperReasonKindView.outside, delta: 9, nights: 2),
+];
+const _koerperRed = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.red,
+  signals: _koerperSignals,
+  reasons: _koerperReasons,
+  confidence: KoerperConfidenceView.high,
+  learningNights: 28,
+);
+const _koerperDamped = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.yellow,
+  signals: _koerperSignals,
+  reasons: _koerperReasons,
+  likelyCause: KoerperCauseView.timeZoneChange,
+  confounders: [KoerperCauseView.timeZoneChange],
+  damped: true,
+  confidence: KoerperConfidenceView.medium,
+  learningNights: 28,
+);
+const _koerperLearning = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.learning,
+  signals: _koerperSignals,
+  learningNights: 9,
+);
 const _flat = <double?>[50, 51, 50, 51, 50, 51, 50, 51, 50];
 const _tooShort = <double?>[50, 51, 50];
 
@@ -220,6 +305,24 @@ Map<String, Widget> componentCases() => {
       // swept: they are the two components a regression would be noticed in
       // last and cost the most.
       'health_icon': const HealthIcon(LucideIcons.heartPulse, size: 32, color: C.domHealth),
+      // Körper-Check: a red night (two strong signals, two nights), a damped
+      // yellow (time-zone change), the learning state, and the detail route at
+      // a fixed height because it is a Scaffold.
+      'koerper_check_card': const KoerperCheckCard(data: _koerperRed),
+      'koerper_check_card_damped': const KoerperCheckCard(data: _koerperDamped),
+      'koerper_check_card_learning': const KoerperCheckCard(data: _koerperLearning),
+      'koerper_traffic_light': const Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        KoerperTrafficLight(light: KoerperLightView.learning),
+        KoerperTrafficLight(light: KoerperLightView.green),
+        KoerperTrafficLight(light: KoerperLightView.yellow, damped: true),
+        KoerperTrafficLight(light: KoerperLightView.red),
+      ]),
+      'koerper_signal_row': const Column(children: [
+        KoerperSignalRow(kind: KoerperSignalKind.restingHr, signal: _koerperRhr),
+        KoerperSignalRow(kind: KoerperSignalKind.spo2),
+      ]),
+      'koerper_check_detail': const SizedBox(
+          height: 1400, child: KoerperCheckDetail(data: _koerperRed)),
       'choice': Builder(builder: (c) {
         final l = _galleryStrings(c);
         var easy = false;
@@ -431,6 +534,33 @@ Map<String, Widget> componentCases() => {
       'link_row': const LinkRow('Help and guides', icon: LucideIcons.circleHelp, onTap: _noop),
       // The coach's tappable answers: a row of chips and a stack of cards, the
       // longest labels the parser lets through, so the 3.1x sweep sees them.
+      // The coach's morning briefing on Today: a model text and the rule
+      // fallback with its badge, the longest copy the card carries.
+      'morning_briefing': Column(children: [
+        MorningBriefingCard(
+          briefing: const MorningBriefing(
+            day: '2026-03-14',
+            text: 'You slept 6h 20m, short of your 8h need. Your recovery is '
+                'good (72). A moderate session is fine (strain 8–12), '
+                'bedtime 22:30.',
+            source: MorningBriefingSource.model,
+            facts: MorningFacts(date: '2026-03-14', sleepMin: 380, readiness: 72),
+            lang: 'en',
+          ),
+          onAsk: (_) {},
+        ),
+        const SizedBox(height: S.x3),
+        MorningBriefingCard(
+          briefing: const MorningBriefing(
+            day: '2026-03-14',
+            text: 'You slept 7h 30m. Go by feel today and aim for bed around 23:00.',
+            source: MorningBriefingSource.rules,
+            facts: MorningFacts(date: '2026-03-14', sleepMin: 450),
+            lang: 'en',
+          ),
+          onAsk: (_) {},
+        ),
+      ]),
       'coach_error': Column(children: [
         CoachErrorCard('Usage limit reached. Review your plan or this app’s limit in ChatGPT settings.', onModel: () {}, onSettings: () {}),
         CoachErrorCard('ChatGPT plan usage is unavailable right now. Try again later.', onSettings: () {}),
@@ -1533,6 +1663,23 @@ Map<String, Widget> _stateCases() => {
             [...previous, latest], C.red, up: true, good: false, latest: latest,
             dayOf: (i) => _galleryDay(c, 8, i + 1));
       }),
+      // Fixed timestamps, so the trend and the standing median never depend
+      // on when the gallery is opened.
+      'fitness_age_full': FitnessAgeCard(data: FitnessAgeData.compute(const [
+        (t: 1796000000, v: 47.5), (t: 1797000000, v: 49.0),
+        (t: 1798000000, v: 50.5), (t: 1799000000, v: 52.0),
+      ], nowSec: 1800000000, ageYears: 38, sex: 'f')),
+      'fitness_age_no_profile': FitnessAgeCard(data: FitnessAgeData.compute(const [
+        (t: 1797000000, v: 49.0), (t: 1798000000, v: 50.5),
+        (t: 1799000000, v: 52.0),
+      ], nowSec: 1800000000)),
+      'fitness_age_empty': const FitnessAgeCard(data: FitnessAgeData()),
+      'vo2_category_bar': const Vo2CategoryBar(category: Vo2Category.good),
+      'sleep_regularity_full': const SleepRegularityCard(data: SleepRegularity(
+          sri: 81, debt7Min: 95, jetlagHours: 1.25,
+          chronotype: ChronotypeBand.middle)),
+      'sleep_regularity_empty':
+          const SleepRegularityCard(data: SleepRegularity()),
       'insight_no_action': const InsightCard(
         'You went to bed at the same time four nights running',
         'That is the longest stretch since May, and your resting heart rate '
@@ -1593,6 +1740,28 @@ Map<String, Widget> _stateCases() => {
             'steps': {'class': 'device', 'value': 8412, 'method': 'device'},
             'strain': {'class': 'unavailable', 'reason': 'noWakeHr'},
           }),
+      // The Garmin cards on Today: full, and each one with only part of its
+      // data, so the degraded layouts are pictures too.
+      'garmin_body_battery': const BodyBatteryCard(
+          data: BodyBatteryView(max: 88, min: 21, charged: 54, drained: 47,
+              curve: [(0, 30), (3600, 60), (7200, 72)])),
+      'garmin_body_battery_peak_only': const BodyBatteryCard(
+          data: BodyBatteryView(max: 80, min: 15)),
+      'garmin_stress': const StressCard(
+          data: StressView(avg: 31, restSec: 3600, lowSec: 1800,
+              mediumSec: 900, highSec: 300)),
+      'garmin_hrv_status': const HrvStatusCard(
+          data: HrvStatusView(lastNight: 52, weeklyAvg: 55, balancedLow: 48,
+              balancedUpper: 62, status: HrvStatus.balanced)),
+      'garmin_today_section': const GarminTodaySection(
+          loaded: true,
+          garminSignedIn: false,
+          data: GarminTodayData(
+            garminDay: true,
+            bodyBattery: BodyBatteryView(max: 76, min: 30),
+            stress: StressView(avg: 28),
+            hrv: HrvStatusView(lastNight: 47, status: HrvStatus.unbalanced),
+          )),
       // Every accent, so a palette change is one picture rather than a hunt.
       'pill_every_colour': Builder(builder: (c) {
         final l = _galleryStrings(c);

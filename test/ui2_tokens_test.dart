@@ -396,13 +396,16 @@ void main() {
 /// this list fails the test above, so the choice has to be made rather than
 /// drifted into.
 const _notComponents = {
+  // Loaders: read the database and the Garmin insights file, then draw
+  // FitnessAgeCard / SleepRegularityCard, which are in the gallery.
+  'FitnessAgeSection', 'SleepRegularitySection',
   // Full routes with DB-backed readers, editors, or a live exercise clock.
   // Full routes with file pickers, profile state, or local session edits.
   'FoodPlatePortionPage', 'PhenoAgeScreen', 'BandStressPage', 'WhoopStressScreen', 'HealthspanEntry', 'WhoopTransfer', 'WorkoutSplitEditor',
   // These require a live repository or a persisted workout with an ID.
   // Covered by today_dashboard, weekly_behaviors, workout_links and workout_strength_review.
   'TodayChartCard', 'TodayShortcuts', 'WeeklyBehaviors', 'WorkoutAttachmentCard', 'WorkoutStrengthReview',
-  'StatisticsScreen', 'GrowthCyclePage', 'YearReviewPage', 'MobilityRoutine', 'PersonalLiftEditor',
+  'StatisticsScreen', 'TrendsScreen', 'GrowthCyclePage', 'YearReviewPage', 'MobilityRoutine', 'PersonalLiftEditor',
   'NutritionSettings', 'NutritionSupplements',
   // These launchers own the session host and the persisted opt-in respectively.
   'SavedWorkoutEntry', 'PregnancyMode',

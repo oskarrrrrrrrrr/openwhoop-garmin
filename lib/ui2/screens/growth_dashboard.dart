@@ -16,6 +16,8 @@ import '../../state/app_state.dart';
 import '../activity/growth_band.dart';
 import '../activity/today_session_card.dart';
 import '../grammar.dart';
+import '../koerper_check/koerper_check_card.dart';
+import '../koerper_check/koerper_check_view_data.dart';
 import '../guides/help_entry.dart';
 import 'dashboard_habits.dart';
 import 'journal_compose.dart' show JournalCompose;
@@ -31,6 +33,7 @@ import 'today_shortcuts.dart';
 import 'growth_food_data.dart';
 import 'log_food.dart' show LogFoodSheet, FoodStart;
 import 'metric_detail.dart';
+import 'garmin_today_cards.dart';
 import '../../models/metric.dart';
 import '../../integrations/garmin_connect.dart';
 import '../../state/wearable_preferences.dart';
@@ -50,9 +53,13 @@ class GrowthDashboard extends StatefulWidget {
   final VoidCallback onFood, onBand;
   final VoidCallback? onSleep, onActivity, onHealth;
   final bool active;
+
+  /// Tonight's Körper-Check. Null hides the card (engine not wired yet).
+  final KoerperCheckViewData? koerperCheck;
   const GrowthDashboard({
     super.key,
     required this.active,
+    this.koerperCheck,
     required this.onFood,
     required this.onBand,
     this.onSleep,
@@ -75,6 +82,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
   HomeData? rings;
   Set<String> calendarDays = const {};
   DashboardHabits? habits;
+  GarminTodayData? garmin;
   String day = todayLabel();
   final failed = <String>{};
   final loaded = <String>{};
@@ -215,6 +223,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         rings = null;
         calendarDays = const {};
         habits = null;
+        garmin = null;
       });
     }
     _sessionRefresh++;
@@ -222,6 +231,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       _read('calendar', () async => (await app.repo?.availableDays() ?? <String>[]).toSet(),
           (v) => calendarDays = v),
       _read('habits', () => DashboardHabits.read(date), (v) => habits = v),
+      _read('garmin', () => GarminTodayData.load(date), (v) => garmin = v),
       // The three WHOOP-style rings: the band home's own loader, so the
       // dashboard and the band page can never disagree about a value.
       _read('rings', () async {
@@ -472,8 +482,18 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       if (mounted) await reload();
     }
     final history = failed.contains('habits') ? null : habits;
+    Future<void> openGarminMetric(String key) async {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => MetricDetail(key),
+      ));
+      if (mounted) await reload();
+    }
     final sections = <TodayBlock, List<Widget>>{
       TodayBlock.rings: [
+        if (widget.koerperCheck case final kc?) ...[
+          const SizedBox(height: S.x3),
+          KoerperCheckCard(data: kc),
+        ],
         const SizedBox(height: S.x3),
         // Sleep, recovery and strain, each a door into its own screen.
         // The WHOOP import is laid over the band's own figures the same way
@@ -489,6 +509,16 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           )
         else
           summaryState('rings', l?.homeRingNoSleep ?? 'No reading'),
+      ],
+      TodayBlock.garmin: [
+        GarminTodaySection(
+          data: garmin,
+          loaded: loaded.contains('garmin'),
+          failed: failed.contains('garmin'),
+          garminSignedIn: GarminConnectClient.instance.signedIn,
+          isToday: day == todayLabel(),
+          onOpen: openGarminMetric,
+        ),
       ],
       TodayBlock.band: [
         const SizedBox(height: S.x3),

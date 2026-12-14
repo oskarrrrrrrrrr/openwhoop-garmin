@@ -12,6 +12,9 @@ sealed class TodayItem {
 
 enum TodayBlock implements TodayItem {
   rings('Ringe', 'Rings'),
+  // Garmin cards (Body Battery, stress, HRV status). The Körper-Check block
+  // goes directly above this one.
+  garmin('Garmin-Karten', 'Garmin cards'),
   workout('Training und Woche', 'Training and week'),
   habits('Gewohnheiten', 'Habits'),
   band('Bandübersicht', 'Wearable overview'),
@@ -69,11 +72,50 @@ List<TodayItem> todayLayout() {
         }
       }
     }
-    if (items.isNotEmpty) return items.values.toList();
+    if (items.isNotEmpty) return _withNewBlocks(items.values.toList());
   } on TypeError {
     // An incompatible backup must never leave the screen blank.
   }
   return TodayBlock.values;
+}
+
+// The blocks a saved layout has already been offered. A block added to the
+// app later is put into a saved layout ONCE, next to its neighbour in the
+// default order; after that the user's choice (keep, move, remove) stands.
+const _seenKey = 'home.sections.seen.v1';
+// Every block that existed before the seen list did: a layout saved then knew
+// these and no others.
+const _seenBeforeList = {
+  'rings', 'workout', 'habits', 'band', 'food', 'shortcuts', 'readings',
+  'comparison', 'year',
+};
+
+String _allBlockIds() => TodayBlock.values.map((b) => b.id).join(',');
+
+List<TodayItem> _withNewBlocks(List<TodayItem> items) {
+  final raw = Prefs.getString(_seenKey, '');
+  final seen = raw.isEmpty ? _seenBeforeList : raw.split(',').toSet();
+  final fresh = [
+    for (final b in TodayBlock.values)
+      if (!seen.contains(b.id) && !items.contains(b)) b,
+  ];
+  if (fresh.isEmpty) {
+    if (raw.isEmpty) Prefs.setString(_seenKey, _allBlockIds());
+    return items;
+  }
+  final out = [...items];
+  for (final b in fresh) {
+    final i = TodayBlock.values.indexOf(b);
+    final before = i > 0 ? out.indexOf(TodayBlock.values[i - 1]) : -1;
+    if (before < 0) {
+      out.add(b);
+    } else {
+      out.insert(before + 1, b);
+    }
+  }
+  Prefs.setString(_key, _encode(out));
+  Prefs.setString(_seenKey, _allBlockIds());
+  return out;
 }
 
 String _encode(List<TodayItem> layout) => layout.map((b) => b.stored).join(',');
@@ -294,6 +336,7 @@ Future<void> editTodayLayout(BuildContext context) async {
                           if (!ok) {
                             await Prefs.setStringAcked(_key, _encode(saved));
                           }
+                          Prefs.setString(_seenKey, _allBlockIds());
                           if (!c.mounted) return;
                           if (ok) {
                             Navigator.pop(c);
