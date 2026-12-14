@@ -82,6 +82,11 @@ Abnahmekriterien:
    - Persistenz und Idempotenz (ein erneuter Sync dupliziert nichts und löscht nichts);
    - Rollups;
    - `dart test` und `flutter test` grün für alle betroffenen Dateien.
+6. App-Integration nach dem Merge von `ps/garmin-felder` (Orchestrator):
+   - `GarminIngest._mergeDay` und `_mergeWorkouts` übernehmen `hrvDetails`, `sleepDetails`, `dailyDetails` und die neuen Workout-Felder, sonst verliert der inkrementelle Sync sie;
+   - die Schlüssel aus `GarminTodayKeys` (PS-05) und die Body-Battery-Kurve werden geschrieben;
+   - der Schema-Text des Coach nennt die neuen Spalten;
+   - Aktivitätsnamen gehen nicht an den Coach, denn sie enthalten den Ort.
 
 ### PS-02 · Widgets und Push „Erholung bereit“ nach Garmin-Sync
 Prio P0 · Aufwand S · Abhängig von: – · Status: offen
