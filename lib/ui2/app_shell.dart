@@ -63,6 +63,22 @@ enum ShellDomain {
         label;
   }
 
+  /// The word under this domain's dock icon. Its own short keys, written to
+  /// fit a six-slot dock on a 320 pt phone at 10 pt ([title] is the full name).
+  String dockLabel(BuildContext c) {
+    final l = AppLocalizations.of(c);
+    return switch (this) {
+          ShellDomain.today => l?.dockToday,
+          ShellDomain.sleep => l?.dockSleep,
+          ShellDomain.activity => l?.dockActivity,
+          ShellDomain.health => l?.dockHealth,
+          ShellDomain.statistics => l?.dockTrends,
+          ShellDomain.nutrition => l?.nutritionTitle,
+          ShellDomain.coach => l?.dockCoach,
+        } ??
+        label;
+  }
+
   /// The domain's pigment. Use `P.of(context).on(accent)` for text and
   /// `.fill(accent)` for a filled surface — the raw value is not AA-safe.
   final Color accent;
@@ -368,8 +384,18 @@ class _Dock extends StatelessWidget {
 
   /// Labels follow Dynamic Type up to here, then stop: the dock is a fixed
   /// strip of six, and iOS's own tab bar caps its labels the same way. The
-  /// full label stays available to VoiceOver and on long press.
+  /// full name stays available on long press.
   static const maxLabelScale = 1.3;
+
+  /// The smallest a label is ever drawn, in real points. A label that would
+  /// need less to fit its slot wraps instead (the dock copy is written to fit
+  /// a 320 pt phone at this size, so in practice none does).
+  static const minLabelSize = 10.0;
+
+  // Hairline before Coach: 1 pt plus 2 pt either side.
+  static const _divider = 5.0;
+  static const _itemPadding = 1.0;
+  static const _border = 1.0;
 
   @override
   Widget build(BuildContext context) {
@@ -380,29 +406,64 @@ class _Dock extends StatelessWidget {
         padding: const EdgeInsets.all(3),
         decoration: BoxDecoration(color: p.bg.withValues(alpha: .97),
           borderRadius: R.rPill, border: Border.all(color: p.line), boxShadow: p.el(3)),
-        child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          for (final d in ShellDomain.dockOrder) ...[
-            if (d == ShellDomain.coach)
-              Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
-                child: SizedBox(width: 1, child: ColoredBox(color: p.line))),
-            Expanded(child: _DockItem(domain: d, on: d == selected, onTap: () => onTap(d))),
-          ],
-        ])),
+        // The slot width is known here, outside IntrinsicHeight (which cannot
+        // host a LayoutBuilder), so each label can be sized to its slot.
+        child: LayoutBuilder(builder: (context, box) {
+          final slot = (box.maxWidth - _divider) / ShellDomain.dockOrder.length;
+          // The pill's border counts as padding too (Container adds it), and
+          // half a point keeps rounding from wrapping a label that just fits.
+          final labelWidth = slot - 2 * (_itemPadding + _border) - .5;
+          return IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final d in ShellDomain.dockOrder) ...[
+              if (d == ShellDomain.coach)
+                Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: (_divider - 1) / 2),
+                  child: SizedBox(width: 1, child: ColoredBox(color: p.line))),
+              Expanded(child: _DockItem(domain: d, on: d == selected,
+                labelWidth: labelWidth, onTap: () => onTap(d))),
+            ],
+          ]));
+        }),
       ));
   }
+
+  /// The scale [label] is drawn at over [F.over] in a slot [width] wide: the
+  /// user's text size (capped at [maxLabelScale]), shrunk only as far as
+  /// needed to fit, never below [minLabelSize] points. Measured in the bold
+  /// weight so a label does not change size when it is selected.
+  static TextScaler labelScaler(BuildContext c, String label, double width) {
+    final preferred = MediaQuery.textScalerOf(c).scale(1).clamp(1.0, maxLabelScale);
+    final tp = TextPainter(
+      text: TextSpan(text: label, style: _labelStyle),
+      textDirection: Directionality.of(c), textScaler: TextScaler.linear(preferred),
+      maxLines: 1,
+    )..layout();
+    final natural = tp.width;
+    tp.dispose();
+    if (natural <= width) return TextScaler.linear(preferred);
+    final base = F.over.fontSize!;
+    final fitted = (base * preferred * width / natural * 10).floorToDouble() / 10;
+    return TextScaler.linear((fitted < minLabelSize ? minLabelSize : fitted) / base);
+  }
+
+  static final _labelStyle = F.over.copyWith(letterSpacing: 0, fontWeight: FontWeight.w700);
 }
 
 class _DockItem extends StatelessWidget {
-  const _DockItem({required this.domain, required this.on, required this.onTap});
+  const _DockItem({required this.domain, required this.on, required this.labelWidth,
+    required this.onTap});
   final ShellDomain domain;
   final bool on;
+  final double labelWidth;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final p = P.of(context);
     final coach = domain == ShellDomain.coach;
-    final label = domain.title(context);
+    // VoiceOver and Voice Control use the word on screen; the long press
+    // shows the full name where the dock copy is a shorter one.
+    final label = domain.dockLabel(context);
+    final scaler = _Dock.labelScaler(context, label, labelWidth);
     final ink = coach ? p.on(domain.accent) : on ? p.ink : p.ink2;
     // One node per entry: the label, the button role, the tap and the
     // selected state must sit together, or VoiceOver reads "selected" off a
@@ -411,27 +472,27 @@ class _DockItem extends StatelessWidget {
       selected: on, inMutuallyExclusiveGroup: true,
       child: Pressable(
         key: ValueKey(domain), semanticLabel: label, onTap: onTap,
-        child: Tooltip(message: label, excludeFromSemantics: true,
+        child: Tooltip(message: domain.title(context), excludeFromSemantics: true,
           child: AnimatedContainer(
             duration: motion(context, Motion.base), curve: Curves.easeOutCubic,
             // Full slot width: every lit pill has the same shape, whatever its label.
             constraints: const BoxConstraints(minHeight: 54, minWidth: double.infinity),
-            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: _Dock._itemPadding),
             decoration: BoxDecoration(
               borderRadius: R.rPill,
               color: on ? (coach ? domain.accent.withValues(alpha: p.dark ? .24 : .12) : p.track) : null,
-              border: Border.all(color: on ? p.glassEdge : const Color(0x00000000))),
+              border: Border.all(width: _Dock._border, color: on ? p.glassEdge : Colors.transparent)),
             child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
               HealthIcon(domain == ShellDomain.today ? CupertinoIcons.house_fill : domain.icon,
                 color: ink, size: 22),
               const SizedBox(height: 2),
-              ExcludeSemantics(child: MediaQuery.withClampedTextScaling(
-                maxScaleFactor: _Dock.maxLabelScale,
-                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label,
-                  key: ValueKey('dock-label-${domain.name}'),
-                  maxLines: 1, softWrap: false, textAlign: TextAlign.center,
-                  style: F.over.copyWith(letterSpacing: 0, color: ink,
-                    fontWeight: on ? FontWeight.w700 : FontWeight.w500))))),
+              ExcludeSemantics(child: Text(label,
+                key: ValueKey('dock-label-${domain.name}'),
+                // Carries the user's text size, capped and fitted to the slot.
+                textScaler: scaler,
+                maxLines: 2, textAlign: TextAlign.center,
+                style: _Dock._labelStyle.copyWith(height: 1.2, color: ink,
+                  fontWeight: on ? FontWeight.w700 : FontWeight.w500))),
             ]),
           )),
       ),

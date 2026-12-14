@@ -2,9 +2,13 @@
 // readable at the largest text size, honest to VoiceOver, still under Reduce
 // Motion, in both themes.
 
+import 'dart:io';
+import 'dart:typed_data';
 import 'dart:ui' show Tristate;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:openstrap_edge/l10n/app_localizations.dart';
@@ -57,7 +61,28 @@ Future<ValueNotifier<ShellDomain>> _pump(
   return selection;
 }
 
+/// The label's rendered paragraph: its real point size and whether it fit.
+RenderParagraph _label(WidgetTester t, ShellDomain d) =>
+    t.renderObject<RenderParagraph>(find.byKey(ValueKey('dock-label-${d.name}')));
+
+double _points(RenderParagraph r) => r.textScaler.scale(r.text.style!.fontSize!);
+
+/// Locales whose dock words Manrope draws, so their widths are real in a test.
+/// Devanagari, Thai and Han fall back to the test font, whose glyphs are all
+/// one em wide: those are checked for overflow, not for size.
+const _measured = [Locale('en'), Locale('de'), Locale('es'), Locale('fr'), Locale('ru')];
+
 void main() {
+  // Real type, so a label's measured width is the width a phone draws.
+  setUpAll(() async {
+    final loader = FontLoader('Manrope');
+    for (final f in Directory('assets/fonts/Manrope').listSync().whereType<File>()
+        .where((f) => f.path.endsWith('.ttf'))) {
+      loader.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+    }
+    await loader.load();
+  });
+
   test('the dock order is Today, Sleep, Activity, Health, Trends, Coach', () {
     expect(ShellDomain.dockOrder, [
       ShellDomain.today, ShellDomain.sleep, ShellDomain.activity,
@@ -83,7 +108,7 @@ void main() {
     expect(find.text('Statistics'), findsNothing);
 
     await _pump(t, locale: const Locale('de'));
-    for (final label in ['Heute', 'Schlaf', 'Training', 'Gesundheit', 'Trends', 'Coach']) {
+    for (final label in ['Heute', 'Schlaf', 'Training', 'Körper', 'Trends', 'Coach']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text('Statistiken'), findsNothing);
@@ -96,7 +121,7 @@ void main() {
       final l = AppLocalizations.of(c)!;
       expect(ShellDomain.statistics.title(c), l.tabTrends, reason: '$locale');
       for (final d in ShellDomain.dockOrder) {
-        expect(find.descendant(of: _entry(d), matching: find.text(d.title(c))),
+        expect(find.descendant(of: _entry(d), matching: find.text(d.dockLabel(c))),
             findsOneWidget, reason: '$locale $d');
       }
     }
@@ -155,7 +180,7 @@ void main() {
   });
 
   for (final brightness in Brightness.values) {
-    for (final locale in const [Locale('en'), Locale('de'), Locale('fr'), Locale('ru')]) {
+    for (final locale in AppLocalizations.supportedLocales) {
       testWidgets('3.1x text on a 320 pt phone does not overflow '
           '(${brightness.name}, $locale)', (t) async {
         await _pump(t, locale: locale, textScale: 3.1, brightness: brightness,
@@ -169,14 +194,45 @@ void main() {
           // Every entry stays a full tap target.
           expect(r.height, greaterThanOrEqualTo(44), reason: '$d');
           expect(r.width, greaterThanOrEqualTo(44), reason: '$d');
+          // The label is drawn whole, inside its own entry.
+          final label = _label(t, d);
+          expect(label.didExceedMaxLines, isFalse, reason: '$d');
+          final lr = t.getRect(find.byKey(ValueKey('dock-label-${d.name}')));
+          expect(lr.left >= r.left - .5 && lr.right <= r.right + .5, isTrue,
+              reason: '$d label $lr in $r');
+          expect(_points(label), greaterThanOrEqualTo(10), reason: '$d');
         }
-        // Labels stay visible, capped rather than wrapped or clipped.
-        for (final d in ShellDomain.dockOrder) {
-          final text = t.widget<Text>(find.byKey(ValueKey('dock-label-${d.name}')));
-          expect(text.maxLines, 1);
-          final scaler = MediaQuery.textScalerOf(
-              t.element(find.byKey(ValueKey('dock-label-${d.name}'))));
-          expect(scaler.scale(10), closeTo(13, .01), reason: '$d');
+      });
+    }
+  }
+
+  // The rendered size, not the clamp: what a reader actually gets on screen.
+  for (final width in const [320.0, 390.0]) {
+    for (final locale in _measured) {
+      testWidgets('labels are at least 10 pt on one line at $width pt, and grow '
+          'with the text size ($locale)', (t) async {
+        final at1 = <ShellDomain, double>{};
+        for (final scale in const [1.0, 2.0]) {
+          await _pump(t, locale: locale, textScale: scale, size: Size(width, 700));
+          for (final d in ShellDomain.dockOrder) {
+            final r = _label(t, d);
+            final pt = _points(r);
+            final reason = '$locale ${d.name} at ${scale}x: ${pt}pt';
+            expect(pt, greaterThanOrEqualTo(10), reason: reason);
+            expect(r.didExceedMaxLines, isFalse, reason: reason);
+            // One line: the dock copy is written to fit, nothing wraps.
+            expect(r.size.height, lessThan(pt * 1.2 * 2 - .5), reason: reason);
+            if (scale == 1) {
+              at1[d] = pt;
+            } else {
+              expect(pt, greaterThanOrEqualTo(at1[d]!), reason: reason);
+            }
+          }
+          if (scale == 2 && width == 390) {
+            // At 390 pt there is room for the text size to show.
+            final grew = ShellDomain.dockOrder.where((d) => _points(_label(t, d)) > at1[d]!);
+            expect(grew.length, greaterThanOrEqualTo(4), reason: '$locale');
+          }
         }
       });
     }

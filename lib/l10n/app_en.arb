@@ -16571,6 +16571,30 @@
   "@tabTrends": {
     "description": "Bottom navigation: long-term charts and comparisons across sleep, health and activity. Keep it one short word."
   },
+  "dockToday": "Today",
+  "@dockToday": {
+    "description": "Bottom dock label for Today (house icon). Shown under the icon in a slot about 45 pt wide at 10 pt: keep it to about 7 Latin letters."
+  },
+  "dockSleep": "Sleep",
+  "@dockSleep": {
+    "description": "Bottom dock label for Sleep. About 7 Latin letters at most."
+  },
+  "dockActivity": "Activity",
+  "@dockActivity": {
+    "description": "Bottom dock label for Activity (workouts and steps). About 7 Latin letters at most."
+  },
+  "dockHealth": "Health",
+  "@dockHealth": {
+    "description": "Bottom dock label for Health (heart rate, HRV, temperature, oxygen). About 7 Latin letters at most; a shorter synonym is fine."
+  },
+  "dockTrends": "Trends",
+  "@dockTrends": {
+    "description": "Bottom dock label for Trends (long-term charts). About 7 Latin letters at most."
+  },
+  "dockCoach": "Coach",
+  "@dockCoach": {
+    "description": "Bottom dock label for the AI coach. About 7 Latin letters at most."
+  },
   "profileBandBattery": "Band {pct}%",
   "@profileBandBattery": {
     "description": "Profile devices row: the band's battery level.",
