@@ -27,13 +27,13 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 |---|---|---|---|---|---|---|---|
 | PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics `ps/garmin-felder` (Review-Fixes laufen) · App-Persistenz erledigt | App: 07b29ba, 221704b |
 | PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | erledigt | `ps/widgets-push` gemergt | App: 3870859 |
-| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine gemergt · UI gemergt · App-Verdrahtung läuft (Subagent) | analytics: 5da4b6b · App: 165d3cc |
+| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | erledigt (iPhone-Check offen) | Engine, UI und App-Verdrahtung gemergt; Lutealphase als Störfaktor → PS-10 | analytics: 5da4b6b · App: 165d3cc, 7a7fbbc, 5376762, 9de9dc7, f4ab102 |
 | PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | in Arbeit | `ps/navigation` (Review-Fixes laufen) | – |
 | PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | gemergt, Daten fehlen | `ps/heute-karten` gemergt; Schlüssel kommen mit `ps/garmin-felder` | App: 15ade75 |
 | PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | gemergt, Rest offen | Engine im Werkzeug (620836a); offen: Rückblick auf eigene Historie | analytics: fafd878, a9c7bc1, 620836a |
 | PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | gemergt | `ps/trends` gemergt; Chips Schlaf/Gesundheit fallen nach Navigation weg | App: f6846c9 |
 | PS-08 | Workout-Details | P2 | M | – | erledigt | `ps/workout-details` gemergt | App: 91e97a9 |
-| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | gemergt | `ps/coach-briefing` gemergt; Körper-Check-Anschluss läuft | App: dca7727 |
+| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | erledigt (iPhone-Check offen) | `ps/coach-briefing` gemergt, Körper-Check angeschlossen | App: dca7727, 73569ff |
 | PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
 | PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt | App: 6e73666 |
 | PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt; Garmin-VO₂max als Quelle offen | App: 6e73666 |
