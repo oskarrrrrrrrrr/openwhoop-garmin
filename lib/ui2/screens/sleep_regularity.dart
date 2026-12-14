@@ -189,7 +189,7 @@ class SleepRegularityCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext c) {
-    final l = AppLocalizations.of(c)!;
+    final l = AppLocalizations.of(c) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(c);
     final d = data;
     final child = d.isEmpty
