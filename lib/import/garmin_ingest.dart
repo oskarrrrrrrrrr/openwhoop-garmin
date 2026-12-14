@@ -31,7 +31,8 @@ import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../compute/derivation_engine.dart' show DerivationEngine, kAlgoVersion;
+import '../compute/derivation_engine.dart'
+    show DerivationEngine, kAlgoVersion, kOvernightGiveUpSec;
 import '../compute/profile.dart';
 import '../data/db.dart';
 import '../state/wearable_preferences.dart';
@@ -859,6 +860,13 @@ class GarminIngest {
       'imported': true,
       'source': sourceTag,
       'device_family': kGarminDeviceFamily,
+      // Data edge for the overnight-settled gate (db.dart). A BLE band's
+      // night is only final once its drain runs past the wake; Garmin hands
+      // over a sleep record only after the watch has closed the night, so a
+      // delivered wake time is already final. Without this stamp the gate
+      // fell back to the (absent) band edge and Home showed "Sleeping…" all
+      // morning after a Garmin sync.
+      'data_edge_sec': ?_garminDataEdgeSec(input),
       'readiness_scale': readinessMode.wire,
       'readiness_source': ?readinessPick.source,
       if (readinessPick.isFallback && baselineNeed != null)
@@ -1204,6 +1212,22 @@ class GarminIngest {
     if (s.contains('row')) return 'rowing';
     return 'other';
   }
+}
+
+/// See `data_edge_sec` in `_writeDay`: newest Garmin sample, or — when Garmin
+/// delivered a closed night — far enough past the wake that the night counts
+/// as settled immediately.
+int? _garminDataEdgeSec(GarminDayInput input) {
+  var edgeMs = 0;
+  for (final p in input.hrSeries) {
+    if (p.tsMs > edgeMs) edgeMs = p.tsMs;
+  }
+  final end = input.sleep?.endMs;
+  if (end != null && (input.sleep?.effectiveSleepSec ?? 0) >= 1800) {
+    final closed = end + kOvernightGiveUpSec * 1000;
+    if (closed > edgeMs) edgeMs = closed;
+  }
+  return edgeMs > 0 ? edgeMs ~/ 1000 : null;
 }
 
 /// History length fetched once when the local Garmin cache is too short.

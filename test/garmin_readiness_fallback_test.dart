@@ -91,6 +91,21 @@ void main() {
         reason: 'baseline progress travels with the fallback',
       );
 
+      final db0 = await LocalDb.instance;
+      final row = await db0.rawQuery(
+        "SELECT payload_json FROM day_result WHERE day_id='2026-12-04'",
+      );
+      final edge = RegExp(
+        r'"data_edge_sec":(\d+)',
+      ).firstMatch(row.first['payload_json'] as String);
+      final wakeSec =
+          DateTime.utc(2026, 12, 4, 7).millisecondsSinceEpoch ~/ 1000;
+      expect(
+        int.parse(edge!.group(1)!),
+        greaterThanOrEqualTo(wakeSec + 12 * 3600),
+        reason: 'a delivered Garmin night is settled at once',
+      );
+
       final unworn = await repo.getDayOverview('2026-12-05');
       expect(
         Metric.parse(unworn['readiness']).value,
