@@ -28,6 +28,8 @@ import 'package:http/http.dart' as http;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'garmin_activity_detail.dart';
+
 class GarminAuthException implements Exception {
   final String message;
   final int? statusCode;
@@ -1104,6 +1106,7 @@ class GarminConnectClient extends ChangeNotifier {
       List<GarminDayInput> days,
       GarminUserMeta meta,
       GarminSyncDiagnostics diagnostics,
+      Map<String, GarminActivityDetail> activityDetails,
     })
   >
   fetchRecentDays({
@@ -1126,6 +1129,9 @@ class GarminConnectClient extends ChangeNotifier {
 
     // 1. Fetch activities in the date range (+ 1-Hz HR streams for new ones).
     final workoutsByDate = <String, List<GarminWorkoutInput>>{};
+    // Series + list fields per activityId. No entry for an id in
+    // [skipActivityIds]: its stored series must not be replaced by an empty one.
+    final activityDetails = <String, GarminActivityDetail>{};
     var workoutsFetched = 0;
     final rawActs = await _tolerantEndpoint(
       'activities',
@@ -1168,6 +1174,15 @@ class GarminConnectClient extends ChangeNotifier {
           );
           if (det is Map<String, dynamic>) {
             hrSeries.addAll(_extractActivityHr(det));
+          }
+          try {
+            activityDetails[actId] = GarminActivityDetail.fromGarmin(
+              activityId: actId,
+              listItem: act.cast<String, dynamic>(),
+              details: det is Map<String, dynamic> ? det : null,
+            );
+          } catch (e) {
+            partialErrors.add('activity_detail@$dayKey:parse');
           }
         }
         workoutsFetched++;
@@ -1330,7 +1345,12 @@ class GarminConnectClient extends ChangeNotifier {
       partialErrors: List<String>.unmodifiable(partialErrors),
     );
     // AppState records success only after the local import completes.
-    return (days: out, meta: meta, diagnostics: diag);
+    return (
+      days: out,
+      meta: meta,
+      diagnostics: diag,
+      activityDetails: activityDetails,
+    );
   }
 
   /// Fetch an endpoint with partial-failure tolerance:

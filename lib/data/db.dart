@@ -373,6 +373,7 @@ class LocalDb {
     'imported_workout',
     'workout_route',
     'workout_split',
+    'garmin_activity_detail',
     // A HYROX race is hand-marked at the band: the round boundaries exist
     // nowhere else, and the plan was typed by the athlete.
     'hyrox_session',
@@ -744,7 +745,7 @@ class LocalDb {
   /// pass it: sqflite throws `ArgumentError('onCreate must be null if no
   /// version is specified')` BEFORE opening anything when `onCreate` is given
   /// without `version` (sqflite_common database_mixin.dart).
-  static const int schemaVersion = 63;
+  static const int schemaVersion = 64;
 
   /// In-memory cache identity, advanced after open, wipe or committed import.
   /// It is local to this isolate; no cache survives a process restart.
@@ -1619,6 +1620,7 @@ class LocalDb {
           await _createDayCheckpoint(db);
         }
         if (oldV < 63) await _createWhoopContext(db);
+        if (oldV < 64) await _createGarminActivityDetail(db);
       },
       onOpen: (db) async {
         await _repairOpenSchema(db);
@@ -5819,6 +5821,20 @@ class LocalDb {
   }
 
   /// Vendor snapshots and journal answers, kept separately on overlapping days.
+  /// Garmin activity detail (v64): one JSON row per Garmin workout session
+  /// (`sessions.id` = `garmin_<activityId>`) with the downsampled series and
+  /// the list fields `sessions` has no column for. A child of `sessions`.
+  static Future<void> _createGarminActivityDetail(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS garmin_activity_detail (
+        session_id TEXT PRIMARY KEY,
+        activity_id TEXT NOT NULL,
+        detail_json TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+      )
+    ''');
+  }
+
   static Future<void> _createWhoopContext(Database db) async {
     await db.execute('''
       CREATE TABLE IF NOT EXISTS whoop_context (
@@ -6166,6 +6182,7 @@ class LocalDb {
       )
     ''');
     await _createWhoopContext(db);
+    await _createGarminActivityDetail(db);
     await _createJournalMetric(db);
     await _createJournalFieldDef(db);
     await _createLabTables(db);
@@ -12018,6 +12035,7 @@ class LocalDb {
       for (final child in const [
         'workout_route',
         'workout_split',
+        'garmin_activity_detail',
         'strength_set',
         'session_sensor',
         'external_hr',
@@ -12254,6 +12272,7 @@ class LocalDb {
         for (final child in const [
           'workout_route',
           'workout_split',
+          'garmin_activity_detail',
           'strength_set',
           'session_sensor',
           'external_hr',
@@ -12863,6 +12882,7 @@ class LocalDb {
       'observation',
       'workout_route',
       'workout_split',
+      'garmin_activity_detail',
       // The user's sleep corrections. These are the ONLY copy of them — the
       // detector's output is deliberately not baked in, so a restore that
       // skipped these would silently reinstate every nap the user had deleted
@@ -14439,6 +14459,7 @@ class LocalDb {
       'live_coverage',
       'workout_route',
       'workout_split',
+      'garmin_activity_detail',
       'notif_fired',
       'metric_series_version',
       'metric_method',
@@ -16566,6 +16587,9 @@ class LocalDb {
       // …and its frozen per-km splits (CV-01), same reason.
       await txn.delete('workout_split',
           where: 'session_id = ?', whereArgs: [id]);
+      // …and a Garmin workout's downloaded series (v64).
+      await txn.delete('garmin_activity_detail',
+          where: 'session_id = ?', whereArgs: [id]);
       // …and so do its typed sets. These used to survive the delete, so a
       // mistyped 200 kg set on a deleted workout kept coming back as
       // "previous" and "best" on the strength screen (recentSetsFor reads
@@ -16708,11 +16732,67 @@ class LocalDb {
   }
 
   /// Garmin activity detail (series + list fields) for a `sessions.id`, or
-  /// null when none is stored. STUB: persistence lands with schema v64.
+  /// null when none is stored or the stored JSON does not decode.
   static Future<GarminActivityDetail?> garminActivityDetail(
     String sessionId,
   ) async {
-    return null;
+    final db = await instance;
+    final rows = await db.query(
+      'garmin_activity_detail',
+      columns: ['detail_json'],
+      where: 'session_id = ?',
+      whereArgs: [sessionId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final raw = rows.first['detail_json'];
+    if (raw is! String) return null;
+    try {
+      return GarminActivityDetail.fromJson(jsonDecode(raw));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Store [d] for [sessionId] (INSERT OR REPLACE). When [d] carries a GPS
+  /// track, the session's `workout_route` rows are rewritten from its
+  /// positioned samples in the same transaction, so the summary's existing
+  /// map, pace colouring, elevation and splits read it like any route.
+  /// Garmin sessions (`garmin_…`) have no phone-recorded route to protect.
+  static Future<void> putGarminActivityDetail(
+    String sessionId,
+    GarminActivityDetail d,
+  ) async {
+    final db = await instance;
+    final json = jsonEncode(d.toJson());
+    final now = DateTime.now().millisecondsSinceEpoch;
+    await db.transaction((txn) async {
+      await txn.insert('garmin_activity_detail', {
+        'session_id': sessionId,
+        'activity_id': d.activityId,
+        'detail_json': json,
+        'updated_at': now,
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (!d.hasGps) return;
+      await txn.delete('workout_route',
+          where: 'session_id = ?', whereArgs: [sessionId]);
+      final batch = txn.batch();
+      var seq = 0;
+      for (final s in d.samples) {
+        if (!s.hasPosition) continue;
+        batch.insert('workout_route', {
+          'session_id': sessionId,
+          'seq': seq++,
+          'ts_ms': s.tsMs,
+          'lat': s.lat,
+          'lng': s.lng,
+          'alt': s.elevationM,
+          'accuracy': null,
+          'speed': s.speedMps,
+        }, conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await batch.commit(noResult: true);
+    });
   }
 
   /// True when a session has any recorded route points (cheap existence check).

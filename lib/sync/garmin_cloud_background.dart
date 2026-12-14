@@ -98,6 +98,7 @@ class GarminCloudSync {
           profile: profile,
           engine: engine,
           mergeWithLocalCache: true,
+          activityDetails: fetched.activityDetails,
         );
         if (res.daysWritten + res.daysSkippedMeasured > 0) {
           await client.recordSyncSuccess(

@@ -25,7 +25,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
 import 'package:path/path.dart' as p;
@@ -35,6 +35,7 @@ import '../compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOvernightGiveUpSec;
 import '../compute/profile.dart';
 import '../data/db.dart';
+import '../integrations/garmin_activity_detail.dart';
 import '../state/wearable_preferences.dart';
 
 class GarminCancelToken {
@@ -122,6 +123,7 @@ class GarminIngest {
     Set<String>? onlyWriteDates,
     GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
+    Map<String, GarminActivityDetail> activityDetails = const {},
   }) async {
     if (cancelToken?.isCancelled == true) {
       return const GarminIngestResult(
@@ -237,6 +239,19 @@ class GarminIngest {
         final rawW = wi < inp.workouts.length ? inp.workouts[wi] : null;
         if (await _writeWorkout(ev.date, wi, w, rawW)) {
           workoutsWritten++;
+        }
+        final rawId = w.id ?? rawW?.id;
+        final detail = rawId == null ? null : activityDetails[rawId];
+        if (detail != null) {
+          // Best effort: a detail that fails to store never fails the day.
+          try {
+            await LocalDb.putGarminActivityDetail(
+              '$workoutIdPrefix$rawId',
+              detail,
+            );
+          } catch (e) {
+            debugPrint('[garmin] activity detail $rawId not stored: $e');
+          }
         }
       }
       onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
@@ -621,7 +636,11 @@ class GarminIngest {
     final rows = await db.query(
       'sessions',
       columns: ['id'],
-      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL',
+      // Only workouts whose detail series is stored too: one synced before
+      // schema v64 gets its details fetched once more.
+      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL '
+          'AND EXISTS (SELECT 1 FROM garmin_activity_detail g '
+          'WHERE g.session_id = sessions.id)',
       whereArgs: [sourceTag, '$workoutIdPrefix%'],
     );
     return {
