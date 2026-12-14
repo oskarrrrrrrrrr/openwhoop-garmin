@@ -1178,17 +1178,15 @@ class GarminConnectClient extends ChangeNotifier {
           // Only a detail with samples is kept: a failed or empty response
           // must not mark the activity as fetched (it is retried next sync)
           // nor replace a stored series.
-          if (det is Map<String, dynamic>) {
-            try {
-              final d = GarminActivityDetail.fromGarmin(
-                activityId: actId,
-                listItem: act.cast<String, dynamic>(),
-                details: det,
-              );
-              if (d.samples.isNotEmpty) activityDetails[actId] = d;
-            } catch (e) {
-              partialErrors.add('activity_detail@$dayKey:parse');
-            }
+          try {
+            final d = activityDetailFromResponse(
+              actId,
+              act.cast<String, dynamic>(),
+              det,
+            );
+            if (d != null) activityDetails[actId] = d;
+          } catch (e) {
+            partialErrors.add('activity_detail@$dayKey:parse');
           }
         }
         workoutsFetched++;
@@ -1407,6 +1405,24 @@ class GarminConnectClient extends ChangeNotifier {
       call,
     );
     return res is Map<String, dynamic> ? res : null;
+  }
+
+  /// The detail to keep for one activity's `/details` response, or null when
+  /// the request failed or the response has no samples: such an activity is
+  /// not marked as fetched (retried next sync) and replaces no stored series.
+  @visibleForTesting
+  static GarminActivityDetail? activityDetailFromResponse(
+    String actId,
+    Map<String, dynamic> listItem,
+    Object? response,
+  ) {
+    if (response is! Map<String, dynamic>) return null;
+    final d = GarminActivityDetail.fromGarmin(
+      activityId: actId,
+      listItem: listItem,
+      details: response,
+    );
+    return d.samples.isEmpty ? null : d;
   }
 
   static List<GarminTimedValue> _extractActivityHr(
