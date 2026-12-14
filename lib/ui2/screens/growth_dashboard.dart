@@ -16,6 +16,8 @@ import '../../state/app_state.dart';
 import '../activity/growth_band.dart';
 import '../activity/today_session_card.dart';
 import '../grammar.dart';
+import '../koerper_check/koerper_check_card.dart';
+import '../koerper_check/koerper_check_view_data.dart';
 import '../guides/help_entry.dart';
 import 'dashboard_habits.dart';
 import 'journal_compose.dart' show JournalCompose;
@@ -50,9 +52,13 @@ class GrowthDashboard extends StatefulWidget {
   final VoidCallback onFood, onBand;
   final VoidCallback? onSleep, onActivity, onHealth;
   final bool active;
+
+  /// Tonight's Körper-Check. Null hides the card (engine not wired yet).
+  final KoerperCheckViewData? koerperCheck;
   const GrowthDashboard({
     super.key,
     required this.active,
+    this.koerperCheck,
     required this.onFood,
     required this.onBand,
     this.onSleep,
@@ -474,6 +480,10 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
     final history = failed.contains('habits') ? null : habits;
     final sections = <TodayBlock, List<Widget>>{
       TodayBlock.rings: [
+        if (widget.koerperCheck case final kc?) ...[
+          const SizedBox(height: S.x3),
+          KoerperCheckCard(data: kc),
+        ],
         const SizedBox(height: S.x3),
         // Sleep, recovery and strain, each a door into its own screen.
         // The WHOOP import is laid over the band's own figures the same way
