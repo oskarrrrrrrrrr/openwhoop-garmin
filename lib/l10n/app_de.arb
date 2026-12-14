@@ -3624,7 +3624,7 @@
   "dockToday": "Heute",
   "dockSleep": "Schlaf",
   "dockActivity": "Training",
-  "dockHealth": "Körper",
+  "dockHealth": "Vital",
   "dockTrends": "Trends",
   "dockCoach": "Coach",
   "profileBandBattery": "Band {pct} %",

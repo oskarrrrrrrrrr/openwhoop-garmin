@@ -108,7 +108,7 @@ void main() {
     expect(find.text('Statistics'), findsNothing);
 
     await _pump(t, locale: const Locale('de'));
-    for (final label in ['Heute', 'Schlaf', 'Training', 'Körper', 'Trends', 'Coach']) {
+    for (final label in ['Heute', 'Schlaf', 'Training', 'Vital', 'Trends', 'Coach']) {
       expect(find.text(label), findsOneWidget, reason: label);
     }
     expect(find.text('Statistiken'), findsNothing);
