@@ -2424,7 +2424,11 @@ class LocalRepositoryImpl extends LocalRepository {
         }
       }
     } else {
-      final key = metric == 'workout_avg_hr' ? 'avg_hr' : 'vo2max_estimate';
+      final key = switch (metric) {
+        'workout_avg_hr' => 'avg_hr',
+        'garmin_vo2max' => 'garmin_vo2max',
+        _ => 'vo2max_estimate',
+      };
       final rows = await getSessions(from: start, to: end, includeDetected: false);
       // One slot per local start day. Prefer the latest qualifying session,
       // never an average of unrelated activities.
@@ -2464,7 +2468,7 @@ class LocalRepositoryImpl extends LocalRepository {
     if (metric == 'water_ml' || _foodTotals.containsKey(metric)) {
       return _intakeChart(metric, from, to);
     }
-    if (const {'workout_avg_hr', 'vo2max_estimate', 'sleep_window_min', 'sleep_pair_sri'}.contains(metric)) {
+    if (const {'workout_avg_hr', 'vo2max_estimate', 'garmin_vo2max', 'sleep_window_min', 'sleep_pair_sri'}.contains(metric)) {
       return _windowChart(metric, from, to);
     }
     if (metric == 'hr') {
@@ -2793,6 +2797,9 @@ class LocalRepositoryImpl extends LocalRepository {
       // route split — see `_submaxVo2maxFromSplits`. ESTIMATE tier; null on
       // any session without a qualifying steady bout, never fabricated.
       'vo2max_estimate': (r['vo2max_estimate'] as num?)?.toDouble(),
+      // Garmin's own VO2max recorded with a Garmin activity (PS-12); null on
+      // every other session.
+      'garmin_vo2max': (r['garmin_vo2max'] as num?)?.toDouble(),
       'zone_min': zoneMin,
       // manual / auto — the detail screen shows the AUTO tag + correct-type CTA.
       'source': r['source'],

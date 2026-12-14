@@ -1,12 +1,20 @@
 // Fitness age and VO2max card on the Health tab.
 //
-// DATA ROUTE. No Garmin VO2max is stored by the app today (the Garmin ingest
-// does not read one), so the input is the app's own per-run submax estimate,
+// DATA ROUTE (PS-12). Garmin's own VO2max comes first: the Garmin ingest
+// stores the value Garmin recorded with each activity in
+// `sessions.garmin_vo2max`, read through `getChart('garmin_vo2max')` (one
+// value per day, the latest activity). Chosen over a separate daily series
+// because the activity row already carries it, with its date, and a stale
+// value ages out by the same 90-day window as the run estimates. Garmin
+// smooths its VO2max itself, so its LATEST value within the window is used
+// as is, never a median of Garmin values.
+//
+// Fallback: the app's own per-run submax estimate,
 // `sessions.vo2max_estimate`, read through `getChart('vo2max_estimate')`. The
 // standing VO2max and the fitness age are the analytics' `vo2maxStanding` and
 // `fitnessAge` (clinical/vo2max_standing.dart); both abstain on thin input
 // (fewer than three runs in 90 days, or no age/sex in the profile) and so
-// does this card.
+// does this card. A short line under the value names the source.
 //
 // CATEGORY BAR. Placed against the HUNT 3 mean for the wearer's age and sex
 // (Loe et al. 2013, the same table the analytics' fitness age uses), in steps
@@ -27,6 +35,9 @@ import '../ui2.dart';
 import 'home_screen.dart' show ChartPoint, pointsOf, repoOf;
 
 enum Vo2Category { veryPoor, poor, fair, good, excellent }
+
+/// Where the card's VO2max came from.
+enum Vo2Source { garmin, ownRuns }
 
 const List<double> _normAges = [24.5, 34.5, 44.5, 54.5, 64.5, 74.5];
 const List<double> _normMen = [54.4, 49.1, 47.2, 42.6, 39.2, 35.3];
@@ -69,8 +80,9 @@ Vo2Category? vo2CategoryOf(double vo2max, int age, String? sex) {
 }
 
 class FitnessAgeData {
-  final List<ChartPoint> estimates; // per-run, oldest first
-  final double? vo2max; // standing (median), null when abstaining
+  final List<ChartPoint> estimates; // per-run (or per Garmin day), oldest first
+  final double? vo2max; // Garmin's latest or the own median; null abstains
+  final Vo2Source? source; // null exactly when [vo2max] is null
   final double? fitnessAge;
   final bool fitnessAgeClamped;
   final int? ageYears;
@@ -80,6 +92,7 @@ class FitnessAgeData {
   const FitnessAgeData({
     this.estimates = const [],
     this.vo2max,
+    this.source,
     this.fitnessAge,
     this.fitnessAgeClamped = false,
     this.ageYears,
@@ -94,30 +107,52 @@ class FitnessAgeData {
   bool get ageOutOfRange =>
       ageYears != null && (ageYears! < 18 || ageYears! > 110);
 
-  /// Builds the card's data from per-run estimates and the profile.
+  /// Builds the card's data from Garmin's VO2max values ([garmin], one per
+  /// day) or, without a recent one, from the app's per-run [estimates].
   static FitnessAgeData compute(
     List<ChartPoint> estimates, {
     required int nowSec,
+    List<ChartPoint> garmin = const [],
     int? ageYears,
     String? sex,
   }) {
+    final cutoff = nowSec - ana.vo2maxStandingWindowDays * 86400;
+    final garminPts = [
+      for (final p in garmin)
+        if (p.v.isFinite && p.v > 0 && p.t >= cutoff && p.t <= nowSec) p,
+    ]..sort((a, b) => a.t.compareTo(b.t));
     final pts = [...estimates]..sort((a, b) => a.t.compareTo(b.t));
-    final standing = ana.vo2maxStanding(
-      [for (final p in pts) (tsSec: p.t, vo2max: p.v)],
-      nowSec: nowSec,
-    );
-    final vo2 = standing.value?.vo2max;
+    final double? vo2;
+    final double confidence;
+    final Vo2Source? source;
+    final List<ChartPoint> shown;
+    if (garminPts.isNotEmpty) {
+      vo2 = garminPts.last.v;
+      confidence = ana.vo2maxStandingConfidence;
+      source = Vo2Source.garmin;
+      shown = garminPts;
+    } else {
+      final standing = ana.vo2maxStanding(
+        [for (final p in pts) (tsSec: p.t, vo2max: p.v)],
+        nowSec: nowSec,
+      );
+      vo2 = standing.value?.vo2max;
+      confidence = standing.confidence;
+      source = vo2 == null ? null : Vo2Source.ownRuns;
+      shown = pts;
+    }
     final fa = vo2 == null
         ? null
         : ana.fitnessAge(
             vo2max: vo2,
             ageYears: ageYears,
             sex: sex,
-            vo2maxConfidence: standing.confidence,
+            vo2maxConfidence: confidence,
           ).value;
     return FitnessAgeData(
-      estimates: pts,
+      estimates: shown,
       vo2max: vo2,
+      source: source,
       fitnessAge: fa?.ageYears,
       fitnessAgeClamped: fa?.clamped ?? false,
       ageYears: ageYears,
@@ -159,9 +194,15 @@ class _FitnessAgeSectionState extends State<FitnessAgeSection>
     FitnessAgeData data;
     try {
       final chart = await repo.getChart('vo2max_estimate');
+      // Garmin's value is optional: a failed read falls back to the runs.
+      List<ChartPoint> garmin = const [];
+      try {
+        garmin = pointsOf(await repo.getChart('garmin_vo2max'));
+      } catch (_) {}
       final profile = await repo.getProfile();
       data = FitnessAgeData.compute(
         pointsOf(chart),
+        garmin: garmin,
         nowSec: DateTime.now().millisecondsSinceEpoch ~/ 1000,
         ageYears: (profile['age'] as num?)?.round(),
         sex: (profile['sex'] as String?)?.toLowerCase(),
@@ -217,12 +258,25 @@ class FitnessAgeCard extends StatelessWidget {
         Divider(color: p.line, height: S.x6),
         _headline(c, l.fitnessAgeVo2Label, l.fitnessAgeVo2Value(vo2)),
         const SizedBox(height: S.x1),
-        Text(l.fitnessAgeVo2Hint, style: F.cap.copyWith(color: p.ink3)),
+        Text(
+            d.source == Vo2Source.garmin
+                ? l.fitnessAgeSourceGarmin
+                : l.fitnessAgeSourceRuns,
+            key: const ValueKey('fitness-age-source'),
+            style: F.cap.copyWith(color: p.ink2)),
+        const SizedBox(height: S.x1),
+        Text(
+            d.source == Vo2Source.garmin
+                ? l.fitnessAgeVo2HintGarmin
+                : l.fitnessAgeVo2Hint,
+            style: F.cap.copyWith(color: p.ink3)),
         if (d.category != null) ...[
           const SizedBox(height: S.x3),
           Vo2CategoryBar(category: d.category!),
         ],
-        if (d.estimates.length >= 2) ...[
+        // The trend is labelled as run estimates, so it is drawn only for
+        // them; Garmin's own values have their history in Garmin Connect.
+        if (d.source == Vo2Source.ownRuns && d.estimates.length >= 2) ...[
           const SizedBox(height: S.x4),
           Text(l.fitnessAgeTrendLabel, style: F.cap.copyWith(color: p.ink2)),
           const SizedBox(height: S.x2),

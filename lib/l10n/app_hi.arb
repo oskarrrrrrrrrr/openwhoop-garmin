@@ -4692,5 +4692,8 @@
   "fitnessAgeClampedNote": "अनुमान की न्यूनतम आयु, 18, पर दिखाया गया है।",
   "morningBriefingBodyCheckYellow": "शरीर जाँच: आपके शरीर पर दबाव है, नज़र रखें।",
   "morningBriefingBodyCheckRed": "शरीर जाँच: रात के कई मान आपकी सामान्य सीमा से काफ़ी बाहर हैं, आज आराम से रहें।",
+  "fitnessAgeSourceGarmin": "स्रोत: Garmin, हाल की गतिविधि",
+  "fitnessAgeSourceRuns": "स्रोत: आपकी दौड़ों से अनुमान",
+  "fitnessAgeVo2HintGarmin": "Garmin का नवीनतम मान; पट्टी इसे आपकी आयु और लिंग के लोगों में रखती है।",
   "trendsHrvGarminRangeNote": "यह पट्टी आपकी HRV के लिए Garmin की संतुलित सीमा है।"
 }

@@ -4692,5 +4692,8 @@
   "fitnessAgeClampedNote": "按估算覆盖的最低年龄 18 岁显示。",
   "morningBriefingBodyCheckYellow": "身体状态检查：身体有负担，留意观察。",
   "morningBriefingBodyCheckRed": "身体状态检查：多项夜间数值明显超出你平时的范围，今天放轻松些。",
+  "fitnessAgeSourceGarmin": "来源：Garmin，最近一次活动",
+  "fitnessAgeSourceRuns": "来源：根据你的跑步估算",
+  "fitnessAgeVo2HintGarmin": "Garmin 的最新数值；色条显示它在同龄同性别人群中的位置。",
   "trendsHrvGarminRangeNote": "色带是 Garmin 为你的心率变异性给出的平衡范围。"
 }

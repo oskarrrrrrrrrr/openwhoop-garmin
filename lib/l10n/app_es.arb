@@ -4692,5 +4692,8 @@
   "fitnessAgeClampedNote": "Se muestra con la edad mínima que cubre la estimación: 18.",
   "morningBriefingBodyCheckYellow": "Chequeo corporal: tu cuerpo está bajo carga, vigílalo.",
   "morningBriefingBodyCheckRed": "Chequeo corporal: varios valores nocturnos están claramente fuera de tu rango habitual, tómatelo con calma hoy.",
+  "fitnessAgeSourceGarmin": "Fuente: Garmin, última actividad",
+  "fitnessAgeSourceRuns": "Fuente: estimación de tus carreras",
+  "fitnessAgeVo2HintGarmin": "Último valor de Garmin; la barra lo sitúa entre personas de tu edad y sexo.",
   "trendsHrvGarminRangeNote": "La banda es el rango equilibrado de Garmin para tu VFC."
 }

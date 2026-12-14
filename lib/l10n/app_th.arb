@@ -18199,5 +18199,8 @@
   "fitnessAgeClampedNote": "แสดงที่อายุต่ำสุดที่การประมาณครอบคลุม คือ 18 ปี",
   "morningBriefingBodyCheckYellow": "เช็กร่างกาย: ร่างกายรับภาระอยู่ คอยสังเกตไว้",
   "morningBriefingBodyCheckRed": "เช็กร่างกาย: ค่าระหว่างคืนหลายค่าอยู่นอกช่วงปกติของคุณอย่างชัดเจน วันนี้พักผ่อนให้สบาย",
+  "fitnessAgeSourceGarmin": "แหล่งที่มา: Garmin กิจกรรมล่าสุด",
+  "fitnessAgeSourceRuns": "แหล่งที่มา: ค่าประมาณจากการวิ่งของคุณ",
+  "fitnessAgeVo2HintGarmin": "ค่าล่าสุดจาก Garmin แถบแสดงตำแหน่งเทียบกับคนเพศและวัยเดียวกัน",
   "trendsHrvGarminRangeNote": "แถบนี้คือช่วงสมดุลของ Garmin สำหรับ HRV ของคุณ"
 }

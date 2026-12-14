@@ -4692,5 +4692,8 @@
   "fitnessAgeClampedNote": "Affiché à l'âge minimal couvert par l'estimation : 18 ans.",
   "morningBriefingBodyCheckYellow": "Bilan corporel : votre corps est sous pression, surveillez-le.",
   "morningBriefingBodyCheckRed": "Bilan corporel : plusieurs valeurs nocturnes sont nettement hors de votre plage habituelle, allez-y doucement aujourd’hui.",
+  "fitnessAgeSourceGarmin": "Source : Garmin, dernière activité",
+  "fitnessAgeSourceRuns": "Source : estimation à partir de vos courses",
+  "fitnessAgeVo2HintGarmin": "Dernière valeur de Garmin ; la barre la situe parmi les personnes de votre âge et de votre sexe.",
   "trendsHrvGarminRangeNote": "La zone est la plage équilibrée de Garmin pour ta VFC."
 }

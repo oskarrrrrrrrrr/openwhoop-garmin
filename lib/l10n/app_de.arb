@@ -4692,5 +4692,8 @@
   "fitnessAgeClampedNote": "Angezeigt mit dem niedrigsten Alter, das die Schätzung abdeckt: 18.",
   "morningBriefingBodyCheckYellow": "Körper-Check: Dein Körper ist unter Last, behalte es im Blick.",
   "morningBriefingBodyCheckRed": "Körper-Check: Mehrere Nachtwerte liegen deutlich außerhalb deines üblichen Bereichs, lass es heute ruhig angehen.",
+  "fitnessAgeSourceGarmin": "Quelle: Garmin, letzte Aktivität",
+  "fitnessAgeSourceRuns": "Quelle: Schätzung aus deinen Läufen",
+  "fitnessAgeVo2HintGarmin": "Garmins letzter Wert; der Balken ordnet ihn bei Menschen deines Alters und Geschlechts ein.",
   "trendsHrvGarminRangeNote": "Der Bereich ist Garmins ausgeglichener Bereich für deine HRV."
 }
