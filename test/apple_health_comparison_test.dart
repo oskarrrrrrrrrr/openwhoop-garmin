@@ -442,7 +442,8 @@ void main() {
         await tap(keyed('toggle-band'));
         await tap(keyed('move-rings-1'));
         await tap(keyed('apply-today'));
-        expect(todayLayout().first, TodayBlock.workout);
+        // Rings moved down one slot, past the Garmin cards block.
+        expect(todayLayout().take(2), [TodayBlock.garmin, TodayBlock.rings]);
         expect(todayLayout(), isNot(contains(TodayBlock.band)));
         await tap(keyed('customize-today'));
         await tap(find.text('Standard wiederherstellen'));
@@ -480,8 +481,7 @@ void main() {
           await settleLiveGuide(t);
         }
 
-        await tap(find.byKey(const ValueKey(ShellDomain.statistics)));
-        await tap(find.byKey(const ValueKey('open-health')));
+        await tap(find.byKey(const ValueKey(ShellDomain.health)));
         await tap(
           find.bySemanticsLabel('4 Wochen im Blick, Langzeitgesundheit'),
         );

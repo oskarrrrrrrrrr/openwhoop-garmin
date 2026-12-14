@@ -201,22 +201,6 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
           spacing: S.x2,
           runSpacing: S.x2,
           children: [
-            if (widget.onSleep != null)
-              StudioLink(
-                l.trendsSleep,
-                LucideIcons.moon,
-                widget.onSleep,
-                tint: C.blueSoft,
-                key: const ValueKey('open-sleep'),
-              ),
-            if (widget.onHealth != null)
-              StudioLink(
-                l.tabHealth,
-                LucideIcons.heartPulse,
-                widget.onHealth,
-                tint: C.domMove,
-                key: const ValueKey('open-health'),
-              ),
             StudioLink(
               l.trendsMonthsYears,
               LucideIcons.calendarRange,
