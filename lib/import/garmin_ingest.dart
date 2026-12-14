@@ -658,6 +658,7 @@ class GarminIngest {
           : old.skinTempSeriesC,
       spo2Avg: fresh.spo2Avg ?? old.spo2Avg,
       garminSleepScore: fresh.garminSleepScore ?? old.garminSleepScore,
+      garminSleepNeedMin: fresh.garminSleepNeedMin ?? old.garminSleepNeedMin,
       garminTrainingReadiness:
           fresh.garminTrainingReadiness ?? old.garminTrainingReadiness,
       stressAvg: fresh.stressAvg ?? old.stressAvg,
@@ -851,6 +852,7 @@ class GarminIngest {
     putSeries('atl', eval.trainingLoad.value?.atl);
     putSeries('tsb', eval.trainingLoad.value?.tsb);
     putSeries('garmin_sleep_score', input.garminSleepScore);
+    putSeries('garmin_sleep_need_min', input.garminSleepNeedMin);
     putSeries('garmin_training_readiness', garminTr);
     putSeries('body_battery_max', input.bodyBatteryMax);
     putSeries('body_battery_min', input.bodyBatteryMin);
@@ -1083,6 +1085,7 @@ class GarminIngest {
     'skin_temp_delta_c': ?d.skinTempDeltaC,
     'spo2': ?d.spo2Avg,
     'g_sleep_score': ?d.garminSleepScore,
+    'g_sleep_need': ?d.garminSleepNeedMin,
     'g_tr': ?d.garminTrainingReadiness,
     'stress': ?d.stressAvg,
     'bb_min': ?d.bodyBatteryMin,
@@ -1164,6 +1167,7 @@ class GarminIngest {
       skinTempDeltaC: (m['skin_temp_delta_c'] as num?)?.toDouble(),
       spo2Avg: (m['spo2'] as num?)?.toDouble(),
       garminSleepScore: (m['g_sleep_score'] as num?)?.toDouble(),
+      garminSleepNeedMin: (m['g_sleep_need'] as num?)?.toDouble(),
       garminTrainingReadiness: (m['g_tr'] as num?)?.toDouble(),
       stressAvg: (m['stress'] as num?)?.toDouble(),
       bodyBatteryMin: (m['bb_min'] as num?)?.toDouble(),

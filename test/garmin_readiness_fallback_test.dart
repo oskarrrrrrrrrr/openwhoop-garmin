@@ -12,8 +12,12 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:openstrap_edge/import/garmin_ingest.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/state/wearable_preferences.dart';
+import 'package:flutter/material.dart';
 import 'package:openstrap_edge/ui2/screens/home_screen.dart'
     show garminReadinessSourceLine, readinessIsGarmin;
+import 'package:openstrap_edge/ui2/screens/readiness_detail.dart'
+    show recoveryRingReading;
+import 'package:openstrap_edge/ui2/ui2.dart' show buildTheme;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -59,6 +63,7 @@ void main() {
                 GarminTimedValue(endMs + m * 60000, 85),
             ],
             garminTrainingReadiness: worn ? 60 + i.toDouble() : 94,
+            garminSleepNeedMin: 480,
             bodyBatteryMax: 80,
             steps: 8000,
             sleep: worn
@@ -118,6 +123,13 @@ void main() {
         "AND key='garmin_training_readiness'",
       );
       expect(tr, isEmpty);
+
+      final need = await db.rawQuery(
+        "SELECT value FROM v_metric WHERE date='2026-12-04' "
+        "AND key='garmin_sleep_need_min'",
+      );
+      expect(need.single['value'], 480,
+          reason: "Garmin's own sleep need is kept for Home");
     },
   );
 
@@ -204,6 +216,23 @@ void main() {
       );
       expect(readinessIsGarmin(m), isTrue);
       expect(garminReadinessSourceLine(m, null), contains('(7/14)'));
+    });
+
+    testWidgets('the recovery ring names Garmin, not "your nights"', (t) async {
+      Future<void> pump(Metric m) => t.pumpWidget(MaterialApp(
+            theme: buildTheme(Brightness.dark),
+            home: Scaffold(
+              body: Builder(builder: (c) => recoveryRingReading(c, m)),
+            ),
+          ));
+      await pump(const Metric(
+        value: 51,
+        inputsUsed: ['garmin_training_readiness', 'baseline:7/14'],
+      ));
+      expect(find.textContaining('Garmin Training Readiness'), findsOneWidget);
+      expect(find.textContaining('Based on your nights'), findsNothing);
+      await pump(const Metric(value: 60));
+      expect(find.textContaining('Based on your nights'), findsOneWidget);
     });
 
     test('null for OpenStrap own score', () {

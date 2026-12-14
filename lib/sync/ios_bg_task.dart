@@ -36,6 +36,7 @@ import '../ble/ios_ble_restore.dart';
 import '../data/local_repository_impl.dart';
 import '../widget/widget_service.dart';
 import 'background_sync.dart';
+import 'garmin_cloud_background.dart';
 import 'headless_gate.dart';
 
 class IosBgTask {
@@ -83,6 +84,21 @@ class IosBgTask {
           } catch (e) {
             debugPrint('[ios-bgtask] foreground pull failed (ignored): $e');
           }
+        }
+        // Garmin Connect: the night lands without opening the app. Short
+        // window and budget on the ~30 s refresh wake, a bit more on the
+        // processing wake.
+        try {
+          await GarminCloudSync.backgroundIfDue(
+            profile: await _loadProfile(),
+            engine: DerivationEngine(
+                log: (l) => debugPrint('[garmin-bg-derive] $l'),
+                background: true),
+            days: syncOnly ? 2 : 3,
+            budget: Duration(seconds: syncOnly ? 18 : 90),
+          );
+        } catch (e) {
+          debugPrint('[ios-bgtask] garmin cloud skipped: $e');
         }
         if (!syncOnly) {
           // Heavy derive pass (full sleep staging + 24h spectra, stale days).

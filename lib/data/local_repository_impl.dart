@@ -589,7 +589,14 @@ class LocalRepositoryImpl extends LocalRepository {
       return n is String && n.isNotEmpty ? n : kUnknownAbsenceNote;
     }
 
+    final garminNeed = showOvernight
+        ? _scalar(sleepBundle, 'garmin_sleep_need_min')
+        : null;
     final daily = <String, dynamic>{
+      // Garmin's own sleep need for last night, when Garmin delivered one.
+      if (garminNeed != null)
+        'garmin_sleep_need_min':
+            _scalarMetric(garminNeed.round(), 'HIGH', unit: 'min'),
       'readiness': readinessMetric,
       'recovery': readinessMetric,
       if (provisionalReadiness != null)

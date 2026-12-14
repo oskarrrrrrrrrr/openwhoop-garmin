@@ -142,6 +142,7 @@ import '../sync/background_sync.dart' show checkSyncStaleness;
 import '../sync/band_ownership.dart';
 import '../sync/high_freq_wake_window.dart';
 import '../sync/ios_bg_task.dart';
+import '../sync/garmin_cloud_background.dart';
 import '../sync/reset_gate.dart';
 import '../sync/ios_shortcut_sync.dart';
 import '../sync/shortcut_sync_task.dart';
@@ -802,7 +803,7 @@ class AppState extends ChangeNotifier {
   /// already synced within 24 hours, or the configured [syncWindowDays] when
   /// stale.
   Future<void> syncGarminIfDue() async {
-    if (_resetting || _garminSyncInFlight) return;
+    if (_resetting || _garminSyncInFlight || GarminCloudSync.inFlight) return;
     final generation = ResetGate.generation;
     final prefs = WearablePreferences.instance;
     await prefs.load();
@@ -843,7 +844,7 @@ class AppState extends ChangeNotifier {
     int? days,
     void Function(int done, int total, String label)? onProgress,
   }) async {
-    if (_resetting || _garminSyncInFlight) {
+    if (_resetting || _garminSyncInFlight || !GarminCloudSync.tryLock()) {
       throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
     }
     _garminSyncInFlight = true;
@@ -889,6 +890,7 @@ class AppState extends ChangeNotifier {
       rethrow;
     } finally {
       _garminSyncInFlight = false;
+      GarminCloudSync.unlock();
       notifyListeners();
     }
   }
@@ -2472,6 +2474,10 @@ class AppState extends ChangeNotifier {
     // skip the headless BLE path (it would fight FBP for the peripheral) — route
     // them to a catch-up pull over the existing live connection instead.
     IosBgTask.foregroundPull = foregroundCatchUp;
+    // A background Garmin Connect pull wrote days: a live Home reloads.
+    GarminCloudSync.onBackgroundSynced = () {
+      if (!_disposed) bumpInsights();
+    };
     IosShortcutSync.attachForeground(syncForShortcut, () => engine);
     taskerBridge; // force init: register the method channel handler
     // A paired sensor's live beats, into the same trace as the band's. Touches

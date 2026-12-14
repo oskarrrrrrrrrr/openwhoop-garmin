@@ -178,10 +178,15 @@ Widget recoveryRingReading(BuildContext c, Metric metric, {bool provisional = fa
     wideReading: true,
     valueColor: provisional ? p.ink3 : p.ink,
     reference: band.label,
-    detail: [
-      imported ? 'WHOOP' : l?.recoveryComparisonNights ?? 'Based on your nights',
-      l?.recoveryComparisonPeriodUnknown ?? 'Comparison dates unavailable',
-    ].join('\n'),
+    // A Garmin-sourced number says so; "based on your nights" would claim
+    // OpenStrap's own composite for a value Garmin computed.
+    detail: garminReadinessSourceLine(metric, l) ??
+        [
+          imported
+              ? 'WHOOP'
+              : l?.recoveryComparisonNights ?? 'Based on your nights',
+          l?.recoveryComparisonPeriodUnknown ?? 'Comparison dates unavailable',
+        ].join('\n'),
   );
 }
 

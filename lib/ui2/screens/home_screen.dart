@@ -415,7 +415,8 @@ Widget syncedThroughLine(BuildContext c, String? todayId,
                         : 'Garmin · Tap to set up');
 
     final accent = garmin.authFailed ? p.on(C.orange) : p.ink3;
-    return GestureDetector(
+    return Pressable(
+      semanticLabel: label,
       onTap: () {
         if (garmin.signedIn && !garmin.authFailed) {
           syncOf(c)?.call();
@@ -2485,8 +2486,14 @@ class HomeData {
       stepGoal: (today['step_goal'] as num?)?.toInt() ?? kDefaultStepGoal,
       // sleep_coach.need is the COMPUTED need. `sleep.need_min` is a hardcoded
       // 480 and must never be shown as "your sleep need".
-      sleepNeedMin: envMetric(needEnv, needSec == null ? null : needSec / 60,
-          unit: 'min'),
+      // Garmin as the source: show Garmin's own need, so "under your need"
+      // agrees with Garmin Connect instead of a second, larger number.
+      sleepNeedMin: WearablePreferences.instance.source ==
+                  WearableSourceMode.garmin &&
+              metricOf(d('garmin_sleep_need_min')).value != null
+          ? metricOf(d('garmin_sleep_need_min'))
+          : envMetric(needEnv, needSec == null ? null : needSec / 60,
+              unit: 'min'),
       bedtime: envMetric(
           bedEnv, envValue(bedEnv)?['bedtime_min_of_day'] as num?),
       strainTarget: strain is Map && strain['strain_target'] is Map
