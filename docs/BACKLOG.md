@@ -265,8 +265,9 @@ Prio P3 · Aufwand M · Abhängig von: P1, P2 · Status: offen
 Abnahmekriterien:
 1. In den angefassten Garmin-, Coach-, Trend- und Ampel-Dateien laufen die Inline-Texte `de ? … : …` über l10n-Schlüssel.
 2. Sync-Fehlermeldungen sind übersetzt.
-3. Für Garmin gibt es eigene Anleitungen statt der Armband-Anleitungen.
+3. Für Garmin gibt es eigene Anleitungen statt der Armband-Anleitungen. Der Wecker-Guide wird ohne gekoppeltes Band ausgeblendet: Im Garmin-Modus fehlt die Wecker-Zeile, der Guide führt sonst ins Leere.
 4. Leer- und Ladezustände sind sauber. Design-Tokens, „Bewegung reduzieren“ und große Schrift sind durchgängig berücksichtigt.
+5. Offene Upstream-Guide-Fehler: Start-Karte fr/hi/ru bei 1,3-facher Schrift (Wochentage brechen um) und der Anker von Schritt 1 im Herzfrequenzzonen-Guide, der auch auf „Day Strain“ passt.
 
 ### PS-14 · Coach-Leiste „Frag deinen Coach“
 Prio P3 · Aufwand S · Abhängig von: PS-04 · Status: offen · Bahn B
