@@ -126,7 +126,10 @@ import '../health/health_export.dart';
 import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
 import '../import/noop_import.dart';
+import '../import/garmin_ingest.dart';
 import '../import/whoop_import.dart';
+import '../integrations/garmin_connect.dart';
+import 'wearable_preferences.dart';
 import '../platform/tasker_bridge.dart';
 import '../data/models.dart';
 import '../notify/device_alerts.dart';
@@ -761,6 +764,134 @@ class AppState extends ChangeNotifier {
     bumpInsights(); // see importNoopCsv — imported rows have to reach the tabs
     notifyListeners();
     return res.days;
+  }
+
+  GarminIngestResult? lastGarminSync;
+  bool _garminSyncInFlight = false;
+
+  /// Seed missing profile anchors (age, weight, height, sex) from Garmin's
+  /// user profile so Banister TRIMP and Keytel calories work immediately.
+  Future<void> seedProfileFromGarminMeta(GarminUserMeta meta) async {
+    final patch = <String, dynamic>{};
+    if (user?['age'] == null && meta.ageYears != null) {
+      patch['age'] = meta.ageYears;
+    }
+    if (user?['weight_kg'] == null && meta.weightKg != null) {
+      patch['weight_kg'] = meta.weightKg;
+    }
+    if (user?['height_cm'] == null && meta.heightCm != null) {
+      patch['height_cm'] = meta.heightCm;
+    }
+    if (user?['sex'] == null && meta.gender != null) {
+      patch['sex'] = meta.gender == 'female' ? 'f' : 'm';
+    }
+    if (patch.isNotEmpty) {
+      await updateProfile(patch);
+    }
+  }
+
+  /// Foreground auto-sync hook (`AppLifecycleState.resumed`), throttled to at
+  /// most once every 6 hours with a single-flight guard.
+  Future<void> syncGarminIfDue() async {
+    if (_garminSyncInFlight) return;
+    final prefs = WearablePreferences.instance;
+    await prefs.load();
+    if (!prefs.autoSyncOnOpen || prefs.source == WearableSourceMode.whoop) {
+      return;
+    }
+    final client = GarminConnectClient.instance;
+    await client.load();
+    if (!client.signedIn || client.authFailed) return;
+    final lastMs = client.lastSyncMs;
+    if (lastMs != null &&
+        DateTime.now().millisecondsSinceEpoch - lastMs <
+            const Duration(hours: 6).inMilliseconds) {
+      return;
+    }
+    try {
+      await syncGarmin(days: prefs.syncWindowDays);
+    } catch (_) {
+      // Best-effort background refresh; surface errors only on manual sync.
+    }
+  }
+
+  /// Live Garmin Connect sync -> analytics-garmin (incremental cache) ->
+  /// local SQLite + Coach views + `finalizeImport`.
+  Future<GarminIngestResult> syncGarmin({
+    int? days,
+    void Function(int done, int total, String label)? onProgress,
+  }) async {
+    if (_garminSyncInFlight) {
+      return lastGarminSync ??
+          const GarminIngestResult(
+            daysWritten: 0,
+            workoutsWritten: 0,
+            monthsCovered: 0,
+            yearsCovered: 0,
+          );
+    }
+    _garminSyncInFlight = true;
+    try {
+      final prefs = WearablePreferences.instance;
+      await prefs.load();
+      final windowDays = days ?? prefs.syncWindowDays;
+      final existingActIds = await GarminIngest.existingGarminActivityIds();
+
+      final fetched = await GarminConnectClient.instance.fetchRecentDays(
+        days: windowDays,
+        strictNocturnalOnly: prefs.strictNocturnalOnly,
+        skipActivityIds: existingActIds,
+        onProgress: (done, total, date) =>
+            onProgress?.call(done, total, 'Lade $date'),
+      );
+      await seedProfileFromGarminMeta(fetched.meta);
+      final res = await GarminIngest.ingestDays(
+        fetched.days,
+        profile: _profile,
+        engine: _derive,
+        mergeWithLocalCache: true,
+        onProgress: (done, total) =>
+            onProgress?.call(done, total, 'Berechne Tag $done/$total'),
+      );
+      lastGarminSync = res;
+      bumpInsights();
+      notifyListeners();
+      return res;
+    } finally {
+      _garminSyncInFlight = false;
+    }
+  }
+
+  /// Re-project cached Garmin days immediately after changing Readiness mode
+  /// in Settings (no network calls).
+  Future<GarminIngestResult> reprojectGarminDays() async {
+    final res = await GarminIngest.reprojectCachedDays(
+      profile: _profile,
+      engine: _derive,
+    );
+    if (res.daysWritten > 0) {
+      lastGarminSync = res;
+      bumpInsights();
+      notifyListeners();
+    }
+    return res;
+  }
+
+  /// Import an official Garmin Account Data Export ZIP (months & years).
+  Future<GarminIngestResult> importGarminGdprZip(
+    String zipPath, {
+    void Function(int done, int total)? onProgress,
+  }) async {
+    final res = await GarminIngest.importGdprZip(
+      zipPath,
+      profile: _profile,
+      engine: _derive,
+      onProgress: onProgress,
+    );
+    lastGarminSync = res;
+    bumpInsights();
+    notifyListeners();
+    return res;
   }
 
   /// Another device's exported OpenStrap DB (.db) → merge into the local store.

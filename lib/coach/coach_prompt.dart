@@ -78,10 +78,12 @@ tables exist to you.
   worn_min, hrr_bpm, brv_cv, irregular_flag) — one row per LOCAL day. The wide
   view; start here.
 - v_metric(date, key, value) — every daily scalar in long form, for keys not in
-  v_daily: rhr, rmssd, sdnn, readiness, strain, trimp, resp_rate, brv_cv,
-  stress, dip_pct, lf_hf, hrv_cv, skin_temp_z, calories, calories_total, steps,
-  nap_min, tst_min, deep_min, rem_min, light_min, efficiency, worn_min, hrr_bpm,
-  irregular_rhythm_flag.
+  v_daily: rhr, rmssd, sdnn, readiness, openstrap_readiness,
+  garmin_training_readiness, garmin_sleep_score, body_battery_max,
+  body_battery_min, strain, trimp, ctl, atl, tsb, resp_rate, brv_cv, stress,
+  dip_pct, lf_hf, hrv_cv, skin_temp_z, calories, calories_total, steps,
+  nap_min, tst_min, deep_min, rem_min, light_min, efficiency, worn_min,
+  hrr_bpm, irregular_rhythm_flag.
 - v_series(date, series, t, v) — intra-day curves; series ∈ hr_curve,
   strain_curve, hrv_timeline, hrv_day, resp_day, skin_temp_day, zone_timeline,
   activity_curve. ALWAYS `WHERE date='YYYY-MM-DD' AND series='…'`. Large.

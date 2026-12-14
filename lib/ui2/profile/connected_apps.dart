@@ -4,12 +4,14 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../gps/gps_source.dart';
 import '../../integrations/calendar.dart';
+import '../../integrations/garmin_connect.dart';
 import '../../integrations/hue.dart';
 import '../../integrations/intervals_icu.dart';
 import '../../integrations/weather.dart';
 import '../../l10n/display_text.dart';
 import '../screens/coach.dart' show CoachSetup, coachSubtitle;
 import '../ui2.dart';
+import 'garmin_connect_screen.dart';
 import 'profile.dart' show SetRow, settingsGroup, goto;
 
 /// Everything OpenStrap connects to, in one list. Each row says whether it is
@@ -22,6 +24,7 @@ class ConnectedApps extends StatefulWidget {
 
 class _ConnectedAppsState extends State<ConnectedApps> {
   final _intervals = IntervalsIcu.instance;
+  final _garmin = GarminConnectClient.instance;
   // Busy until the first load finishes, so a tap cannot be overwritten by it.
   bool _weather = false, _calendar = false, _busy = true;
   HueBridge? _hue;
@@ -31,6 +34,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
   void initState() {
     super.initState();
     _intervals.addListener(_refresh);
+    _garmin.addListener(_refresh);
     _load().whenComplete(() {
       if (mounted) setState(() => _busy = false); // even if a lookup threw
     });
@@ -39,6 +43,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
   @override
   void dispose() {
     _intervals.removeListener(_refresh);
+    _garmin.removeListener(_refresh);
     _intervals.cancelSignIn();
     super.dispose();
   }
@@ -49,6 +54,7 @@ class _ConnectedAppsState extends State<ConnectedApps> {
 
   Future<void> _load() async {
     await _intervals.load();
+    await _garmin.load();
     final w = await weatherEnabled(), cal = await calendarEnabled();
     final hue = await HueBridge.load();
     String? roomName;
@@ -307,6 +313,12 @@ class _ConnectedAppsState extends State<ConnectedApps> {
                       onTap: () => goto(c, const CoachSetup())),
                 ]),
                 settingsGroup(c, t('Training'), [
+                  SetRow(LucideIcons.watch, C.teal, 'Garmin Connect',
+                      sub: _garmin.signedIn
+                          ? '${_garmin.watchModel ?? 'Verbunden'} · Live-Sync & Datenexport (ZIP)'
+                          : 'Garmin-Uhr direkt verbinden (HR, HRV, Schlaf, Workouts & Monate/Jahre)',
+                      value: _garmin.signedIn ? on : '',
+                      onTap: () => goto(c, const GarminConnectScreen())),
                   SetRow(LucideIcons.chartLine, C.blue, 'intervals.icu',
                       sub: _intervals.authFailed
                           ? t('Sign-in expired. Tap to reconnect.')

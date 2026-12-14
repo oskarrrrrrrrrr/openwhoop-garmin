@@ -26,6 +26,7 @@ import '../screens/home_screen.dart' show deviceBatteryOf;
 import '../screens/metric_detail.dart' show detailScaffold;
 import '../../l10n/display_text.dart';
 import 'connected_apps.dart';
+import 'garmin_connect_screen.dart';
 import 'data.dart';
 import 'devices.dart';
 import 'settings.dart';
@@ -398,9 +399,13 @@ class ProfileHomeView extends StatelessWidget {
           if (onAskCoach != null)
             SetRow(LucideIcons.sparkles, C.purple,
                 l?.profileAiCoach ?? 'AI coach', onTap: onAskCoach),
+          SetRow(LucideIcons.watch, C.teal,
+              'Garmin Connect',
+              sub: 'Live-Sync (HR, HRV, Schlaf, Workouts) & Datenexport (ZIP)',
+              onTap: () => goto(c, const GarminConnectScreen())),
           SetRow(LucideIcons.plug, C.purple,
               uiText(c, 'Connected apps'),
-              sub: uiText(c, 'AI coach, intervals.icu, weather, calendar, Hue'),
+              sub: uiText(c, 'AI coach, Garmin Connect, intervals.icu, weather, calendar, Hue'),
               onTap: onCoach),
           SetRow(LucideIcons.circleHelp, C.blue,
               l?.profileHelpRow ?? 'Help',

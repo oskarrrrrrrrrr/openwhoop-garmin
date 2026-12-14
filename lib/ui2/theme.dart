@@ -538,7 +538,8 @@ class _Gated extends PageTransitionsBuilder {
   /// rather than named here, so the app keeps the native transition and this
   /// gate does not quietly become a second opinion about what it should be.
   final PageTransitionsBuilder inner;
-  const _Gated(this.inner);
+  final bool isCupertino;
+  const _Gated(this.inner, {this.isCupertino = false});
 
   @override
   Duration get transitionDuration => inner.transitionDuration;
@@ -549,7 +550,7 @@ class _Gated extends PageTransitionsBuilder {
     // Keep the underlying route stationary on iOS so AppShell's native UITabBar
     // platform view is never horizontally shifted during a push, which caused
     // half-screen black Impeller overlay clipping on iOS 26.
-    if (inner is CupertinoPageTransitionsBuilder) return null;
+    if (isCupertino) return null;
     final transition = inner.delegatedTransition;
     if (transition == null) return null;
     return (context, animation, secondary, allowSnapshotting, child) =>
@@ -561,14 +562,14 @@ class _Gated extends PageTransitionsBuilder {
       Animation<double> animation, Animation<double> secondary, Widget child) {
     final surface = ColoredBox(color: P.of(c).bg, child: child);
     if (!Motion.enabled(c)) {
-      if (inner is CupertinoPageTransitionsBuilder) {
+      if (isCupertino) {
         // Keep Cupertino's interactive edge detector attached to the live route.
         return inner.buildTransitions(route, c, kAlwaysCompleteAnimation,
             kAlwaysDismissedAnimation, surface);
       }
       return surface;
     }
-    if (inner is CupertinoPageTransitionsBuilder) {
+    if (isCupertino) {
       return inner.buildTransitions(route, c, animation, kAlwaysDismissedAnimation, surface);
     }
     return inner.buildTransitions(route, c, animation, secondary, surface);
@@ -698,7 +699,11 @@ ThemeData buildTheme(Brightness b, {bool highContrast = false}) {
     highlightColor: const Color(0x00000000),
     pageTransitionsTheme: PageTransitionsTheme(builders: {
       for (final e in const PageTransitionsTheme().builders.entries)
-        e.key: _Gated(e.value),
+        e.key: _Gated(
+          e.value,
+          isCupertino:
+              e.key == TargetPlatform.iOS || e.key == TargetPlatform.macOS,
+        ),
     }),
   );
 }
