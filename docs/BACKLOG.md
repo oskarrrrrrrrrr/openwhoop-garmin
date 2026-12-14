@@ -30,7 +30,7 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine: `ps/koerper-check-engine` · UI: `ps/koerper-check-ui` (fertig, im Review) | – |
 | PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | in Arbeit | `ps/navigation` | – |
 | PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | Review | `ps/heute-karten` | – |
-| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` (Teil 1 gemergt, Review-Nacharbeit läuft) | analytics: fafd878 |
+| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` (gemergt; Adapter-Umstellung nach Engine-Merge offen) | analytics: fafd878, a9c7bc1 |
 | PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | Review | `ps/trends` | – |
 | PS-08 | Workout-Details | P2 | M | – | Review | `ps/workout-details` | – |
 | PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | in Arbeit | `ps/coach-briefing` | – |
