@@ -13,7 +13,7 @@ import ActivityKit
 enum LiveActivityBridge {
   private static let channelName = "openstrap/live_activity"
 
-  static func register(messenger: FlutterBinaryMessenger) {
+  @MainActor static func register(messenger: FlutterBinaryMessenger) {
     let channel = FlutterMethodChannel(name: channelName, binaryMessenger: messenger)
     if #available(iOS 17, *) {
       StrengthActions.send = { action, token in

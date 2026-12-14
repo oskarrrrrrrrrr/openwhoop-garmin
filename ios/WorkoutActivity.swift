@@ -80,6 +80,7 @@ struct ConfirmStrengthIntent: LiveActivityIntent {
   }
 }
 
+@available(iOS 17.0, *)
 private enum StrengthActionError: LocalizedError {
   case expired
   var errorDescription: String? {
