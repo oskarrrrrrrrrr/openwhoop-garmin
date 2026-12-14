@@ -1,16 +1,18 @@
 # Eigene Version installieren
 
-Die Download-Links im ursprünglichen README führen zum Originalprojekt. Für diese Version benötigst du den Quellcode, Flutter **3.41.6** und ein eigenes Gerät. Firebase und eine .env-Datei sind für die lokale Nutzung entbehrlich.
+## Garmin-Version vorbereiten
 
-## Vorbereitung
-
-Installiere [Flutter 3.41.6](https://docs.flutter.dev/install/archive) und füge dessen bin-Verzeichnis zum PATH hinzu.
+Die beiden lokalen Checkouts liegen nebeneinander auf `feat/garmin-overnight`.
+Der lokale Override in `pubspec_overrides.yaml` verweist auf
+`../analytics-garmin`. Ein neuer Klon vom öffentlichen Hauptzweig enthält
+diese lokalen Änderungen nicht. Der Teststand verwendet Flutter 3.50.1.
 
 ```sh
-git clone https://github.com/Tomadm21/openwhoop.git
-cd openwhoop
+cd ~/analytics-garmin
+dart pub get
+cd ../openwhoop-garmin
 flutter doctor
-flutter pub get --enforce-lockfile
+flutter pub get
 flutter devices
 ```
 
@@ -37,7 +39,15 @@ Ersetze GERAETE_ID durch den passenden Eintrag aus `flutter devices`.
 flutter run --release -d GERAETE_ID
 ```
 
-Kopple dein eigenes Band. Prüfe vorab die [Firmware-Hinweise](../README.md#whoop-firmware-compatibility). Lade keine Gesundheitsdaten, Sicherungen oder Schlüssel ins Repository hoch.
+## Garmin einrichten
+
+1. Synchronisiere die Uhr in Garmin Connect. Öffne in dieser App **Profil → Garmin Connect** und wähle **Garmin** als primäre Datenquelle.
+2. Melde dich direkt bei Garmin an und bestätige gegebenenfalls die zweite Stufe. Die Schnittstelle ist inoffiziell. Alternativ kannst du dein eigenes Token-JSON oder den offiziellen Garmin-Datenexport als ZIP lokal importieren. Teile keine Zugangsdaten, Exporte oder Diagnosen mit persönlichen Angaben.
+3. Starte die erste Synchronisierung manuell. Vergleiche Datum, Schlafdauer, Garmin Sleep Score, Ruhepuls und ein Training mit Garmin Connect. In **Schlafbewertung** kannst du zwischen Score und Effizienz wechseln. Die Erholungsskala ist separat einstellbar.
+4. Zum Aktualisieren auf Heute nach unten ziehen. Bei aktivierter Automatik prüft die App beim Öffnen und bei Rückkehr in den Vordergrund nach 20 Minuten erneut. Die Uhr muss ihre Werte bereits an Garmin übertragen haben.
+5. Prüfe **Monate & Jahre** nach dem ZIP-Import. Ein Abbruch stoppt die Übernahme zwischen Tagen. Bereits gespeicherte Tage bleiben erhalten. Die ZIP-Datei kannst du erneut importieren.
+
+Für ein WHOOP-Band wähle **WHOOP / BLE-Band** oder **Beide (Auto)**. Beachte die [Firmware-Hinweise](../README.md#whoop-firmware-compatibility). Abmelden entfernt die Garmin-Sitzung. Lokal importierte Gesundheitsdaten bleiben bis zum Zurücksetzen erhalten. Der optionale ChatGPT-Coach überträgt Anfragen und verwendete Daten an OpenAI.
 
 ## Muskelaufbau im eigenen Build
 

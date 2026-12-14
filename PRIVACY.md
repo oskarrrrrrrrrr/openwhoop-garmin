@@ -36,6 +36,24 @@ An independent developer can enable it in their *own*, separately-built copy
 pointed at a backend of their own choosing. That is their software and their
 responsibility; it is not covered by this policy.
 
+**Optional Garmin Connect and local Garmin imports**
+
+When you sign in, the app sends credentials and any second factor to Garmin
+over HTTPS. It exchanges the sign-in ticket with Garmin for access and refresh
+tokens stored using the platform secure storage. An imported token is verified
+against Garmin. This unofficial integration requests profile and device details,
+daily wellness, sleep, heart rate, HRV, respiration, training readiness and
+activities directly from Garmin. Foreground refresh can be disabled. ZIP import
+is local and does not require a Garmin sign-in.
+
+The local database and a separate app-private history file store health
+measurements, including time series and workouts. Device backups may include
+these files. Signing out removes the session and leaves the imported history.
+Resetting all data also removes the history file. The diagnostic copy action
+places counts, date ranges, settings and error codes on the system clipboard.
+Other apps with clipboard access may read them. Optional external coach
+providers can receive Garmin data used to answer your questions.
+
 **Anonymous diagnostics**
 Aside from the optional, user-initiated things described here, the App sends
 basic crash/error and performance monitoring off your device, via Firebase
