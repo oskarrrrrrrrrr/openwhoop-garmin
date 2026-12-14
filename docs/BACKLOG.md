@@ -25,20 +25,21 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 
 | ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
 |---|---|---|---|---|---|---|---|
-| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics: `ps/garmin-felder` · App-Persistenz: `feat/garmin-overnight` (Orchestrator) | – |
-| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | in Arbeit | `ps/widgets-push` | – |
-| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine: `ps/koerper-check-engine` · App-Karte: Orchestrator nach Merge | – |
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | Review | analytics: `ps/garmin-felder` (fertig, im Review) · App-Persistenz: erledigt | App: 07b29ba, 221704b |
+| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | Review | `ps/widgets-push` | – |
+| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine: `ps/koerper-check-engine` · UI: `ps/koerper-check-ui` (fertig, im Review) | – |
 | PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | in Arbeit | `ps/navigation` | – |
-| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | offen | – | – |
-| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` | – |
-| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | in Arbeit | `ps/trends` | – |
-| PS-08 | Workout-Details | P2 | M | – | in Arbeit | `ps/workout-details` | – |
-| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | offen | – | – |
+| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | Review | `ps/heute-karten` | – |
+| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` (gemergt; Adapter-Umstellung nach Engine-Merge offen) | analytics: fafd878, a9c7bc1 |
+| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | Review | `ps/trends` | – |
+| PS-08 | Workout-Details | P2 | M | – | Review | `ps/workout-details` | – |
+| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | in Arbeit | `ps/coach-briefing` | – |
 | PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
-| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | offen | – | – |
-| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | offen | – | – |
+| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | in Arbeit | `ps/schlaf-fitnessalter` | – |
+| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | in Arbeit | `ps/schlaf-fitnessalter` | – |
 | PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | offen | – | – |
 | PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | offen | – | – |
+| PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | offen | – | – |
 
 ## Bahnen für parallele Subagenten
 
@@ -139,9 +140,10 @@ Abnahmekriterien:
    - 14-Tage-Verlauf je Signal mit Baseline-Band;
    - Tipps (Belastung runter, früh schlafen, trinken);
    - Hinweis „Frühwarnsignal, keine Diagnose, kein Medizinprodukt“.
-4. Morgendliche Push-Meldung nur beim Wechsel auf Gelb oder Rot, nicht täglich.
+4. Morgendliche Push-Meldung nur beim Wechsel auf **Rot**, nicht täglich. Gelb erscheint nur in der App und ist weich formuliert („Körper unter Last, beobachten“). Grund: In der Validierung (PS-06) liegt Gelb kaum über Zufall, Rot klar darüber.
 5. Rückblick auf die eigene Garmin-Historie über ein Replay-Werkzeug: Wie oft und wann hätte die Ampel ausgelöst, und passt das zum Journal? Das Ergebnis steht im Report, nur aggregiert, ohne Rohwerte.
 6. Widget-Tests für Karte und Detailseite (de/en, große Schrift, hell/dunkel). Auf dem iPhone geprüft.
+7. Eine Quelle für das Urteil. Die Ampel der Engine wird pro Tag als eigene Reihe gespeichert, und die Monats- und Jahresübersichten zählen sie statt `illness_state`. `illness_state`, `anomaly_flag` und `temp_illness_flag` bleiben Eingangswerte. Ein Temperaturanstieg in der Lutealphase (`temp_illness_flag = -1`) geht als Störfaktor an die Engine.
 
 ### PS-04 · Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich
 Prio P1 · Aufwand M · Abhängig von: – · Status: offen · Bahn B
@@ -179,7 +181,18 @@ Abnahmekriterien:
 
    Werden sie verfehlt, werden die Schwellen begründet angepasst und erneut gemessen.
 4. Die Rohdaten liegen nur lokal (`~/data/illness-validation/`), nie im Repo, und dienen nur der Forschung.
-5. Die Ergebnisse stehen im Report. Eine Kurzfassung „So zuverlässig ist der Körper-Check“ steht in der App.
+5. Die Ergebnisse stehen im Report. Eine Kurzfassung „So zuverlässig ist der Körper-Check“ steht in der App. Sie muss ehrlich sein:
+   - echte Erkrankungen werden deutlich öfter erkannt als durch Zufall, meist aber erst um den ersten Symptomtag;
+   - getestet nur mit Puls;
+   - mit Atemfrequenz und Hauttemperatur soll es früher werden, das wird mit den eigenen Daten noch bestätigt;
+   - keine Werbeversprechen wie „weiß es vor dir“.
+6. Rückblick auf die eigene Garmin-Historie mit allen Signalen, sobald Engine und Garmin-Felder gemergt sind. Nur dort lässt sich die Rot-Regel mit zwei Signalen prüfen, denn Stanford hat nur Puls. Später wird über die Feedback-Knöpfe aus PS-10 nachkalibriert.
+
+Stand Teil 1 (gemergt in analytics fafd878, Nacharbeit auf `ps/koerper-check-validation`):
+- Rot mit Puls allein liegt deutlich über Zufall.
+- Gelb liegt kaum darüber, wenn nur frisch beginnende Warnungen zählen.
+- Der Vorlauf liegt im Median bei 0 Tagen.
+- Das Vorlaufziel ist damit mit Puls allein nicht erreicht.
 
 ### PS-07 · Trend-Bereich
 Prio P2 · Aufwand L · Abhängig von: PS-01, PS-04 · Status: offen · Bahn C
@@ -264,3 +277,14 @@ Abnahmekriterien:
 2. Mutige Varianten werden vorgeschlagen, die beste wird im eigenen Worktree umgesetzt.
 3. Widget- und Golden-Tests sind grün.
 4. Vorher- und Nachher-Screenshots vom iPhone in hell und dunkel, mit großer Schrift.
+
+### PS-15 · Datenschutz: Garmin-Tagescache und Reset
+Prio P1 · Aufwand S · Abhängig von: PS-01 · Status: offen
+
+Gefunden im Review von PS-01. Der Garmin-Tagescache (`garmin_days_cache`) liegt im Ordner „Dokumente“ der App. Dieser Ordner ist über die Dateien-App sichtbar (UIFileSharingEnabled) und landet in Geräte-Backups. Die neuen Verlaufs-Auswertungen liegen schon in „Application Support“.
+
+Kriterien:
+1. Der Cache zieht nach „Application Support“ um. Eine vorhandene Datei wird beim ersten Start verschoben, nicht neu geladen.
+2. Wird „Alles zurücksetzen“ während eines Garmin-Syncs gedrückt, wartet der Reset auf das Ende des Syncs oder bricht ihn ab. Danach bleibt keine Cache- oder Auswertungsdatei zurück.
+3. Test für Umzug und Reset während eines Syncs.
+4. Gefunden im Review von PS-08: Auch die SQLite-Datenbank liegt unter iOS in „Dokumente“ (`getDatabasesPath()` von sqflite) und ist damit über die Dateien-App sichtbar. Prüfen, ob `UIFileSharingEnabled` nötig ist. Wenn nicht, abschalten. Sonst die Datenbank nach „Library“ verschieben, mit Migration.
