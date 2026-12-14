@@ -9,6 +9,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_analytics/garmin.dart';
+import 'package:openstrap_analytics/onehz.dart' show IllnessState;
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/import/garmin_ingest.dart';
@@ -28,7 +29,7 @@ List<GarminDayInput> _history() {
         '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
     final sick = i >= 36;
     final wobble = (i % 3) - 1.0; // -1, 0, +1
-    final rhr = sick ? 58.0 + 3.0 * (i - 35) : 52.0 + wobble;
+    final rhr = sick ? 58.0 + 3.0 * (i - 35) : 52.0 + 2 * wobble;
     final startMs = dt.millisecondsSinceEpoch;
     final endMs = startMs + 7 * 3600 * 1000;
     days.add(
@@ -107,7 +108,7 @@ void main() {
       'illness_state',
       'anomaly_flag',
       'temp_illness_flag',
-      'sleep_need_min',
+      'sleep_need_eval_min',
       'sleep_performance_pct',
       'resp_rate',
       'spo2',
@@ -116,8 +117,15 @@ void main() {
       expect(last, contains(key), reason: '$key is stored for the last day');
     }
     expect(last['skin_temp_delta'], closeTo(1.1, 1e-9));
-    expect(last['illness_state'], inInclusiveRange(0, 2));
-    expect(last['sleep_need_min'], greaterThan(0));
+    // The synthetic cold ends red; a night before any baseline exists is
+    // not evaluated, so it carries no illness or anomaly row at all.
+    expect(last['illness_state'], 2.0);
+    expect(last['sleep_need_eval_min'], greaterThan(0));
+    final first = await _series(days.first.date);
+    expect(first, isNot(contains('illness_state')));
+    expect(first, isNot(contains('anomaly_flag')));
+    final calm = await _series(days[30].date);
+    expect(calm['illness_state'], 0.0, reason: 'a calm night with a baseline');
 
     final db = await LocalDb.instance;
     final row = await db.rawQuery(
@@ -180,36 +188,55 @@ void main() {
     expect(await _series(days.last.date), before);
   });
 
-  test('rollups count red illness days and flagged anomalies from storage',
+  test('values that are no longer produced are cleared, other keys stay',
       () async {
     final days = _history();
-    await GarminIngest.ingestDays(days, profile: _profile);
     final db = await LocalDb.instance;
-    Future<int> stored(String sql) async =>
-        ((await db.rawQuery(sql)).single['c'] as num).toInt();
-    final red = await stored(
-      "SELECT COUNT(*) AS c FROM metric_series "
-      "WHERE key = 'illness_state' AND value >= 2",
-    );
-    final flagged = await stored(
-      "SELECT COUNT(*) AS c FROM metric_series "
-      "WHERE key = 'anomaly_flag' AND value >= 1",
-    );
-    expect(red + flagged, greaterThan(0),
-        reason: 'the synthetic cold must register somewhere');
+    // The cross-day pass owns sleep_need_min; ingest must not touch it.
+    await db.insert('metric_series',
+        {'date': days.last.date, 'key': 'sleep_need_min', 'value': 444.0});
+    await GarminIngest.ingestDays(days, profile: _profile);
+    // A stale warning on a night that has no baseline any more.
+    await db.insert('metric_series',
+        {'date': days.first.date, 'key': 'illness_state', 'value': 2.0});
+    await GarminIngest.ingestDays(days, profile: _profile);
 
-    final rollups = await GarminIngest.loadPeriodRollups();
-    expect(
-      rollups.monthly.fold<int>(0, (s, m) => s + m.illnessRedDays),
-      red,
-    );
-    expect(
-      rollups.monthly.fold<int>(0, (s, m) => s + m.anomalyFlaggedDays),
-      flagged,
-    );
-    expect(
-      rollups.yearly.fold<int>(0, (s, y) => s + y.illnessRedDays),
-      red,
-    );
+    expect(await _series(days.first.date), isNot(contains('illness_state')));
+    expect((await _series(days.last.date))['sleep_need_min'], 444.0);
+  });
+
+  test('stored values have a fixed meaning', () {
+    expect(GarminIngest.illnessStateValue(IllnessState.green), 0.0);
+    expect(GarminIngest.illnessStateValue(IllnessState.yellow), 1.0);
+    expect(GarminIngest.illnessStateValue(IllnessState.red), 2.0);
+    expect(GarminIngest.tempFlagValue('normal'), 0.0);
+    expect(GarminIngest.tempFlagValue('elevated'), 1.0);
+    expect(GarminIngest.tempFlagValue('lutealConfound'), -1.0);
+  });
+
+  test('rollups count red illness days and flagged anomalies per period',
+      () async {
+    final db = await LocalDb.instance;
+    Future<void> put(String date, String key, double v) =>
+        db.insert('metric_series', {'date': date, 'key': key, 'value': v});
+    await put('2025-12-31', 'illness_state', 2);
+    await put('2026-01-05', 'illness_state', 2);
+    await put('2026-01-06', 'illness_state', 1); // yellow is not red
+    await put('2026-01-07', 'illness_state', 0);
+    await put('2026-02-03', 'anomaly_flag', 1);
+    await put('2026-02-04', 'anomaly_flag', 0);
+    await put('2026-02-05', 'rhr', 50); // no evaluation at all
+
+    final r = await GarminIngest.loadPeriodRollups();
+    final month = {for (final m in r.monthly) m.period: m};
+    final year = {for (final y in r.yearly) y.period: y};
+    expect(month['2025-12']!.illnessRedDays, 1);
+    expect(month['2026-01']!.illnessRedDays, 1);
+    expect(month['2026-01']!.anomalyFlaggedDays, 0);
+    expect(month['2026-02']!.illnessRedDays, 0);
+    expect(month['2026-02']!.anomalyFlaggedDays, 1);
+    expect(year['2025']!.illnessRedDays, 1);
+    expect(year['2026']!.illnessRedDays, 1);
+    expect(year['2026']!.anomalyFlaggedDays, 1);
   });
 }

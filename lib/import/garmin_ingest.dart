@@ -27,10 +27,12 @@ import 'dart:isolate';
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:openstrap_analytics/garmin.dart';
-import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
+import 'package:openstrap_analytics/onehz.dart'
+    show IllnessState, RrSeries, Sex;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../compute/crossday_pipeline.dart' show sanitizeForJson;
 import '../compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOvernightGiveUpSec;
 import '../compute/profile.dart';
@@ -588,7 +590,8 @@ class GarminIngest {
 
     for (final d in dates) {
       final m = byDate[d]!;
-      // illness_state stores IllnessState.index: green 0, yellow 1, red 2.
+      // Garmin-evaluated days only (see illnessStateValue): band days carry
+      // no illness_state row, so they never count here.
       if ((m['illness_state'] ?? 0) >= 2) illnessRedDays++;
       if ((m['anomaly_flag'] ?? 0) >= 1) anomalyFlaggedDays++;
       if (m['rmssd'] != null) hrvs.add(m['rmssd']!);
@@ -870,16 +873,26 @@ class GarminIngest {
     putSeries('body_battery_max', input.bodyBatteryMax);
     putSeries('body_battery_min', input.bodyBatteryMin);
     // Evaluations the analytics already computes for every day (PS-01). The
-    // early-warning, Today cards and rollups read them from here.
+    // early-warning, Today cards and rollups read them from here. A check
+    // that had no baseline yet writes nothing, so "not evaluated" never reads
+    // as "healthy"; [garminEvalSeriesKeys] are cleared when absent, so a
+    // re-sync that no longer produces a value drops the old one.
     putSeries('skin_temp_delta', input.skinTempDeltaC);
-    putSeries('illness_state', eval.illness.state.index.toDouble());
-    putSeries('illness_z', eval.illness.z);
-    putSeries('anomaly_flag', eval.anomaly.flagged ? 1.0 : 0.0);
-    putSeries('anomaly_distance', eval.anomaly.mahalanobis);
-    putSeries('temp_illness_flag', eval.tempIllness.flag.index.toDouble());
-    putSeries('temp_illness_z', eval.tempIllness.z);
+    if (eval.illness.cusum != null) {
+      putSeries('illness_state', illnessStateValue(eval.illness.state));
+      putSeries('illness_z', eval.illness.z);
+    }
+    if (eval.anomaly.mahalanobis != null) {
+      putSeries('anomaly_flag', eval.anomaly.flagged ? 1.0 : 0.0);
+      putSeries('anomaly_distance', eval.anomaly.mahalanobis);
+    }
+    if (eval.tempIllness.z != null) {
+      putSeries('temp_illness_flag', tempFlagValue(eval.tempIllness.flag.name));
+      putSeries('temp_illness_z', eval.tempIllness.z);
+    }
     final needSec = eval.sleepNeed.value?.needSec;
-    putSeries('sleep_need_min', needSec == null ? null : needSec / 60.0);
+    // Not `sleep_need_min`: the cross-day pass owns that key.
+    putSeries('sleep_need_eval_min', needSec == null ? null : needSec / 60.0);
     putSeries('sleep_performance_pct', eval.sleepPerformance.value?.pct);
     putSeries('strain_target_min', eval.strainTarget.value?.targetMin);
     putSeries('strain_target_max', eval.strainTarget.value?.targetMax);
@@ -944,7 +957,7 @@ class GarminIngest {
                 : const ['garmin_sleep_summary'],
           },
         },
-      'garmin_eval': {
+      'garmin_eval': sanitizeForJson({
         'illness': eval.illness.toJson(),
         'anomaly': eval.anomaly.toJson(),
         'temp_illness': eval.tempIllness.toJson(),
@@ -952,7 +965,7 @@ class GarminIngest {
         'sleep_need': eval.sleepNeed.toJson((v) => v.toJson()),
         'sleep_performance': eval.sleepPerformance.toJson((v) => v.toJson()),
         'strain_target': eval.strainTarget.toJson((v) => v.toJson()),
-      },
+      }, <String>[]),
       'series': {
         'hr_curve': hrCurve,
         'strain_curve': strainCurve,
@@ -979,8 +992,43 @@ class GarminIngest {
       rmssd: rmssd,
       readiness: readinessScore,
       series: seriesMap,
+      clearIfAbsent: garminEvalSeriesKeys,
     );
   }
+
+  /// Series keys the per-day Garmin evaluation owns. They are recomputed from
+  /// the whole history on every ingest, so a key missing from a write means
+  /// "no longer", unlike raw readings, which are never cleared by a gap.
+  static const Set<String> garminEvalSeriesKeys = {
+    'illness_state',
+    'illness_z',
+    'anomaly_flag',
+    'anomaly_distance',
+    'temp_illness_flag',
+    'temp_illness_z',
+    'sleep_need_eval_min',
+    'sleep_performance_pct',
+    'strain_target_min',
+    'strain_target_max',
+  };
+
+  /// Stored `illness_state`: green 0, yellow 1, red 2. Explicit, so a
+  /// reordered enum upstream cannot shift what a stored row means.
+  @visibleForTesting
+  static double illnessStateValue(IllnessState s) => switch (s) {
+    IllnessState.green => 0.0,
+    IllnessState.yellow => 1.0,
+    IllnessState.red => 2.0,
+  };
+
+  /// Stored `temp_illness_flag`: normal 0, elevated 1. A rise the luteal
+  /// phase explains is -1, so a `>= 1` check never counts it as a warning.
+  @visibleForTesting
+  static double tempFlagValue(String flagName) => switch (flagName) {
+    'elevated' => 1.0,
+    'lutealConfound' => -1.0,
+    _ => 0.0,
+  };
 
   static Future<bool> _writeWorkout(
     String date,
@@ -1054,15 +1102,18 @@ class GarminIngest {
 
   static Future<void> clearHistory() async {
     final file = await _cacheFile();
-    if (file == null) return;
-    final insights = File(p.join(p.dirname(file.path), _insightsFileName));
-    for (final item in [
-      file,
-      File('${file.path}.tmp'),
-      insights,
-      File('${insights.path}.tmp'),
-    ]) {
-      if (await item.exists()) await item.delete();
+    if (file != null) {
+      for (final item in [file, File('${file.path}.tmp')]) {
+        if (await item.exists()) await item.delete();
+      }
+    }
+    final insights = await _insightsFile();
+    if (insights == null) return;
+    final dir = insights.parent;
+    if (!await dir.exists()) return;
+    await for (final e in dir.list()) {
+      final name = p.basename(e.path);
+      if (e is File && name.startsWith(_insightsFileName)) await e.delete();
     }
   }
 
@@ -1073,10 +1124,8 @@ class GarminIngest {
   /// signal. Null before the first Garmin ingest or after a reset.
   static Future<Map<String, dynamic>?> loadHistoryInsights() async {
     try {
-      final f = await _cacheFile();
-      if (f == null) return null;
-      final file = File(p.join(p.dirname(f.path), _insightsFileName));
-      if (!await file.exists()) return null;
+      final file = await _insightsFile();
+      if (file == null || !await file.exists()) return null;
       final raw = jsonDecode(await file.readAsString());
       return raw is Map<String, dynamic> ? raw : null;
     } catch (_) {
@@ -1086,14 +1135,31 @@ class GarminIngest {
 
   static Future<void> _saveHistoryInsights(Map<String, dynamic> data) async {
     try {
-      final f = await _cacheFile();
-      if (f == null) return;
-      final path = p.join(p.dirname(f.path), _insightsFileName);
-      final tmp = File('$path.tmp');
-      await tmp.writeAsString(jsonEncode(data), flush: true);
-      await tmp.rename(path);
+      final file = await _insightsFile();
+      if (file == null) return;
+      await file.parent.create(recursive: true);
+      // One temp name per write: a sync and a reprojection may overlap.
+      final tmp = File(
+        '${file.path}.${pid}_${DateTime.now().microsecondsSinceEpoch}.tmp',
+      );
+      await tmp.writeAsString(
+        jsonEncode(sanitizeForJson(data, <String>[])),
+        flush: true,
+      );
+      await tmp.rename(file.path);
     } catch (_) {
       // Insights are derived; the next ingest writes them again.
+    }
+  }
+
+  /// Application Support, not Documents: Documents is visible in the Files
+  /// app (UIFileSharingEnabled), and these are health evaluations.
+  static Future<File?> _insightsFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File(p.join(dir.path, _insightsFileName));
+    } catch (_) {
+      return null;
     }
   }
 
