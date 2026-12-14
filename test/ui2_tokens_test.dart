@@ -402,7 +402,7 @@ const _notComponents = {
   // These require a live repository or a persisted workout with an ID.
   // Covered by today_dashboard, weekly_behaviors, workout_links and workout_strength_review.
   'TodayChartCard', 'TodayShortcuts', 'WeeklyBehaviors', 'WorkoutAttachmentCard', 'WorkoutStrengthReview',
-  'StatisticsScreen', 'GrowthCyclePage', 'YearReviewPage', 'MobilityRoutine', 'PersonalLiftEditor',
+  'StatisticsScreen', 'TrendsScreen', 'GrowthCyclePage', 'YearReviewPage', 'MobilityRoutine', 'PersonalLiftEditor',
   'NutritionSettings', 'NutritionSupplements',
   // These launchers own the session host and the persisted opt-in respectively.
   'SavedWorkoutEntry', 'PregnancyMode',
