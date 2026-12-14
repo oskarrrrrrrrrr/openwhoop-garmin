@@ -25,20 +25,21 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 
 | ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
 |---|---|---|---|---|---|---|---|
-| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics: `ps/garmin-felder` · App-Persistenz: `feat/garmin-overnight` (Orchestrator) | – |
-| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | in Arbeit | `ps/widgets-push` | – |
-| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine: `ps/koerper-check-engine` · App-Karte: Orchestrator nach Merge | – |
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | Review | analytics: `ps/garmin-felder` (fertig, im Review) · App-Persistenz: erledigt | App: 07b29ba, 221704b |
+| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | Review | `ps/widgets-push` | – |
+| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | in Arbeit | Engine: `ps/koerper-check-engine` · UI: `ps/koerper-check-ui` (fertig, im Review) | – |
 | PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | in Arbeit | `ps/navigation` | – |
-| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | offen | – | – |
-| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` | – |
-| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | in Arbeit | `ps/trends` | – |
-| PS-08 | Workout-Details | P2 | M | – | in Arbeit | `ps/workout-details` | – |
-| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | offen | – | – |
+| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | Review | `ps/heute-karten` | – |
+| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | in Arbeit | `ps/koerper-check-validation` (Teil 1 gemergt, Review-Nacharbeit läuft) | analytics: fafd878 |
+| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | Review | `ps/trends` | – |
+| PS-08 | Workout-Details | P2 | M | – | Review | `ps/workout-details` | – |
+| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | in Arbeit | `ps/coach-briefing` | – |
 | PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
-| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | offen | – | – |
-| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | offen | – | – |
+| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | in Arbeit | `ps/schlaf-fitnessalter` | – |
+| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | in Arbeit | `ps/schlaf-fitnessalter` | – |
 | PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | offen | – | – |
 | PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | offen | – | – |
+| PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | offen | – | – |
 
 ## Bahnen für parallele Subagenten
 
@@ -264,3 +265,13 @@ Abnahmekriterien:
 2. Mutige Varianten werden vorgeschlagen, die beste wird im eigenen Worktree umgesetzt.
 3. Widget- und Golden-Tests sind grün.
 4. Vorher- und Nachher-Screenshots vom iPhone in hell und dunkel, mit großer Schrift.
+
+### PS-15 · Datenschutz: Garmin-Tagescache und Reset
+Prio P1 · Aufwand S · Abhängig von: PS-01 · Status: offen
+
+Gefunden im Review von PS-01. Der Garmin-Tagescache (`garmin_days_cache`) liegt im Ordner „Dokumente“ der App. Dieser Ordner ist über die Dateien-App sichtbar (UIFileSharingEnabled) und landet in Geräte-Backups. Die neuen Verlaufs-Auswertungen liegen schon in „Application Support“.
+
+Kriterien:
+1. Der Cache zieht nach „Application Support“ um. Eine vorhandene Datei wird beim ersten Start verschoben, nicht neu geladen.
+2. Wird „Alles zurücksetzen“ während eines Garmin-Syncs gedrückt, wartet der Reset auf das Ende des Syncs oder bricht ihn ab. Danach bleibt keine Cache- oder Auswertungsdatei zurück.
+3. Test für Umzug und Reset während eines Syncs.
