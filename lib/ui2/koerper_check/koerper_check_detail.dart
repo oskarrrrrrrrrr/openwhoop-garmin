@@ -9,6 +9,7 @@ import '../grammar.dart' show Surface;
 import '../theme.dart';
 import 'koerper_check_card.dart';
 import 'koerper_check_view_data.dart';
+import '../skeleton/guide_plot.dart';
 
 /// Recommendations for a light, in display order.
 List<String> koerperRecommendations(AppLocalizations l, KoerperLightView v) => switch (v) {
@@ -40,7 +41,7 @@ class KoerperCheckDetail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
+    final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
     final cause = data.likelyCause;
     final showCause = cause != null &&
@@ -159,7 +160,7 @@ class _TrendCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
+    final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
     final s = signal;
     final series = s?.series ?? const <double?>[];
@@ -221,7 +222,10 @@ class _TrendCard extends StatelessWidget {
   }
 }
 
-class _BandTrendPainter extends CustomPainter {
+class _BandTrendPainter extends CustomPainter implements GuidePlot {
+  @override
+  Color get guideLineColor => line;
+
   final List<double?> series;
   final AxisSpec axis;
   final double? low, high, baseline;

@@ -61,7 +61,7 @@ class KoerperCheckCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
+    final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
     final sentence = koerperSentence(l, data);
     return Surface(
@@ -172,9 +172,10 @@ class KoerperTrafficLight extends StatelessWidget {
             ],
           ),
         );
+    // Fallback for gallery/sweep pumps without a localizations delegate.
+    final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     return Semantics(
-      label: AppLocalizations.of(context)!
-          .koerperLightSemantics(koerperLightName(AppLocalizations.of(context)!, light)),
+      label: l.koerperLightSemantics(koerperLightName(l, light)),
       child: Container(
         key: ValueKey('koerper-light-${light.name}${damped ? '-damped' : ''}'),
         padding: EdgeInsets.all(lamp * .18),
@@ -204,7 +205,7 @@ class KoerperSignalRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context)!;
+    final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
     final s = signal;
     final measured = s != null && s.value != null && s.state != KoerperSignalStateView.missing;
