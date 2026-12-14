@@ -19,6 +19,8 @@ import 'package:openstrap_edge/ui2/screens/journal_compose.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 import 'support/bundled_fonts.dart';
+import 'support/shown_text.dart';
+import 'support/wearable_source.dart';
 
 Future<void> _phone(WidgetTester t, Widget child, {double scale = 1}) async {
   t.view.devicePixelRatio = 1;
@@ -60,6 +62,9 @@ void main() {
     TestWidgetsFlutterBinding.ensureInitialized();
     await loadFonts();
   });
+  // The gallery's cases are the WHOOP band's states (G072's held-over night
+  // speaks the band's copy, not the Garmin "no night recorded" line).
+  setUpAll(pinWhoopSource);
 
   for (final scale in [1.0, 2.0]) {
     testWidgets('G028 reading and unit stay together at ${scale}x', (t) async {
@@ -182,7 +187,7 @@ void main() {
       _whole(t, l.cycleWhatAppliesToYou);
       expect(
         t.getTopLeft(find.text(l.cycleLogPeriodButton)).dy,
-        lessThan(t.getTopLeft(find.text(l.cycleWhatYouNoticedToday)).dy),
+        lessThan(t.getTopLeft(findShown(l.cycleWhatYouNoticedToday)).dy),
       );
       await t.ensureVisible(find.text(l.cycleWhatAppliesToYou));
       await t.tap(find.text(l.cycleWhatAppliesToYou));

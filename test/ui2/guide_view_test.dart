@@ -5,7 +5,7 @@ import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_tes
 import 'package:openstrap_edge/l10n/app_localizations.dart'; import 'package:openstrap_edge/ui2/guides/guide.dart';
 import 'package:openstrap_edge/ui2/guides/guide_target.dart'; import 'package:openstrap_edge/ui2/guides/guide_markers.dart';
 import 'package:openstrap_edge/ui2/skeleton/skeleton.dart'; import 'package:openstrap_edge/ui2/ui2.dart';
-import '../support/guide_demo_screens.dart'; import '../support/guide_view.dart'; import '../support/skeleton_fixture.dart'; import '../support/guide_text.dart';
+import '../support/guide_demo_screens.dart'; import '../support/guide_view.dart'; import '../support/skeleton_fixture.dart'; import '../support/guide_text.dart'; import '../support/shown_text.dart';
 const _fk = GuideStepView.frameKey;
 /// A screen: title (chrome), one ordinary card, [gap] of space, then a Section
 /// whose ACTION is the target. A big gap pushes the target below the frame.
@@ -79,7 +79,7 @@ Rect _inSkeleton(WidgetTester t, Rect global) { final rb = t.renderObject<Render
       await _pump(t, _step(0, GuideAction.tap)); final state = t.state<SkeletonizeState>(find.byType(Skeletonize));
       final other = _inSkeleton(t, t.getRect(find.text('other card text'))); final bars = state.paintedShapes.where((s) => s.kind == SkeletonKind.bar);
       expect(bars.any((b) => b.rect.overlaps(other)), isTrue, reason: 'ordinary card text must be covered');
-      for (final id in [howSet, 'chart', 'Screen title']) { final r = _inSkeleton(t, t.getRect(find.text(id)));
+      for (final id in [howSet, 'chart', 'Screen title']) { final r = _inSkeleton(t, t.getRect(findShown(id)));
         expect(state.paintedShapes.where((s) => s.rect.overlaps(r)), isEmpty, reason: '"$id" must stay legible'); } });
     testWidgets('an unresolvable target shows a failure INSTEAD of a guide, without throwing', (t) async {
       // why: "unresolved target = typed failure (no silent empty guide)" at the view level: the reader must see that this step is broken.
@@ -140,7 +140,7 @@ Rect _inSkeleton(WidgetTester t, Rect global) { final rb = t.renderObject<Render
         final i = labels.indexWhere((l) => l.contains(inFrame)); expect(i, greaterThan(caption), reason: '"$inFrame" must come after the caption; got $labels'); }
       expect(labels.where((l) => l.contains(howSet)), hasLength(1), reason: 'target label announced exactly once');
       expect(labels.any((l) => l.contains('other card text')), isFalse, reason: 'covered text must not be announced');
-      expect(labels.any((l) => l.contains('Screen title')), isTrue, reason: 'chrome stays announced');
+      expect(labels.any((l) => l.contains('Screen title')), isTrue, reason: 'chrome stays announced; got $labels');
       final pill = t.widget<Text>(find.descendant(of: find.byKey(GuideStepView.tapPillKey), matching: find.byType(Text)).first).data!;
       expect(labels.any((l) => l == pill), isFalse, reason: 'the tap pill is decoration, not an announcement');
       // dispose before the test ends: the harness checks handles BEFORE tearDowns run

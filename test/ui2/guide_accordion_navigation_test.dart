@@ -5,7 +5,7 @@ import 'package:openstrap_edge/ui2/guides/guide.dart'; import 'package:openstrap
 import 'package:openstrap_edge/ui2/guides/guide_target.dart'; import '../support/guide_text.dart';
 import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart'; import '../support/guide_accordion_fixture.dart';
 import '../support/bundled_fonts.dart'; import '../support/guide_r2_scenes.dart'; import '../support/guide_r7_scenes.dart';
-import '../support/live_guide_harness.dart'; import '../support/skeleton_fixture.dart' show skLoadAppFonts;
+import '../support/live_guide_harness.dart'; import '../support/skeleton_fixture.dart' show skLoadAppFonts; import '../support/wearable_source.dart';
 int _unrelatedTaps = 0; const _target = ValueKey('accordion-test-action'); GuideRun _run(WidgetTester t) => t.widget<LiveGuideOverlay>(find.byType(LiveGuideOverlay)).run;
 LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideOverlay));
 Guide _guide() => Guide(id: 'accordion-test', title: fnText((_) => 'Accordion test'), start: GuideStart.sleep,
@@ -24,7 +24,9 @@ Future<LiveGuideApp> _fixture(WidgetTester t, {bool nested = false, bool lazy = 
     routes: app.runner.routes, onExit: run.exit, onBackToGuide: () {})); app.navigator.overlay!.insert(entry);
   addTearDown(() { if (entry.mounted) entry.remove(); run.dispose(); }); await settleMovingGuide(t); return app; }
 Future<void> _expand(WidgetTester t, String title) async { await t.tap(find.text(title)); await settleMovingGuide(t); }
-void main() { setUpAll(() async { await loadFonts(); await skLoadAppFonts(); await r2OpenDb('guide_accordion.db'); });
+void main() {
+  // The alarm guide walks the WHOOP band's Sleep tab (its door needs a band), not the Garmin default.
+  setUpAll(pinWhoopSource); setUpAll(() async { await loadFonts(); await skLoadAppFonts(); await r2OpenDb('guide_accordion.db'); });
   // catches: treating an unmounted body as absent; painting the hand over its hidden child.
   testWidgets('collapsed target becomes an expand hop, then the real target', (t) async { await _fixture(t);
     expect(find.text('Expand Outer'), findsWidgets); expect(_run(t).currentStep?.id, 'action');

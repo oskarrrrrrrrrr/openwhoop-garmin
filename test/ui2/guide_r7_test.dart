@@ -4,8 +4,10 @@ import 'package:openstrap_edge/ui2/guides/guide_catalogue.dart';
 import 'package:openstrap_edge/ui2/guides/guide_dim.dart' show GuideUnitLook; import 'package:openstrap_edge/ui2/guides/guide_hand.dart';
 import 'package:openstrap_edge/ui2/guides/guide_markers.dart'; import 'package:openstrap_edge/ui2/guides/help_screen.dart';
 import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart'; import 'package:openstrap_edge/ui2/skeleton/unit_paint.dart';
-import 'package:openstrap_edge/ui2/theme.dart'; import '../support/guide_r2_scenes.dart'; import '../support/guide_r7_scenes.dart'; import '../support/skeleton_fixture.dart';
-LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideOverlay)); void main() { setUpAll(() => r2OpenDb('guide_r7.db'));
+import 'package:openstrap_edge/ui2/theme.dart'; import '../support/guide_r2_scenes.dart'; import '../support/guide_r7_scenes.dart'; import '../support/skeleton_fixture.dart'; import '../support/wearable_source.dart';
+LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideOverlay)); void main() {
+  // The scenes walk the WHOOP band's guides (alarm needs a band), not the Garmin default.
+  setUpAll(pinWhoopSource); setUpAll(() => r2OpenDb('guide_r7.db'));
   // WHY: every guide must resolve every step and use the same style, including controls not wrapped in Pressable (search, alarm switch). CLAIM(hand-all-guides).
   for (final scene in r2Scenes) { testWidgets('R7 target-owned hover ${scene.id}', (t) async { final m = await pumpR2Scene(t, scene); try {
         await settleMovingGuide(t); final overlay = _overlay(t); expect(m.run.currentStep?.id, scene.step, reason: scene.id);

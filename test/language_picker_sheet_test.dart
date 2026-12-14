@@ -31,6 +31,10 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
+    // Profile carries the Garmin Connect and long-term rows above the language
+    // row, which puts it below the fold of this short screen: scroll to it first.
+    await tester.ensureVisible(find.text('System default').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('System default').first);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull, reason: 'sheet must not overflow');
