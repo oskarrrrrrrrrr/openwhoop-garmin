@@ -286,3 +286,4 @@ Kriterien:
 1. Der Cache zieht nach „Application Support“ um. Eine vorhandene Datei wird beim ersten Start verschoben, nicht neu geladen.
 2. Wird „Alles zurücksetzen“ während eines Garmin-Syncs gedrückt, wartet der Reset auf das Ende des Syncs oder bricht ihn ab. Danach bleibt keine Cache- oder Auswertungsdatei zurück.
 3. Test für Umzug und Reset während eines Syncs.
+4. Gefunden im Review von PS-08: Auch die SQLite-Datenbank liegt unter iOS in „Dokumente“ (`getDatabasesPath()` von sqflite) und ist damit über die Dateien-App sichtbar. Prüfen, ob `UIFileSharingEnabled` nötig ist. Wenn nicht, abschalten. Sonst die Datenbank nach „Library“ verschieben, mit Migration.
