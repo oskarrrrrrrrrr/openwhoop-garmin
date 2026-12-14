@@ -200,7 +200,10 @@ void main() {
       // quietly stop being true. Same profile, same series, height alone.
       const short = Profile(ageYears: 35, weightKg: 80, heightCm: 150, sex: 'm');
       const tall = Profile(ageYears: 35, weightKg: 80, heightCm: 195, sex: 'm');
-      final hr = <double>[for (var i = 0; i < 600; i++) 130.0];
+      // Keep both profiles above the active gate and below the 5x BMR
+      // refusal threshold. At 600 minutes and 130 bpm the shorter profile
+      // correctly abstains, so it cannot be used to compare active energy.
+      final hr = List<double>.filled(540, 115.0);
 
       final s =
           DerivationEngine.wakeDayEnergy(hr, profile: short, restingHr: 55, deviceFamily: 'gen4')!;

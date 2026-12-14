@@ -268,7 +268,7 @@ void main() {
   testWidgets("flag on: Home's card draws the band's served cells",
       (t) async {
     await _pumpHomeCard(t);
-    expect(find.text('Mi Band 2/3'), findsOneWidget);
+    expect(find.text('MI BAND 2/3'), findsOneWidget);
     expect(
         [for (final w in t.widgetList<WearableCell>(find.byType(WearableCell)))
           w.row],

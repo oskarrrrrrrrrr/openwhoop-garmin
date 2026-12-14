@@ -45,6 +45,10 @@ class GarminAuthException implements Exception {
     this.isTimeout = false,
     this.isInvalidCredentials = false,
   });
+  static String userMessage(Object error) => error is GarminAuthException
+      ? error.message
+      : 'Garmin-Daten konnten nicht verarbeitet werden. Bitte erneut versuchen.';
+
   @override
   String toString() => message;
 }
@@ -84,19 +88,19 @@ class GarminSyncDiagnostics {
   bool get hasPartialErrors => partialErrors.isNotEmpty;
 
   Map<String, dynamic> toJson() => {
-        'synced_at_ms': syncedAtMs,
-        'days_requested': daysRequested,
-        'days_received': daysReceived,
-        if (fromDate != null) 'from_date': fromDate,
-        if (toDate != null) 'to_date': toDate,
-        'sleep_days': sleepDays,
-        'hrv_days': hrvDays,
-        'hr_days': hrDays,
-        'resp_days': respDays,
-        'tr_days': trDays,
-        'workouts_fetched': workoutsFetched,
-        'partial_errors': partialErrors,
-      };
+    'synced_at_ms': syncedAtMs,
+    'days_requested': daysRequested,
+    'days_received': daysReceived,
+    if (fromDate != null) 'from_date': fromDate,
+    if (toDate != null) 'to_date': toDate,
+    'sleep_days': sleepDays,
+    'hrv_days': hrvDays,
+    'hr_days': hrDays,
+    'resp_days': respDays,
+    'tr_days': trDays,
+    'workouts_fetched': workoutsFetched,
+    'partial_errors': partialErrors,
+  };
 
   static GarminSyncDiagnostics? tryParse(String? raw) {
     if (raw == null || raw.isEmpty) return null;
@@ -133,12 +137,18 @@ class GarminSyncDiagnostics {
     String? sourceMode,
     String? readinessMode,
   }) {
-    final dt = DateTime.fromMillisecondsSinceEpoch(syncedAtMs).toIso8601String();
+    final dt = DateTime.fromMillisecondsSinceEpoch(
+      syncedAtMs,
+    ).toIso8601String();
     final buf = StringBuffer()
       ..writeln('OpenWhoop Garmin — Anonymisierte Sync-Diagnose')
       ..writeln('Zeitpunkt (lokal): $dt')
-      ..writeln('Datenquelle: ${sourceMode ?? 'garmin'} | Readiness: ${readinessMode ?? 'openstrap'}')
-      ..writeln('Sync-Fenster: ${fromDate ?? '—'} .. ${toDate ?? '—'} ($daysReceived/$daysRequested Tage)')
+      ..writeln(
+        'Datenquelle: ${sourceMode ?? 'garmin'} | Readiness: ${readinessMode ?? 'openstrap'}',
+      )
+      ..writeln(
+        'Sync-Fenster: ${fromDate ?? '—'} .. ${toDate ?? '—'} ($daysReceived/$daysRequested Tage)',
+      )
       ..writeln(
         'Empfangene Ströme: Schlaf=$sleepDays, HRV=$hrvDays, 2-Min-HR=$hrDays, '
         'Atmung=$respDays, TrainingReadiness=$trDays, Workouts=$workoutsFetched',
@@ -152,7 +162,9 @@ class GarminSyncDiagnostics {
     if (partialErrors.isEmpty) {
       buf.writeln('Teilfehler: keine');
     } else {
-      buf.writeln('Teilfehler (${partialErrors.length}): ${partialErrors.take(15).join(', ')}');
+      buf.writeln(
+        'Teilfehler (${partialErrors.length}): ${partialErrors.take(15).join(', ')}',
+      );
     }
     return buf.toString().trimRight();
   }
@@ -163,6 +175,10 @@ class GarminMfaRequired implements Exception {
   const GarminMfaRequired([
     this.message = 'Garmin verlangt einen 2FA-Bestätigungscode.',
   ]);
+  static String userMessage(Object error) => error is GarminAuthException
+      ? error.message
+      : 'Garmin-Daten konnten nicht verarbeitet werden. Bitte erneut versuchen.';
+
   @override
   String toString() => message;
 }
@@ -196,22 +212,21 @@ class GarminTokens {
     String? diClientId,
     String? displayName,
     int? expiresAtSec,
-  }) =>
-      GarminTokens(
-        diToken: diToken ?? this.diToken,
-        diRefreshToken: diRefreshToken ?? this.diRefreshToken,
-        diClientId: diClientId ?? this.diClientId,
-        displayName: displayName ?? this.displayName,
-        expiresAtSec: expiresAtSec ?? this.expiresAtSec,
-      );
+  }) => GarminTokens(
+    diToken: diToken ?? this.diToken,
+    diRefreshToken: diRefreshToken ?? this.diRefreshToken,
+    diClientId: diClientId ?? this.diClientId,
+    displayName: displayName ?? this.displayName,
+    expiresAtSec: expiresAtSec ?? this.expiresAtSec,
+  );
 
   Map<String, dynamic> toJson() => {
-        'di_token': diToken,
-        'di_refresh_token': diRefreshToken,
-        'di_client_id': diClientId,
-        'display_name': ?displayName,
-        'expires_at_sec': ?expiresAtSec,
-      };
+    'di_token': diToken,
+    'di_refresh_token': diRefreshToken,
+    'di_client_id': diClientId,
+    'display_name': ?displayName,
+    'expires_at_sec': ?expiresAtSec,
+  };
 
   static GarminTokens? tryParse(String raw) {
     try {
@@ -282,18 +297,23 @@ class GarminConnectClient extends ChangeNotifier {
   static final GarminConnectClient instance = GarminConnectClient._();
 
   GarminConnectClient._({http.Client? client})
-      : _http = client ?? http.Client(),
-        _persistSecure = true,
-        _retryDelay = _defaultDelay;
+    : _http = client ?? http.Client(),
+      _persistSecure = true,
+      _retryDelay = _defaultDelay;
+
+  // Token import must not replace a working session or persist rotated
+  // credentials until the new account has actually been verified.
+  GarminConnectClient._candidate(this._http, this._retryDelay, this._tokens)
+    : _persistSecure = false;
 
   @visibleForTesting
   GarminConnectClient.forTest(
     this._http, {
     GarminTokens? initialTokens,
     Future<void> Function(Duration)? retryDelay,
-  })  : _persistSecure = false,
-        _retryDelay = retryDelay ?? _noopDelay,
-        _tokens = initialTokens;
+  }) : _persistSecure = false,
+       _retryDelay = retryDelay ?? _noopDelay,
+       _tokens = initialTokens;
 
   static Future<void> _defaultDelay(Duration d) => Future<void>.delayed(d);
   static Future<void> _noopDelay(Duration _) async {}
@@ -318,14 +338,18 @@ class GarminConnectClient extends ChangeNotifier {
       '<email>',
     );
     out = out.replaceAll(
-      RegExp(r'(di_token|di_refresh_token|access_token|refresh_token|password|Cookie)["\s:=]+[^\s",;}]+', caseSensitive: false),
+      RegExp(
+        r'(di_token|di_refresh_token|access_token|refresh_token|password|Cookie)["\s:=]+[^\s",;}]+',
+        caseSensitive: false,
+      ),
       r'$1=<redacted>',
     );
     return out;
   }
 
-  static const _apple =
-      IOSOptions(accessibility: KeychainAccessibility.first_unlock_this_device);
+  static const _apple = IOSOptions(
+    accessibility: KeychainAccessibility.first_unlock_this_device,
+  );
   static const _macos = MacOsOptions(
     accessibility: KeychainAccessibility.first_unlock_this_device,
   );
@@ -378,18 +402,18 @@ class GarminConnectClient extends ChangeNotifier {
   GarminSyncDiagnostics? get lastDiagnostics => _lastDiagnostics;
 
   Map<String, String> _nativeHeaders([Map<String, String>? extra]) => {
-        'User-Agent': 'GCM-Android-5.23',
-        'X-Garmin-User-Agent':
-            'com.garmin.android.apps.connectmobile/5.23; ; '
-                'Google/sdk_gphone64_arm64/google; Android/33; Dalvik/2.1.0',
-        'X-Garmin-Paired-App-Version': '10861',
-        'X-Garmin-Client-Platform': 'Android',
-        'X-App-Ver': '10861',
-        'X-Lang': 'de',
-        'X-GCExperience': 'GC5',
-        'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8',
-        ...?extra,
-      };
+    'User-Agent': 'GCM-Android-5.23',
+    'X-Garmin-User-Agent':
+        'com.garmin.android.apps.connectmobile/5.23; ; '
+        'Google/sdk_gphone64_arm64/google; Android/33; Dalvik/2.1.0',
+    'X-Garmin-Paired-App-Version': '10861',
+    'X-Garmin-Client-Platform': 'Android',
+    'X-App-Ver': '10861',
+    'X-Lang': 'de',
+    'X-GCExperience': 'GC5',
+    'Accept-Language': 'de-DE,de;q=0.9,en-US;q=0.8',
+    ...?extra,
+  };
 
   static String _basicAuth(String clientId) =>
       'Basic ${base64.encode(utf8.encode('$clientId:'))}';
@@ -413,15 +437,14 @@ class GarminConnectClient extends ChangeNotifier {
       final prefs = await SharedPreferences.getInstance();
       _lastSyncMs = prefs.getInt(_kLastSyncPref);
       _watchModel = prefs.getString(_kWatchNamePref);
-      _lastDiagnostics =
-          GarminSyncDiagnostics.tryParse(prefs.getString(_kLastDiagPref));
+      _lastDiagnostics = GarminSyncDiagnostics.tryParse(
+        prefs.getString(_kLastDiagPref),
+      );
     } catch (_) {}
     notifyListeners();
   }
 
   Future<void> _saveTokens(GarminTokens tokens) async {
-    _tokens = tokens;
-    _authFailed = false;
     if (_persistSecure) {
       await _secure.write(
         key: _kTokensKey,
@@ -431,6 +454,8 @@ class GarminConnectClient extends ChangeNotifier {
         aOptions: _android,
       );
     }
+    _tokens = tokens;
+    _authFailed = false;
     notifyListeners();
   }
 
@@ -495,19 +520,25 @@ class GarminConnectClient extends ChangeNotifier {
         'Ungültiges Token-JSON. Erwartet: di_token, di_refresh_token und di_client_id.',
       );
     }
-    final previous = _tokens;
-    _tokens = parsed;
+    final candidate = GarminConnectClient._candidate(
+      _http,
+      _retryDelay,
+      parsed,
+    );
     try {
-      final meta = await fetchUserMeta(strictAuth: true);
-      final verified = parsed.copyWith(displayName: meta.displayName);
-      await _saveTokens(verified);
-      if (meta.watchModel != null) {
-        await recordSyncSuccess(watchModel: meta.watchModel);
+      final meta = await candidate.fetchUserMeta(strictAuth: true);
+      if (meta.displayName == null || meta.displayName!.trim().isEmpty) {
+        throw const GarminAuthException(
+          'Garmin konnte das Konto nicht bestätigen.',
+        );
       }
+      await _saveTokens(
+        candidate._tokens!.copyWith(displayName: meta.displayName),
+      );
+      _watchModel = meta.watchModel;
       return meta;
-    } catch (e) {
-      _tokens = previous;
-      rethrow;
+    } finally {
+      candidate.dispose();
     }
   }
 
@@ -516,23 +547,22 @@ class GarminConnectClient extends ChangeNotifier {
   Future<GarminUserMeta> signIn(String email, String password) async {
     final cookies = <String, String>{};
     final signInUri = Uri.parse('$_ssoHost/mobile/sso/en_US/sign-in').replace(
-      queryParameters: {
-        'clientId': _iosSsoClientId,
-        'service': _iosServiceUrl,
-      },
+      queryParameters: {'clientId': _iosSsoClientId, 'service': _iosServiceUrl},
     );
 
     final http.Response getRes;
     try {
-      getRes = await _http.get(
-        signInUri,
-        headers: {
-          'User-Agent': _iosLoginUa,
-          'Accept':
-              'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          'Accept-Language': 'en-US,en;q=0.9',
-        },
-      ).timeout(_timeout);
+      getRes = await _http
+          .get(
+            signInUri,
+            headers: {
+              'User-Agent': _iosLoginUa,
+              'Accept':
+                  'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+              'Accept-Language': 'en-US,en;q=0.9',
+            },
+          )
+          .timeout(_timeout);
     } catch (e) {
       throw _mapTransportError(e, context: 'Garmin Login');
     }
@@ -547,10 +577,7 @@ class GarminConnectClient extends ChangeNotifier {
     }
 
     final loginUri = Uri.parse('$_ssoHost/mobile/api/login').replace(
-      queryParameters: {
-        'clientId': _iosSsoClientId,
-        'service': _iosServiceUrl,
-      },
+      queryParameters: {'clientId': _iosSsoClientId, 'service': _iosServiceUrl},
     );
     final http.Response postRes;
     try {
@@ -595,8 +622,7 @@ class GarminConnectClient extends ChangeNotifier {
     }
 
     final body = _decodeJsonMap(postRes.body);
-    final status =
-        (body?['responseStatus'] as Map?)?['type']?.toString() ?? '';
+    final status = (body?['responseStatus'] as Map?)?['type']?.toString() ?? '';
     if (status == 'MFA_REQUIRED') {
       _pendingMfa = _PendingMfaSession(
         cookies: cookies,
@@ -613,13 +639,9 @@ class GarminConnectClient extends ChangeNotifier {
     if (ticket == null || ticket.isEmpty) {
       final isCredErr =
           postRes.statusCode == 401 || status == 'INVALID_CREDENTIALS';
-      final rawMsg =
-          (body?['responseStatus'] as Map?)?['message']?.toString();
       final msg = isCredErr
           ? 'E-Mail oder Passwort bei Garmin Connect nicht korrekt.'
-          : redactSensitive(
-              rawMsg ?? 'Anmeldung fehlgeschlagen (HTTP ${postRes.statusCode}).',
-            );
+          : 'Anmeldung fehlgeschlagen (HTTP ${postRes.statusCode}).';
       throw GarminAuthException(
         msg,
         statusCode: postRes.statusCode,
@@ -709,28 +731,33 @@ class GarminConnectClient extends ChangeNotifier {
 
   Future<void> _exchangeServiceTicket(String ticket, String serviceUrl) async {
     for (final clientId in _diClientIds) {
-      final res = await _http
-          .post(
-            Uri.parse(_diTokenUrl),
-            headers: _nativeHeaders({
-              'Authorization': _basicAuth(clientId),
-              'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8',
-              'Content-Type': 'application/x-www-form-urlencoded',
-              'Cache-Control': 'no-cache',
-            }),
-            body: {
-              'client_id': clientId,
-              'service_ticket': ticket,
-              'grant_type': _diGrantType,
-              'service_url': serviceUrl,
-            },
-          )
-          .timeout(_timeout);
+      final http.Response res;
+      try {
+        res = await _http
+            .post(
+              Uri.parse(_diTokenUrl),
+              headers: _nativeHeaders({
+                'Authorization': _basicAuth(clientId),
+                'Accept': 'application/json,text/html;q=0.9,*/*;q=0.8',
+                'Content-Type': 'application/x-www-form-urlencoded',
+                'Cache-Control': 'no-cache',
+              }),
+              body: {
+                'client_id': clientId,
+                'service_ticket': ticket,
+                'grant_type': _diGrantType,
+                'service_url': serviceUrl,
+              },
+            )
+            .timeout(_timeout);
+      } catch (e) {
+        throw _mapTransportError(e);
+      }
       if (res.statusCode >= 200 && res.statusCode < 300) {
         final j = _decodeJsonMap(res.body);
         final access = j?['access_token']?.toString();
         final refresh = j?['refresh_token']?.toString();
-        final expiresIn = (j?['expires_in'] as num?)?.toInt();
+        final expiresIn = _number(j?['expires_in'])?.toInt();
         final expSec = expiresIn != null
             ? (DateTime.now().millisecondsSinceEpoch ~/ 1000) + expiresIn
             : null;
@@ -738,12 +765,14 @@ class GarminConnectClient extends ChangeNotifier {
             access.isNotEmpty &&
             refresh != null &&
             refresh.isNotEmpty) {
-          await _saveTokens(GarminTokens(
-            diToken: access,
-            diRefreshToken: refresh,
-            diClientId: clientId,
-            expiresAtSec: expSec,
-          ));
+          await _saveTokens(
+            GarminTokens(
+              diToken: access,
+              diRefreshToken: refresh,
+              diClientId: clientId,
+              expiresAtSec: expSec,
+            ),
+          );
           return;
         }
       }
@@ -768,22 +797,38 @@ class GarminConnectClient extends ChangeNotifier {
     if (cur == null) {
       throw const GarminAuthException('Nicht bei Garmin Connect angemeldet.');
     }
-    final res = await _http
-        .post(
-          Uri.parse(_diTokenUrl),
-          headers: _nativeHeaders({
-            'Authorization': _basicAuth(cur.diClientId),
-            'Accept': 'application/json',
-            'Content-Type': 'application/x-www-form-urlencoded',
-            'Cache-Control': 'no-cache',
-          }),
-          body: {
-            'grant_type': 'refresh_token',
-            'client_id': cur.diClientId,
-            'refresh_token': cur.diRefreshToken,
-          },
-        )
-        .timeout(_timeout);
+    final http.Response res;
+    try {
+      res = await _http
+          .post(
+            Uri.parse(_diTokenUrl),
+            headers: _nativeHeaders({
+              'Authorization': _basicAuth(cur.diClientId),
+              'Accept': 'application/json',
+              'Content-Type': 'application/x-www-form-urlencoded',
+              'Cache-Control': 'no-cache',
+            }),
+            body: {
+              'grant_type': 'refresh_token',
+              'client_id': cur.diClientId,
+              'refresh_token': cur.diRefreshToken,
+            },
+          )
+          .timeout(_timeout);
+    } catch (e) {
+      throw _mapTransportError(e);
+    }
+    if (!identical(cur, _tokens)) {
+      throw const GarminAuthException('Garmin-Sitzung wurde gewechselt.');
+    }
+    if (res.statusCode == 429 || res.statusCode >= 500) {
+      throw GarminAuthException(
+        'Garmin kann die Sitzung gerade nicht verlängern. Bitte später erneut versuchen.',
+        statusCode: res.statusCode,
+        isRateLimit: res.statusCode == 429,
+        isServerError: res.statusCode >= 500,
+      );
+    }
     if (res.statusCode < 200 || res.statusCode >= 300) {
       _authFailed = true;
       notifyListeners();
@@ -795,7 +840,7 @@ class GarminConnectClient extends ChangeNotifier {
     final j = _decodeJsonMap(res.body);
     final access = j?['access_token']?.toString();
     final refresh = j?['refresh_token']?.toString() ?? cur.diRefreshToken;
-    final expiresIn = (j?['expires_in'] as num?)?.toInt();
+    final expiresIn = _number(j?['expires_in'])?.toInt();
     final expSec = expiresIn != null
         ? (DateTime.now().millisecondsSinceEpoch ~/ 1000) + expiresIn
         : cur.expiresAtSec;
@@ -804,14 +849,19 @@ class GarminConnectClient extends ChangeNotifier {
       notifyListeners();
       throw const GarminAuthException('Garmin Refresh lieferte kein Token.');
     }
-    await _saveTokens(cur.copyWith(
-      diToken: access,
-      diRefreshToken: refresh,
-      expiresAtSec: expSec,
-    ));
+    await _saveTokens(
+      cur.copyWith(
+        diToken: access,
+        diRefreshToken: refresh,
+        expiresAtSec: expSec,
+      ),
+    );
   }
 
-  GarminAuthException _mapTransportError(Object error, {String context = 'Garmin Connect'}) {
+  GarminAuthException _mapTransportError(
+    Object error, {
+    String context = 'Garmin Connect',
+  }) {
     if (error is GarminAuthException) return error;
     if (error is TimeoutException) {
       return GarminAuthException(
@@ -836,17 +886,10 @@ class GarminConnectClient extends ChangeNotifier {
           isOffline: true,
         );
       }
-      return GarminAuthException(
-        'Netzwerkfehler bei $context: ${redactSensitive(error.message, displayName: _tokens?.displayName)}',
-      );
+      return GarminAuthException('Netzwerkfehler bei $context.');
     }
-    return GarminAuthException(
-      'Verbindungsfehler bei $context.',
-    );
+    return GarminAuthException('Verbindungsfehler bei $context.');
   }
-
-  String _sanitizePathForError(String path) =>
-      redactSensitive(path, displayName: _tokens?.displayName);
 
   Duration _retryWait(http.Response? res, int attempt) {
     final retryAfter = res?.headers['retry-after'];
@@ -877,7 +920,9 @@ class GarminConnectClient extends ChangeNotifier {
       if (active == null) {
         throw const GarminAuthException('Nicht bei Garmin Connect angemeldet.');
       }
-      final uri = Uri.parse('$_connectApi$path').replace(queryParameters: query);
+      final uri = Uri.parse(
+        '$_connectApi$path',
+      ).replace(queryParameters: query);
       final http.Response res;
       try {
         res = await _http
@@ -894,10 +939,10 @@ class GarminConnectClient extends ChangeNotifier {
           await _retryDelay(_retryWait(null, attempt));
           continue;
         }
-        throw _mapTransportError(e, context: _sanitizePathForError(path));
+        throw _mapTransportError(e);
       } catch (e) {
         // Offline / SocketException fails fast (no retry storm).
-        throw _mapTransportError(e, context: _sanitizePathForError(path));
+        throw _mapTransportError(e);
       }
 
       if (res.statusCode == 401 && allowRefresh) {
@@ -923,7 +968,8 @@ class GarminConnectClient extends ChangeNotifier {
           isRateLimit: true,
         );
       }
-      if (res.statusCode == 502 ||
+      if (res.statusCode == 500 ||
+          res.statusCode == 502 ||
           res.statusCode == 503 ||
           res.statusCode == 504) {
         if (attempt < _maxRetries) {
@@ -946,12 +992,16 @@ class GarminConnectClient extends ChangeNotifier {
       if (res.statusCode == 204 || res.statusCode == 404) return null;
       if (res.statusCode < 200 || res.statusCode >= 300) {
         throw GarminAuthException(
-          'Garmin API Fehler ${res.statusCode} auf ${_sanitizePathForError(path)}',
+          'Garmin API Fehler ${res.statusCode}.',
           statusCode: res.statusCode,
         );
       }
       if (res.body.trim().isEmpty) return null;
-      return jsonDecode(res.body);
+      try {
+        return jsonDecode(res.body);
+      } on FormatException {
+        throw const FormatException('Ungültige Antwort von Garmin Connect.');
+      }
     }
     return null;
   }
@@ -992,8 +1042,9 @@ class GarminConnectClient extends ChangeNotifier {
     }
 
     try {
-      final settings =
-          await _apiGet('/userprofile-service/userprofile/user-settings');
+      final settings = await _apiGet(
+        '/userprofile-service/userprofile/user-settings',
+      );
       if (settings is Map && settings['userData'] is Map) {
         final ud = settings['userData'] as Map;
         gender = ud['gender']?.toString().toLowerCase();
@@ -1017,8 +1068,9 @@ class GarminConnectClient extends ChangeNotifier {
     } catch (_) {}
 
     try {
-      final devices =
-          await _apiGet('/device-service/deviceregistration/devices');
+      final devices = await _apiGet(
+        '/device-service/deviceregistration/devices',
+      );
       if (devices is List && devices.isNotEmpty && devices.first is Map) {
         watchModel = (devices.first as Map)['productDisplayName']?.toString();
       }
@@ -1036,6 +1088,11 @@ class GarminConnectClient extends ChangeNotifier {
     );
   }
 
+  static double? _number(Object? raw) {
+    final n = double.tryParse(raw?.toString() ?? '');
+    return n != null && n.isFinite ? n : null;
+  }
+
   /// Fetch the last [days] days of complete Garmin Connect data.
   ///
   /// Fatal auth (401/403), offline, and rate-limit (429) errors abort cleanly
@@ -1043,11 +1100,13 @@ class GarminConnectClient extends ChangeNotifier {
   /// failures (e.g. missing HRV, respiration, or training readiness on one day)
   /// are tolerated and surfaced transparently in [GarminSyncDiagnostics].
   Future<
-      ({
-        List<GarminDayInput> days,
-        GarminUserMeta meta,
-        GarminSyncDiagnostics diagnostics,
-      })> fetchRecentDays({
+    ({
+      List<GarminDayInput> days,
+      GarminUserMeta meta,
+      GarminSyncDiagnostics diagnostics,
+    })
+  >
+  fetchRecentDays({
     int days = 14,
     bool strictNocturnalOnly = true,
     Set<String> skipActivityIds = const {},
@@ -1055,11 +1114,12 @@ class GarminConnectClient extends ChangeNotifier {
   }) async {
     await load();
     final meta = await fetchUserMeta(strictAuth: true);
-    final dn = meta.displayName ?? await _requireDisplayName();
+    final dn = Uri.encodeComponent(
+      meta.displayName ?? await _requireDisplayName(),
+    );
 
     final today = DateTime.now();
-    final start = DateTime(today.year, today.month, today.day)
-        .subtract(Duration(days: days - 1));
+    final start = DateTime.utc(today.year, today.month, today.day - days + 1);
     final startStr = _fmtDate(start);
     final endStr = _fmtDate(today);
     final partialErrors = <String>[];
@@ -1087,9 +1147,14 @@ class GarminConnectClient extends ChangeNotifier {
         final startLocal = act['startTimeLocal']?.toString() ?? '';
         if (startLocal.length < 10) continue;
         final dayKey = startLocal.substring(0, 10);
+        if (!RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dayKey)) continue;
         final actId = act['activityId']?.toString();
-        final beginMs = (act['beginTimestamp'] as num?)?.round() ?? 0;
-        final durSec = (act['duration'] as num?)?.toDouble() ?? 0.0;
+        final beginMs = _number(act['beginTimestamp'])?.round() ?? 0;
+        final durSec = _number(act['duration']) ?? 0.0;
+        if (beginMs <= 0 || durSec <= 0 || durSec > 86400 * 365) {
+          partialErrors.add('activities@$dayKey:invalid');
+          continue;
+        }
         final hrSeries = <GarminTimedValue>[];
         if (actId != null && !skipActivityIds.contains(actId)) {
           final det = await _tolerantEndpoint(
@@ -1109,15 +1174,19 @@ class GarminConnectClient extends ChangeNotifier {
         (workoutsByDate[dayKey] ??= <GarminWorkoutInput>[]).add(
           GarminWorkoutInput(
             id: actId,
-            sport: ((act['activityType'] as Map?)?['typeKey'] ?? 'other')
-                .toString(),
+            sport:
+                ((act['activityType'] is Map
+                            ? act['activityType']['typeKey']
+                            : null) ??
+                        'other')
+                    .toString(),
             startMs: beginMs,
             endMs: beginMs + (durSec * 1000.0).round(),
             hrSeries: hrSeries,
-            garminCaloriesKcal: (act['calories'] as num?)?.toDouble(),
-            distanceMeters: (act['distance'] as num?)?.toDouble(),
-            avgHr: (act['averageHR'] as num?)?.toDouble(),
-            maxHr: (act['maxHR'] as num?)?.toDouble(),
+            garminCaloriesKcal: _number(act['calories']),
+            distanceMeters: _number(act['distance']),
+            avgHr: _number(act['averageHR']),
+            maxHr: _number(act['maxHR']),
           ),
         );
       }
@@ -1187,8 +1256,8 @@ class GarminConnectClient extends ChangeNotifier {
       Map<String, dynamic>? trainingReadiness;
       if (rawTr is List && rawTr.isNotEmpty) {
         final wake = rawTr.whereType<Map<String, dynamic>>().where(
-              (m) => m['inputContext'] == 'AFTER_WAKEUP_RESET',
-            );
+          (m) => m['inputContext'] == 'AFTER_WAKEUP_RESET',
+        );
         trainingReadiness = wake.isNotEmpty
             ? wake.first
             : rawTr.whereType<Map<String, dynamic>>().firstOrNull;
@@ -1210,6 +1279,21 @@ class GarminConnectClient extends ChangeNotifier {
         );
       }
 
+      // A 404 or empty payload is missing data, not a transport outage.
+      for (final entry in {
+        'summary': summary,
+        'hr': heartRates,
+        'hrv': hrv,
+        'sleep': sleep,
+        'respiration': respiration,
+        'training_readiness': trainingReadiness,
+      }.entries) {
+        final prefix = '${entry.key}@$dateStr:';
+        if ((entry.value == null || entry.value!.isEmpty) &&
+            !partialErrors.skip(dayErrStart).any((e) => e.startsWith(prefix))) {
+          partialErrors.add('${prefix}empty');
+        }
+      }
       final dayInput = GarminDayInput.fromGarminConnectJson(
         date: dateStr,
         summary: summary,
@@ -1228,7 +1312,7 @@ class GarminConnectClient extends ChangeNotifier {
       if (dayInput.hrSeries.isNotEmpty) hrDays++;
       if (dayInput.respRate != null) respDays++;
       if (dayInput.garminTrainingReadiness != null) trDays++;
-      out.add(dayInput);
+      if (dayInput.hasObservations) out.add(dayInput);
     }
     onProgress?.call(days, days, endStr);
     final diag = GarminSyncDiagnostics(
@@ -1245,7 +1329,7 @@ class GarminConnectClient extends ChangeNotifier {
       workoutsFetched: workoutsFetched,
       partialErrors: List<String>.unmodifiable(partialErrors),
     );
-    await recordSyncSuccess(watchModel: meta.watchModel, diagnostics: diag);
+    // AppState records success only after the local import completes.
     return (days: out, meta: meta, diagnostics: diag);
   }
 
@@ -1290,7 +1374,12 @@ class GarminConnectClient extends ChangeNotifier {
     List<String> partialErrors,
     Future<dynamic> Function() call,
   ) async {
-    final res = await _tolerantEndpoint(streamName, dateStr, partialErrors, call);
+    final res = await _tolerantEndpoint(
+      streamName,
+      dateStr,
+      partialErrors,
+      call,
+    );
     return res is Map<String, dynamic> ? res : null;
   }
 
@@ -1305,7 +1394,8 @@ class GarminConnectClient extends ChangeNotifier {
     for (final d in descs) {
       if (d is! Map) continue;
       final key = (d['key'] ?? '').toString().toLowerCase();
-      final idx = (d['metricsIndex'] as num?)?.toInt();
+      final idx = _number(d['metricsIndex'])?.toInt();
+      if (idx == null || idx < 0) continue;
       if (key == 'directtimestamp' || key == 'timestamp') tsIdx = idx;
       if (key == 'directheartrate' || key == 'heartrate') hrIdx = idx;
     }
@@ -1315,9 +1405,9 @@ class GarminConnectClient extends ChangeNotifier {
       if (row is! Map || row['metrics'] is! List) continue;
       final vals = row['metrics'] as List;
       if (tsIdx < vals.length && hrIdx < vals.length) {
-        final t = vals[tsIdx];
-        final h = vals[hrIdx];
-        if (t is num && h is num && h > 0) {
+        final t = _number(vals[tsIdx]);
+        final h = _number(vals[hrIdx]);
+        if (t != null && t > 0 && h != null && h > 0 && h <= 250) {
           out.add(GarminTimedValue(t.round(), h.toDouble()));
         }
       }

@@ -47,7 +47,7 @@ enum GarminReadinessMode {
         openstrap => 'Transparente HRV-, RHR- & Atemfrequenz-Treiber (0–100)',
         garminTrainingReadiness =>
           'Garmins morgendliche Trainingsbereitschaft (inkl. Schlafdauer)',
-        garminBodyBattery => 'Garmins morgendlicher Body-Battery-Höchstwert',
+        garminBodyBattery => 'Höchster erfasster Body-Battery-Wert des Tages',
       };
 
   static GarminReadinessMode parse(String? raw) => switch (raw) {

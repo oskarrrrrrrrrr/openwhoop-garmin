@@ -30,6 +30,8 @@ import '../../data/local_repository.dart';
 import '../../l10n/app_localizations.dart';
 import '../../l10n/decimal_text.dart';
 import '../../state/app_state.dart';
+import '../../state/wearable_preferences.dart';
+import '../profile/garmin_connect_screen.dart';
 import '../../state/clock_format.dart' show formatClock;
 import '../../state/locale_controller.dart';
 import '../../state/prefs.dart';
@@ -950,14 +952,27 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         Padding(padding: const EdgeInsets.symmetric(vertical: S.x2), child: RingReading(
           key: const ValueKey('activity-ring-sleep'),
           icon: LucideIcons.moon, painter: ActivityRing(null, p.on(C.domSleep)),
-          title: l?.homeRingSleep ?? 'Sleep', value: '—', reference: '',
+          title: l?.homeRingSleep ?? 'Sleep', value: (Localizations.localeOf(c).languageCode == 'de' ? 'Offen' : 'Pending'), reference: '',
         )),
         const SizedBox(height: S.x2),
         // A day CAN be in `availableDays` and still hold no night — the band
         // was worn through the day and off overnight. Stepping onto one of
         // those says so and leaves the stepper above it, so it is a day you
         // walk off rather than a dead end.
-        StatusCard(
+        if (!rejected && WearablePreferences.instance.source == WearableSourceMode.garmin &&
+            _userWindowEmpty(d.night, l) == null)
+          StatusCard(
+            Localizations.localeOf(c).languageCode == 'de' ? 'Keine Schlafdaten von Garmin' : 'No Garmin sleep data',
+            Localizations.localeOf(c).languageCode == 'de'
+                ? 'Synchronisiere die Uhr mit Garmin Connect und lade die Nacht erneut.'
+                : 'Sync your watch with Garmin Connect and refresh this night.',
+            fix: 'Garmin Connect',
+            icon: LucideIcons.watch,
+            onFix: () => Navigator.of(c).push(MaterialPageRoute<void>(
+              builder: (_) => const GarminConnectScreen(),
+            )),
+          )
+        else StatusCard(
           rejected
               ? (l?.sleepDetailRejectedTitle ?? 'Marked as not sleep')
               : (l?.sleepDetailNoNightTitle ?? 'No night to show'),
@@ -1208,6 +1223,9 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     final l = AppLocalizations.of(c);
     final tst = n['duration_min'] as num?;
     final eff = n['efficiency'] as num?;
+    final score = n['garmin_sleep_score'] as num?;
+    final useScore = score != null && score.isFinite &&
+        WearablePreferences.instance.sleepScoreMode == GarminSleepScoreMode.garminSleepScore;
     final inBed = n['in_bed_min'] as num?;
     final allDay = n['total_asleep_min'] as num?;
     // Other sleep is read off the same bounded periods the total is summed from,
@@ -1231,6 +1249,7 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
     final mine =
         n['sleep_source'] == 'manual' || n['sleep_source'] == 'confirmed';
     final origin = switch (n['sleep_source']) {
+      'garmin' => 'Garmin Connect',
       'whoop_export' =>
         l?.supplementImportedFromWHOOPbb12b5 ?? 'Imported from WHOOP',
       'manual' => l?.sleepDetailWindowMine ?? 'You set this window',
@@ -1365,14 +1384,16 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
               ],
             ),
           ],
-          if (inBed != null || eff != null) ...[
+          if (inBed != null || eff != null || useScore) ...[
             const SizedBox(height: S.x3),
             InlineMetrics([
               if (inBed != null)
                 (l?.sleepDetailInBed ?? 'In bed', hm(inBed), C.indigo),
               if (watched != null)
                 (l?.sleepDetailWatched ?? 'Watched', hm(watched), C.sky),
-              if (eff != null)
+              if (useScore)
+                ('Garmin Sleep Score', '${score.round()}/100', C.green)
+              else if (eff != null)
                 (
                   watched == null
                       ? (l?.sleepDetailAsleepOfThat ?? 'Asleep of that')

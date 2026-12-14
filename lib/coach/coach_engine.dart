@@ -25,6 +25,9 @@ import '../data/day_label.dart';
 import '../data/db.dart';
 import '../data/local_repository.dart';
 import '../models/payloads.dart' show todayHeadlineOf;
+import '../state/locale_controller.dart';
+import '../state/wearable_preferences.dart'
+    show WearablePreferences, WearableSourceMode;
 import '../sync/reset_gate.dart';
 import 'coach_actions.dart';
 import 'coach_chat_completions.dart';
@@ -471,7 +474,7 @@ class CoachEngine {
   Future<List<CoachSessionMeta>> listSessions() async {
     try {
       final f = await _indexFile();
-      if (!await f.exists()) return _sessionsFromFiles();
+      if (!await f.exists()) return await _sessionsFromFiles();
       final list = (jsonDecode(await f.readAsString()) as List)
           .map((e) => CoachSessionMeta.fromJson((e as Map).cast<String, dynamic>())).toList();
       // A kill between a chat's write and the index write leaves the chat
@@ -752,6 +755,25 @@ class CoachEngine {
   // ~05:30 for a UTC+5:30 user).
   static String _today() => todayLabel();
 
+  /// Concise, non-PII wearable & language context injected into the Coach
+  /// system prompt so the model knows whether the user is on Garmin (2-min HR,
+  /// 5-min overnight HRV, 1-Hz workouts) or a 1-Hz WHOOP band.
+  static String _activeSourceContext() {
+    final prefs = WearablePreferences.instance;
+    final sourceDesc = switch (prefs.source) {
+      WearableSourceMode.garmin =>
+        'Garmin — where available, 2-min all-day HR, 5-min overnight HRV, variable workout sampling, plus Garmin native scores in v_metric',
+      WearableSourceMode.whoop => 'WHOOP / 1-Hz BLE band',
+      WearableSourceMode.both =>
+        'Hybrid (1-Hz BLE band where measured + Garmin filling remaining days)',
+    };
+    final lang = LocaleController.displayLanguageCode;
+    final langHint = lang == 'de'
+        ? 'App UI language is German — respond in clear, natural German unless the user explicitly writes in another language.'
+        : 'Match the user\'s language.';
+    return 'Active wearable source: $sourceDesc. Readiness headline scale: ${prefs.readinessMode.labelDe}. $langHint';
+  }
+
   /// Run one user turn. Emits items via [onItem]; reports the current tool via
   /// [onStatus]; asks the user to confirm writes via [confirm] (returns true to
   /// proceed). Returns when the model produces its final answer (or hits the cap).
@@ -785,7 +807,12 @@ class CoachEngine {
       onStatus(_shenanigans[_rand.nextInt(_shenanigans.length)]);
       _trimHistory();
       final messages = <Map<String, dynamic>>[
-        {'role': 'system', 'content': '$kCoachSystemPrompt\n\nToday is ${_today()} (device-local date; all day-keyed data uses these local dates).'},
+        {
+          'role': 'system',
+          'content': '$kCoachSystemPrompt\n\n'
+              'Today is ${_today()} (device-local date; all day-keyed data uses these local dates).\n'
+              '${_activeSourceContext()}',
+        },
         ..._history,
       ];
 

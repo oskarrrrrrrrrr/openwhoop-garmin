@@ -98,6 +98,7 @@ void main() {
             await _tap(t, _key('gym-$group'));
             await _tap(t, _key('gym-$group-$value'));
           }
+          await _tap(t, _key('gym-coach'));
           final field = _key('gym-wish');
           await t.ensureVisible(field);
           await t.enterText(field, '20 min');

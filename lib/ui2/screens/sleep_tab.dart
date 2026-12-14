@@ -12,11 +12,14 @@ import 'package:provider/provider.dart';
 
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
+import '../../state/wearable_preferences.dart'
+    show WearablePreferences, WearableSourceMode;
 import '../profile/alarm.dart';
 import '../profile/profile.dart' show SetRow, settingsGroup;
 import '../ui2.dart';
 import '../guides/help_entry.dart';
 import 'circadian_detail.dart';
+import 'long_term_rollups_screen.dart';
 import 'sleep_detail.dart';
 import 'health_comparison.dart';
 import 'wellness_screen.dart';
@@ -33,6 +36,7 @@ class SleepTab extends StatelessWidget {
       todayFooter: const [WellnessScreen(sleepPlanOnly: true)],
       footer: [
         settingsGroup(c, l?.sleepTabMoreTitle ?? 'Alarm and body clock', [
+          if (WearablePreferences.instance.source != WearableSourceMode.garmin)
           SetRow(
             LucideIcons.chartLine,
             C.indigo,
@@ -42,7 +46,17 @@ class SleepTab extends StatelessWidget {
               CompareMeasure.whoopPerformance, CompareMeasure.whoopDebt,
             )),
           ),
-          if (_hasBand(c))
+          SetRow(
+            LucideIcons.calendarRange,
+            C.purple,
+            de ? 'Monate & Jahre' : 'Months & Years',
+            sub: de
+                ? 'Langzeit-Rollups für Schlaf, HRV, Erholung & Strain'
+                : 'Monthly and yearly rollups for sleep, HRV, recovery & strain',
+            onTap: () => Navigator.of(c).push(MaterialPageRoute<void>(
+                builder: (_) => const LongTermRollupsScreen())),
+          ),
+          if (WearablePreferences.instance.source != WearableSourceMode.garmin && _hasBand(c))
             SetRow(
               LucideIcons.alarmClock,
               C.orange,

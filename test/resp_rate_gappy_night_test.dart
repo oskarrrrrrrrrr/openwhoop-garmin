@@ -18,8 +18,8 @@ const int _nightSec = 7 * 3600;
 
 /// 7 h of RSA at [hrBpm], 40 ms at 15 br/min. Beats whose time falls in
 /// [holeSec] (seconds from onset) happened but were never recorded.
-Map<String, dynamic> _night({required double hrBpm, (int, int)? holeSec}) {
-  final base = 60000.0 / hrBpm, f = 15.0 / 60.0;
+Map<String, dynamic> _night({required double hrBpm, double breaths = 15, (int, int)? holeSec}) {
+  final base = 60000.0 / hrBpm, f = breaths / 60.0;
   final rr = <double>[], ts = <double>[];
   var tMs = 0.0;
   while (tMs < _nightSec * 1000) {
@@ -68,9 +68,10 @@ void main() {
     expect(rsa['note'] as String, isNot(contains('beat rate')));
   });
 
-  test('a genuinely low heart rate is still withheld, and the note says so',
+  test('an ambiguous respiratory peak at low heart rate is withheld',
       () {
-    final b = _night(hrBpm: 45);
+    // At 45 bpm the limit is 15. A peak at 18 has a plausible mirror at 27.
+    final b = _night(hrBpm: 45, breaths: 18);
     final rsa = _m(_m(b, 'respiration'), 'rsa');
     expect(_m(b, 'scalars')['resp_rate'], isNull);
     expect(rsa['note'] as String, contains('alias'));

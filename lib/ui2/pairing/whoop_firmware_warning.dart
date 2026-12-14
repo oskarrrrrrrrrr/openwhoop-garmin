@@ -46,7 +46,7 @@ class WhoopFirmwareWarning extends StatelessWidget {
         border: Border.all(color: p.on(C.orange)),
         borderRadius: R.rLg,
       ),
-      child: tile,
+      child: Material(type: MaterialType.transparency, child: tile),
     );
   }
 }

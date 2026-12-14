@@ -323,7 +323,7 @@ class _DayStrainDetailState extends State<DayStrainDetail> {
             painter: ActivityRing(d.strain == null ? null : (d.strain! / 21).clamp(0.0, 1.0), p.on(C.domMove)),
             icon: LucideIcons.zap,
             title: l?.homeRingStrain ?? 'Strain',
-            value: d.strain == null ? '—' : '${displayFixed(d.strain!, 1)} / 21',
+            value: d.strain == null ? (Localizations.localeOf(c).languageCode == 'de' ? 'Offen' : 'Pending') : '${displayFixed(d.strain!, 1)} / 21',
             reading: d.strain == null ? null : Text.rich(TextSpan(
               text: displayFixed(d.strain!, 1),
               style: (bigText(context) ? F.n24 : F.n34).copyWith(color: p.ink),

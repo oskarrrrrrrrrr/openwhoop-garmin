@@ -26,7 +26,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:openstrap_analytics/garmin.dart';
-import 'package:openstrap_analytics/onehz.dart' show Sex;
+import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -60,10 +60,9 @@ class GarminLocalStats {
     required this.yearsCovered,
   });
 
-  String get dateRangeLabel =>
-      (earliestDate != null && latestDate != null)
-          ? '$earliestDate – $latestDate'
-          : '—';
+  String get dateRangeLabel => (earliestDate != null && latestDate != null)
+      ? '$earliestDate – $latestDate'
+      : '—';
 }
 
 class GarminIngestResult {
@@ -117,7 +116,6 @@ class GarminIngest {
     required Profile profile,
     DerivationEngine? engine,
     GarminReadinessMode? readinessMode,
-    bool? preserveMeasuredBandDays,
     bool mergeWithLocalCache = false,
     Set<String>? onlyWriteDates,
     GarminCancelToken? cancelToken,
@@ -134,7 +132,7 @@ class GarminIngest {
     }
     final nonEmpty = [
       for (final d in rawDays)
-        if (_hasUsableData(d)) d,
+        if (d.hasObservations) d,
     ];
     if (nonEmpty.isEmpty) {
       return const GarminIngestResult(
@@ -148,8 +146,6 @@ class GarminIngest {
     final prefs = WearablePreferences.instance;
     await prefs.load();
     final effReadinessMode = readinessMode ?? prefs.readinessMode;
-    final keepMeasured =
-        preserveMeasuredBandDays ?? prefs.preserveMeasuredBandDays;
 
     // Merge incoming days into persistent local Garmin history cache so a
     // 7-day incremental sync preserves full multi-month/multi-year baselines.
@@ -165,9 +161,9 @@ class GarminIngest {
         merged[d.date] = _mergeDay(merged[d.date], d);
         incomingDates.add(d.date);
       }
-      allDays = merged.values.toList()..sort((a, b) => a.date.compareTo(b.date));
+      allDays = merged.values.toList()
+        ..sort((a, b) => a.date.compareTo(b.date));
       writeFilter ??= incomingDates;
-      await _saveCachedDays(allDays);
     } else {
       allDays = [...nonEmpty]..sort((a, b) => a.date.compareTo(b.date));
     }
@@ -211,7 +207,7 @@ class GarminIngest {
       final ev = report.days[i];
       if (writeFilter != null && !writeFilter.contains(ev.date)) continue;
 
-      if (keepMeasured && await LocalDb.isMeasuredDay(ev.date)) {
+      if (await LocalDb.isMeasuredDay(ev.date)) {
         daysSkippedMeasured++;
         onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
         continue;
@@ -219,13 +215,19 @@ class GarminIngest {
 
       final inp = byDate[ev.date]!;
       final isLatest = i == report.days.length - 1;
-      await _writeDay(
-        input: inp,
-        eval: ev,
-        latestSnapshot: isLatest ? latestSnap : null,
-        finalized: ev.date != todayStr,
-        readinessMode: effReadinessMode,
-      );
+      try {
+        await _writeDay(
+          input: inp,
+          eval: ev,
+          latestSnapshot: isLatest ? latestSnap : null,
+          finalized: ev.date != todayStr,
+          readinessMode: effReadinessMode,
+        );
+      } on MeasuredDayConflict {
+        daysSkippedMeasured++;
+        onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
+        continue;
+      }
       daysWritten++;
 
       for (var wi = 0; wi < ev.workouts.length; wi++) {
@@ -238,6 +240,9 @@ class GarminIngest {
       onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
     }
 
+    if (mergeWithLocalCache && !cancelled) {
+      await _saveCachedDays(allDays);
+    }
     if (daysWritten > 0 && engine != null) {
       await engine.finalizeImport(profile);
     }
@@ -324,7 +329,8 @@ class GarminIngest {
           if (baseName.startsWith('._')) continue;
 
           List<Map<String, dynamic>>? target;
-          if (baseName.startsWith('udsfile') || baseName.startsWith('uds_file')) {
+          if (baseName.startsWith('udsfile') ||
+              baseName.startsWith('uds_file')) {
             target = uds;
           } else if (baseName.contains('sleepdata') ||
               baseName.contains('sleep_data')) {
@@ -423,13 +429,19 @@ class GarminIngest {
   /// (strictly anonymized metadata, zero PII).
   static Future<GarminLocalStats> loadLocalStats() async {
     final db = await LocalDb.instance;
-    final dayRows = await db.rawQuery('''
+    final dayRows = await db.rawQuery(
+      '''
       SELECT day_id,
              json_extract(payload_json, '\$.source') AS src,
              json_extract(payload_json, '\$.device_family') AS fam
-      FROM day_result
-      GROUP BY day_id
-    ''');
+      FROM day_result AS d
+      WHERE d.algo_version = (
+        SELECT MAX(v.algo_version) FROM day_result AS v
+        WHERE v.day_id = d.day_id AND v.algo_version <= ?
+      )
+    ''',
+      [kAlgoVersion],
+    );
     var garminDays = 0;
     var bandDays = 0;
     String? earliest;
@@ -472,11 +484,13 @@ class GarminIngest {
   /// local days (works across months & years of Garmin Connect, GDPR-ZIP,
   /// and 1-Hz WHOOP history).
   static Future<
-      ({
-        List<GarminPeriodSummary> monthly,
-        List<GarminPeriodSummary> yearly,
-        int totalDays,
-      })> loadPeriodRollups() async {
+    ({
+      List<GarminPeriodSummary> monthly,
+      List<GarminPeriodSummary> yearly,
+      int totalDays,
+    })
+  >
+  loadPeriodRollups() async {
     final db = await LocalDb.instance;
     final metricRows = await db.rawQuery('''
       SELECT date, key, value FROM metric_series
@@ -506,6 +520,7 @@ class GarminIngest {
     for (final s in sessionRows) {
       final d = s['d']?.toString();
       if (d == null || d.length < 10) continue;
+      byDate.putIfAbsent(d, () => <String, double>{});
       workoutCountByDate[d] = (workoutCountByDate[d] ?? 0) + 1;
       final mins = (s['duration_min'] as num?)?.toDouble() ?? 0.0;
       if (mins.isFinite && mins > 0) {
@@ -604,7 +619,7 @@ class GarminIngest {
     final rows = await db.query(
       'sessions',
       columns: ['id'],
-      where: 'source = ? AND id LIKE ?',
+      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL',
       whereArgs: [sourceTag, '$workoutIdPrefix%'],
     );
     return {
@@ -614,18 +629,17 @@ class GarminIngest {
     };
   }
 
-  static bool _hasUsableData(GarminDayInput d) =>
-      d.restingHr != null ||
-      d.hrvNightlyMs != null ||
-      d.hrv5MinSeries.isNotEmpty ||
-      d.hrSeries.isNotEmpty ||
-      d.respRate != null ||
-      d.skinTempDeltaC != null ||
-      d.garminSleepScore != null ||
-      d.garminTrainingReadiness != null ||
-      (d.sleep?.effectiveSleepSec ?? 0) > 0 ||
-      d.workouts.isNotEmpty ||
-      (d.steps != null && d.steps! > 0);
+  static List<GarminTimedValue> _mergeSamples(
+    List<GarminTimedValue> old,
+    List<GarminTimedValue> fresh,
+  ) {
+    if (fresh.isEmpty) return old;
+    final byTime = {
+      for (final p in old) p.tsMs: p,
+      for (final p in fresh) p.tsMs: p,
+    };
+    return byTime.values.toList()..sort((a, b) => a.tsMs.compareTo(b.tsMs));
+  }
 
   static GarminDayInput _mergeDay(GarminDayInput? old, GarminDayInput fresh) {
     if (old == null) return fresh;
@@ -633,9 +647,8 @@ class GarminIngest {
       date: fresh.date,
       restingHr: fresh.restingHr ?? old.restingHr,
       hrvNightlyMs: fresh.hrvNightlyMs ?? old.hrvNightlyMs,
-      hrv5MinSeries:
-          fresh.hrv5MinSeries.isNotEmpty ? fresh.hrv5MinSeries : old.hrv5MinSeries,
-      hrSeries: fresh.hrSeries.isNotEmpty ? fresh.hrSeries : old.hrSeries,
+      hrv5MinSeries: _mergeSamples(old.hrv5MinSeries, fresh.hrv5MinSeries),
+      hrSeries: _mergeSamples(old.hrSeries, fresh.hrSeries),
       respRate: fresh.respRate ?? old.respRate,
       skinTempDeltaC: fresh.skinTempDeltaC ?? old.skinTempDeltaC,
       skinTempSeriesC: fresh.skinTempSeriesC.isNotEmpty
@@ -724,7 +737,8 @@ class GarminIngest {
     final hrvCv = eval.readinessLnRmssd.value?.cvPct;
     final hyp = eval.sleep.value;
     final hasSleep = hyp != null && hyp.tstS > 0;
-    final hasStageBreakdown = (input.sleep?.stages.isNotEmpty ?? false) ||
+    final hasStageBreakdown =
+        (input.sleep?.stages.isNotEmpty ?? false) ||
         input.sleep?.deepSec != null ||
         input.sleep?.remSec != null ||
         input.sleep?.lightSec != null;
@@ -893,6 +907,7 @@ class GarminIngest {
     };
 
     await LocalDb.putDayResult(
+      protectMeasuredDay: true,
       dayId: eval.date,
       algoVersion: kAlgoVersion,
       payloadJson: jsonEncode(bundle),
@@ -926,8 +941,12 @@ class GarminIngest {
         : null;
     final newEndSec = endSec > startSec ? endSec : startSec + 60;
     final newDurationMin = w.durationMin.round();
-    final newAvgHr = (w.avgHr != null && w.avgHr! > 0) ? w.avgHr!.round() : null;
-    final newMaxHr = (w.maxHr != null && w.maxHr! > 0) ? w.maxHr!.round() : null;
+    final newAvgHr = (w.avgHr != null && w.avgHr! > 0)
+        ? w.avgHr!.round()
+        : null;
+    final newMaxHr = (w.maxHr != null && w.maxHr! > 0)
+        ? w.maxHr!.round()
+        : null;
     final newCalories = w.estimatedKcal ?? raw?.garminCaloriesKcal;
     final newType = _mapGarminSport(w.sport);
 
@@ -941,6 +960,8 @@ class GarminIngest {
         newCalories ?? (existing?['calories'] as num?)?.toDouble();
 
     if (existing != null &&
+        existing['start_ts'] == startSec &&
+        existing['calories'] == mergedCalories &&
         existing['end_ts'] == newEndSec &&
         existing['type'] == newType &&
         existing['duration_min'] == newDurationMin &&
@@ -951,6 +972,7 @@ class GarminIngest {
     }
 
     await LocalDb.putSession({
+      ...?existing,
       'id': id,
       'start_ts': startSec,
       'end_ts': newEndSec,
@@ -963,10 +985,19 @@ class GarminIngest {
       'duration_min': newDurationMin,
       if (w.hrRecovery.value != null) 'hrr_bpm': w.hrRecovery.value!.dropBpm,
       if (mergedZoneJson != null) 'zone_min_json': mergedZoneJson,
-      'created_at': (existing?['created_at'] as num?)?.toInt() ??
+      'created_at':
+          (existing?['created_at'] as num?)?.toInt() ??
           DateTime.now().millisecondsSinceEpoch,
     });
     return true;
+  }
+
+  static Future<void> clearHistory() async {
+    final file = await _cacheFile();
+    if (file == null) return;
+    for (final item in [file, File('${file.path}.tmp')]) {
+      if (await item.exists()) await item.delete();
+    }
   }
 
   static Future<File?> _cacheFile() async {
@@ -979,59 +1010,112 @@ class GarminIngest {
   }
 
   static Future<List<GarminDayInput>> _loadCachedDays() async {
-    try {
-      final f = await _cacheFile();
-      if (f == null || !await f.exists()) return const [];
-      final decoded = jsonDecode(await f.readAsString());
-      if (decoded is! List) return const [];
+    final f = await _cacheFile();
+    if (f == null || !await f.exists()) return const [];
+    final path = f.path;
+    return Isolate.run(() {
+      final rows = jsonDecode(File(path).readAsStringSync()) as List;
       return [
-        for (final item in decoded)
-          if (item is Map<String, dynamic>) _dayFromCacheJson(item),
+        for (final row in rows) _dayFromCacheJson(row as Map<String, dynamic>),
       ];
-    } catch (_) {
-      return const [];
-    }
+    });
   }
 
   static Future<void> _saveCachedDays(List<GarminDayInput> days) async {
-    try {
-      final f = await _cacheFile();
-      if (f == null) return;
-      final payload = jsonEncode([for (final d in days) _dayToCacheJson(d)]);
-      await f.writeAsString(payload);
-    } catch (_) {}
+    final f = await _cacheFile();
+    if (f == null) return;
+    final path = f.path;
+    await Isolate.run(() {
+      final tmp = File('$path.tmp');
+      tmp.writeAsStringSync(
+        jsonEncode(days.map(_dayToCacheJson).toList()),
+        flush: true,
+      );
+      tmp.renameSync(path);
+    });
   }
 
   static Map<String, dynamic> _dayToCacheJson(GarminDayInput d) => {
-        'date': d.date,
-        'rhr': ?d.restingHr,
-        'hrv': ?d.hrvNightlyMs,
-        'resp': ?d.respRate,
-        'skin_temp_delta_c': ?d.skinTempDeltaC,
-        'spo2': ?d.spo2Avg,
-        'g_sleep_score': ?d.garminSleepScore,
-        'g_tr': ?d.garminTrainingReadiness,
-        'stress': ?d.stressAvg,
-        'bb_min': ?d.bodyBatteryMin,
-        'bb_max': ?d.bodyBatteryMax,
-        'steps': ?d.steps,
-        if (d.sleep != null)
-          'sleep': {
-            'start_ms': ?d.sleep!.startMs,
-            'end_ms': ?d.sleep!.endMs,
-            'total_sec': ?d.sleep!.totalSleepSec,
-            'deep_sec': ?d.sleep!.deepSec,
-            'light_sec': ?d.sleep!.lightSec,
-            'rem_sec': ?d.sleep!.remSec,
-            'awake_sec': ?d.sleep!.awakeSec,
-            'utc_offset': d.sleep!.utcOffsetMinutes,
-          },
-      };
+    'date': d.date,
+    'rhr': ?d.restingHr,
+    'hrv': ?d.hrvNightlyMs,
+    'resp': ?d.respRate,
+    'skin_temp_delta_c': ?d.skinTempDeltaC,
+    'spo2': ?d.spo2Avg,
+    'g_sleep_score': ?d.garminSleepScore,
+    'g_tr': ?d.garminTrainingReadiness,
+    'stress': ?d.stressAvg,
+    'bb_min': ?d.bodyBatteryMin,
+    'bb_max': ?d.bodyBatteryMax,
+    'steps': ?d.steps,
+    'hr': _points(d.hrSeries),
+    'hrv5': _points(d.hrv5MinSeries),
+    'temp': _points(d.skinTempSeriesC),
+    'luteal': ?d.lutealPhase,
+    'tags': d.journalTags.toList(),
+    if (d.sleep != null) 'sleep': _sleepJson(d.sleep!),
+    'naps': d.naps.map(_sleepJson).toList(),
+    'workouts': [
+      for (final w in d.workouts)
+        {
+          'id': ?w.id,
+          'sport': w.sport,
+          'start': w.startMs,
+          'end': w.endMs,
+          'hr': _points(w.hrSeries),
+          'tail': _points(w.recoveryHrTail),
+          'rrTimes': ?w.rrSeries?.tsMs,
+          'rr': ?w.rrSeries?.rrMs,
+          'kcal': ?w.garminCaloriesKcal,
+          'distance': ?w.distanceMeters,
+          'avg': ?w.avgHr,
+          'max': ?w.maxHr,
+        },
+    ],
+  };
+
+  static List<List<num>> _points(List<GarminTimedValue> values) => [
+    for (final v in values) [v.tsMs, v.value],
+  ];
+
+  static List<GarminTimedValue> _readPoints(Object? points) => [
+    for (final p in (points as List? ?? const []))
+      GarminTimedValue(p[0] as int, (p[1] as num).toDouble()),
+  ];
+
+  static Map<String, dynamic> _sleepJson(GarminSleepInput s) => {
+    'start_ms': ?s.startMs,
+    'end_ms': ?s.endMs,
+    'total_sec': ?s.totalSleepSec,
+    'deep_sec': ?s.deepSec,
+    'light_sec': ?s.lightSec,
+    'rem_sec': ?s.remSec,
+    'awake_sec': ?s.awakeSec,
+    'utc_offset': s.utcOffsetMinutes,
+    'free': ?s.isFreeNight,
+    'stages': [
+      for (final v in s.stages) [v.startMs, v.endMs, v.stage],
+    ],
+  };
+
+  static GarminSleepInput _readSleep(Map<String, dynamic> s) =>
+      GarminSleepInput(
+        startMs: s['start_ms'],
+        endMs: s['end_ms'],
+        totalSleepSec: s['total_sec'],
+        deepSec: s['deep_sec'],
+        lightSec: s['light_sec'],
+        remSec: s['rem_sec'],
+        awakeSec: s['awake_sec'],
+        utcOffsetMinutes: s['utc_offset'] ?? 0,
+        isFreeNight: s['free'],
+        stages: [
+          for (final v in (s['stages'] as List? ?? const []))
+            GarminSleepStage(startMs: v[0], endMs: v[1], stage: v[2]),
+        ],
+      );
 
   static GarminDayInput _dayFromCacheJson(Map<String, dynamic> m) {
-    final sl = m['sleep'] is Map<String, dynamic>
-        ? m['sleep'] as Map<String, dynamic>
-        : null;
     return GarminDayInput(
       date: m['date'].toString(),
       restingHr: (m['rhr'] as num?)?.toDouble(),
@@ -1045,18 +1129,34 @@ class GarminIngest {
       bodyBatteryMin: (m['bb_min'] as num?)?.toDouble(),
       bodyBatteryMax: (m['bb_max'] as num?)?.toDouble(),
       steps: (m['steps'] as num?)?.toInt(),
-      sleep: sl != null
-          ? GarminSleepInput(
-              startMs: (sl['start_ms'] as num?)?.toInt(),
-              endMs: (sl['end_ms'] as num?)?.toInt(),
-              totalSleepSec: (sl['total_sec'] as num?)?.toInt(),
-              deepSec: (sl['deep_sec'] as num?)?.toInt(),
-              lightSec: (sl['light_sec'] as num?)?.toInt(),
-              remSec: (sl['rem_sec'] as num?)?.toInt(),
-              awakeSec: (sl['awake_sec'] as num?)?.toInt(),
-              utcOffsetMinutes: (sl['utc_offset'] as num?)?.toInt() ?? 0,
-            )
-          : null,
+      hrSeries: _readPoints(m['hr']),
+      hrv5MinSeries: _readPoints(m['hrv5']),
+      skinTempSeriesC: _readPoints(m['temp']),
+      lutealPhase: m['luteal'],
+      journalTags: (m['tags'] as List? ?? const []).cast<String>().toSet(),
+      sleep: m['sleep'] == null ? null : _readSleep(m['sleep']),
+      naps: [for (final n in (m['naps'] as List? ?? const [])) _readSleep(n)],
+      workouts: [
+        for (final w in (m['workouts'] as List? ?? const []))
+          GarminWorkoutInput(
+            id: w['id'],
+            sport: w['sport'],
+            startMs: w['start'],
+            endMs: w['end'],
+            hrSeries: _readPoints(w['hr']),
+            recoveryHrTail: _readPoints(w['tail']),
+            rrSeries: w['rr'] == null
+                ? null
+                : RrSeries(
+                    (w['rrTimes'] as List).cast<double>(),
+                    (w['rr'] as List).cast<double>(),
+                  ),
+            garminCaloriesKcal: w['kcal'],
+            distanceMeters: w['distance'],
+            avgHr: w['avg'],
+            maxHr: w['max'],
+          ),
+      ],
     );
   }
 

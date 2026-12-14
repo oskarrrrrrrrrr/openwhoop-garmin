@@ -27,6 +27,9 @@ import '../../import/lab_csv_import.dart';
 import '../../import/whoop_import.dart' show UnrecognisedWhoopColumns;
 import '../../l10n/app_localizations.dart';
 import '../../state/app_state.dart';
+import '../../state/wearable_preferences.dart';
+import '../profile/garmin_connect_screen.dart';
+import 'pairing.dart' show OnboardingBypass;
 import '../ui2.dart';
 
 typedef ImportRowIssue = ({String? file, RejectedRow row});
@@ -334,7 +337,22 @@ class _WelcomeScreenState extends State<WelcomeScreen> {
       outcome: _outcome,
       // History already landed, so "Set up my band" from here is the same
       // step as Continue, and the choice on record stays 'imported'.
-      onNew: _holding ? app.completeImportOnboard : app.chooseNewUser,
+      onGarmin: () async {
+        await WearablePreferences.instance.setSource(WearableSourceMode.garmin);
+        if (!c.mounted) return;
+        OnboardingBypass.mark(OnboardingBypass.kPairing);
+        final navigator = Navigator.of(c);
+        await app.chooseNewUser();
+        if (navigator.mounted) {
+          await navigator.push(MaterialPageRoute<void>(
+            builder: (_) => const GarminConnectScreen(),
+          ));
+        }
+      },
+      onNew: _holding ? app.completeImportOnboard : () async {
+        await WearablePreferences.instance.setSource(WearableSourceMode.whoop);
+        if (c.mounted) await app.chooseNewUser();
+      },
       onImport: _import,
       onContinue: _holding ? app.completeImportOnboard : null,
     );
@@ -719,6 +737,7 @@ class WelcomeView extends StatelessWidget {
   final bool busy;
   final ImportOutcome? outcome;
   final VoidCallback onNew;
+  final VoidCallback? onGarmin;
   final VoidCallback onImport;
 
   /// Shown under the report when the import landed but the report has to be
@@ -728,6 +747,7 @@ class WelcomeView extends StatelessWidget {
   const WelcomeView({
     super.key,
     required this.onNew,
+    this.onGarmin,
     required this.onImport,
     this.busy = false,
     this.outcome,
@@ -738,6 +758,7 @@ class WelcomeView extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final l = AppLocalizations.of(c);
+    final de = Localizations.localeOf(c).languageCode == 'de';
     final o = outcome;
     final partial = o != null && !o.nothingLanded && o.needsReading;
     return Scaffold(
@@ -755,21 +776,29 @@ class WelcomeView extends StatelessWidget {
             else if (o == null) ...[
               HealthIcon(LucideIcons.activity, size: 40, color: p.ink),
               const SizedBox(height: S.x5),
-              Text(l?.welcomeHeadline ?? 'Your band, decoded here',
+              Text(onGarmin == null ? (l?.welcomeHeadline ?? 'Your band, decoded here')
+                  : (de ? 'Deine Daten, dein Verlauf' : 'Your data, your history'),
                   style: F.display.copyWith(color: p.ink)),
               const SizedBox(height: S.x3),
               Text(
-                l?.welcomeSubhead ??
-                    'Every number is computed on this phone from the raw signal.',
+                onGarmin != null
+                    ? (de ? 'Verbinde Garmin Connect oder importiere deinen Garmin-Export. Die Auswertung läuft auf diesem Gerät.'
+                          : 'Connect Garmin or import your Garmin export. Analysis runs on this device.')
+                    : l?.welcomeSubhead ?? 'Every number is computed on this phone from the raw signal.',
                 style: F.body.copyWith(color: p.ink2),
               ),
               const SizedBox(height: S.x6),
-              Pill(l?.pillLocalNoCloud ?? 'Local · no cloud', C.green,
+              Pill(onGarmin != null ? (de ? 'Lokale Auswertung' : 'On-device analysis') : l?.pillLocalNoCloud ?? 'Local · no cloud', C.green,
                   icon: LucideIcons.shieldCheck),
               const SizedBox(height: S.x8),
               // With a report to read, the only way on is Continue below it, so
               // nobody leaves before seeing what was rejected.
               if (onContinue == null) ...[
+                if (onGarmin != null) ...[
+                  BigButton('Garmin Connect', icon: LucideIcons.watch,
+                      color: C.teal, onTap: busy ? null : onGarmin),
+                  const SizedBox(height: S.x3),
+                ],
                 BigButton(l?.welcomeSetUpMyBand ?? 'Set up my band',
                     icon: LucideIcons.bluetooth,
                     color: C.green,

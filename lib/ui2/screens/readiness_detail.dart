@@ -284,7 +284,7 @@ class _ReadinessDetailState extends State<ReadinessDetail> {
               key: const ValueKey('activity-ring-recovery'),
               icon: LucideIcons.batteryCharging,
               painter: ActivityRing(counts == null ? null : counts.have / counts.need, p.ink3),
-              value: '—', title: l?.homeRingRecovery ?? 'Recovery',
+              value: (Localizations.localeOf(c).languageCode == 'de' ? 'Offen' : 'Pending'), title: l?.homeRingRecovery ?? 'Recovery',
               reference: counts == null ? '' : l?.homeCalibratingNights(counts.have, counts.need)
                   ?? '${counts.have} of ${counts.need} nights',
             ));

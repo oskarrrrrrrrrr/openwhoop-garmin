@@ -3220,19 +3220,20 @@ Widget healthPage(BuildContext context, String title, {required Widget trailing,
     final slivers = [
       if (!pinned)
         SliverPersistentHeader(key: headingKey, pinned: true, delegate: heading),
-      if (!pinned && onRefresh != null) CupertinoSliverRefreshControl(onRefresh: onRefresh),
+      if (onRefresh != null) CupertinoSliverRefreshControl(onRefresh: onRefresh),
       ...calendarPageSlivers(children, inset,
           heading: pinned ? heading.calendarTitle(context, headingKey) : null),
     ];
     return frame(NamedPageScrollView(title: title, slivers: slivers, physics: pinned ? calendarPhysics : physics));
   }
   if (pinned) {
-    return frame(SafeArea(bottom: false, child: CustomScrollView(
+    final page = SafeArea(bottom: false, child: CustomScrollView(
       physics: calendarPhysics,
       slivers: calendarPageSlivers(children, inset,
         heading: Padding(padding: const EdgeInsets.symmetric(horizontal: S.x4),
           child: ScreenTitle(title, trailing: trailing))),
-    )));
+    ));
+    return frame(onRefresh == null ? page : RefreshIndicator(onRefresh: onRefresh, child: page));
   }
   final list = SafeArea(
     bottom: false,

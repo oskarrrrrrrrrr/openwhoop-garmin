@@ -32,10 +32,13 @@ import 'growth_food_data.dart';
 import 'log_food.dart' show LogFoodSheet, FoodStart;
 import 'metric_detail.dart';
 import '../../models/metric.dart';
+import '../../integrations/garmin_connect.dart';
+import '../../state/wearable_preferences.dart';
 import 'home_screen.dart'
     show
         HomeData,
         openBandOverview,
+        syncedThroughLine,
         RingTrio,
         denseDays,
         openBandMetric,
@@ -169,6 +172,29 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
     } catch (_) {
       if (stillNewest(key, token)) setState(() => failed.add(key));
     }
+  }
+
+  Future<void> _refreshToday() async {
+    final app = context.read<AppState>();
+    final prefs = WearablePreferences.instance;
+    await prefs.load();
+    final client = GarminConnectClient.instance;
+    if (prefs.source != WearableSourceMode.whoop) {
+      await client.load();
+      if (!mounted) return;
+      if (client.signedIn && !client.authFailed && !app.isGarminSyncing) {
+        try {
+          await app.syncGarmin(days: 3);
+        } catch (e) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(GarminAuthException.userMessage(e))),
+            );
+          }
+        }
+      }
+    }
+    if (mounted) await reload();
   }
 
   @override
@@ -434,7 +460,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         ),
     ];
 
-    final bandStatusText = isPaired
+    final bandStatusText = isPaired && WearablePreferences.instance.source != WearableSourceMode.garmin
         ? [
             if (isConnected) (l?.devicesConnected ?? 'Connected'),
             if (batteryPct != null) '$batteryPct %',
@@ -658,9 +684,10 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       lang == 'de' ? 'Hallo' : 'Hello',
       actionWidth: bigText(context) ? 80 : 132,
       trailing: dashboardActions(context, history, week),
+      onRefresh: _refreshToday,
       children: [
         calendarHeader(studioCalendar(
-          trailing: calendarRefresh(context, reload),
+          trailing: calendarRefresh(context, _refreshToday),
           selected: DateTime.parse(day), last: DateTime.parse(day),
           first: DateTime.parse((<String>[day, ...calendarDays]..sort()).first),
           enabled: (d) => dayLabelOf(d) == day || calendarDays.contains(dayLabelOf(d)),
@@ -669,6 +696,12 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
             if (id != day) openBandOverview(context, initialDay: id);
           },
         ), scrollAway: true),
+        ListenableBuilder(
+          listenable: Listenable.merge([WearablePreferences.instance, GarminConnectClient.instance]),
+          builder: (context, _) => WearablePreferences.instance.source == WearableSourceMode.whoop
+              ? const SizedBox.shrink()
+              : Align(alignment: Alignment.centerLeft, child: syncedThroughLine(context, day, l)),
+        ),
         if (!firstRings) shortcuts,
         if (importing) ...[
           const SizedBox(height: S.x2),

@@ -1774,10 +1774,10 @@ class _MetricDetailState extends State<MetricDetail> {
           for (var k = 0; k < len; k++) caption(_dayOfSlot(k, len)),
         ],
         scrubbed: _pick != null,
-        color: p.on(C.blue),
+        color: p.on(spec.color),
         cells: [
           ChartPanelCell(uiText(c, spec.title),
-              color: p.on(C.blue),
+              color: p.on(spec.color),
               value: v == null ? null : '${_fmt(spec, v)}$u'),
         ],
         stats: weekComparisonCells(l, series, v, (v) => _fmt(spec, v), ub,

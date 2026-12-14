@@ -66,7 +66,7 @@ class _NutritionSupplementsState extends State<NutritionSupplements>
       final doses = await MedDb.dosesForDay(db, date);
       if (!stillNewest(#supplements, token)) return;
       final now = DateTime.now();
-      if (date != dayLabelOf(now)) return _load();
+      if (date != dayLabelOf(now)) return await _load();
       _midnight?.cancel();
       _midnight = Timer(DateTime(now.year, now.month, now.day + 1).difference(now), reload);
       setState(() {

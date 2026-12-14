@@ -10316,6 +10316,7 @@ class LocalDb {
   /// transaction. Immutable PER VERSION: a version bump writes a new row. The
   /// `finalized` flag locks a day from further recompute (~48 h after wake).
   static Future<void> putDayResult({
+    bool protectMeasuredDay = false,
     required String dayId,
     required int algoVersion,
     required String payloadJson,
@@ -10370,6 +10371,13 @@ class LocalDb {
     // merging and patching plain [{t,v}] lists in memory. Lossless or no-op:
     // SeriesCodec leaves anything it cannot encode exactly as it found it.
     await db.transaction((txn) async {
+      // Recheck inside the same transaction as the replace. A band
+      // derivation can commit between the importer's preflight and here.
+      if (protectMeasuredDay) {
+        final rows = await txn.query('day_result',
+            where: 'day_id = ?', whereArgs: [dayId]);
+        if (rows.any(isMeasuredDayRow)) throw const MeasuredDayConflict();
+      }
       var reviewedPayload = payloadJson;
       var reviewedSeries = series;
       if (source == 'band') {
@@ -17395,4 +17403,8 @@ List<String?> _reencodeBatch(List<String> payloads) {
     out.add(encoded.length < pj.length ? encoded : null);
   }
   return out;
+}
+
+class MeasuredDayConflict implements Exception {
+  const MeasuredDayConflict();
 }

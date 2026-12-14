@@ -8,6 +8,7 @@ import '../studio.dart';
 import '../theme.dart';
 import 'dashboard_layout.dart';
 import 'health_comparison.dart';
+import 'long_term_rollups_screen.dart';
 import 'today_chart.dart';
 import 'log_food.dart';
 import 'workout_screen.dart' show loadExerciseRange;
@@ -103,6 +104,13 @@ class _StatisticsScreenState extends State<StatisticsScreen>
               widget.onHealth,
               tint: C.domMove,
               key: const ValueKey('open-health'),
+            ),
+            StudioLink(
+              de ? 'Monate & Jahre' : 'Months & Years',
+              LucideIcons.calendarRange,
+              () => goto(context, const LongTermRollupsScreen()),
+              tint: C.purple,
+              key: const ValueKey('open-long-term-rollups'),
             ),
             PopupMenuButton<int>(
               key: const ValueKey('stats-period'),

@@ -1,3 +1,4 @@
+import 'skeleton/guide_plot.dart' show GuideDecoration;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -166,7 +167,7 @@ class StudioIllustration extends StatelessWidget {
   );
 }
 
-class _Artwork extends CustomPainter {
+class _Artwork extends CustomPainter implements GuideDecoration {
   const _Artwork(this.art, this.p);
   final StudioArt art;
   final P p;

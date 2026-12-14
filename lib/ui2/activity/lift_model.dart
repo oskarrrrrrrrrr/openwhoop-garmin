@@ -1,3 +1,4 @@
+import '../skeleton/guide_plot.dart' show GuideDecoration;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'package:flutter/cupertino.dart';
@@ -305,7 +306,7 @@ class _Mesh {
   }
 }
 
-class LiftModelPainter extends CustomPainter {
+class LiftModelPainter extends CustomPainter implements GuideDecoration {
   LiftModelPainter(
     this.lift,
     this.view,

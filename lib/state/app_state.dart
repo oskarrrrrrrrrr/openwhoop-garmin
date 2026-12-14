@@ -802,7 +802,8 @@ class AppState extends ChangeNotifier {
   /// already synced within 24 hours, or the configured [syncWindowDays] when
   /// stale.
   Future<void> syncGarminIfDue() async {
-    if (_garminSyncInFlight) return;
+    if (_resetting || _garminSyncInFlight) return;
+    final generation = ResetGate.generation;
     final prefs = WearablePreferences.instance;
     await prefs.load();
     if (!prefs.autoSyncOnOpen || prefs.source == WearableSourceMode.whoop) {
@@ -829,6 +830,7 @@ class AppState extends ChangeNotifier {
         nowMs - lastMs < const Duration(hours: 24).inMilliseconds;
     final days = recentSync ? 3 : prefs.syncWindowDays;
     try {
+      if (ResetGate.changedSince(generation)) return;
       await syncGarmin(days: days);
     } catch (_) {
       // Best-effort foreground refresh; errors are stored on lastGarminError.
@@ -841,14 +843,8 @@ class AppState extends ChangeNotifier {
     int? days,
     void Function(int done, int total, String label)? onProgress,
   }) async {
-    if (_garminSyncInFlight) {
-      return lastGarminSync ??
-          const GarminIngestResult(
-            daysWritten: 0,
-            workoutsWritten: 0,
-            monthsCovered: 0,
-            yearsCovered: 0,
-          );
+    if (_resetting || _garminSyncInFlight) {
+      throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
     }
     _garminSyncInFlight = true;
     lastGarminError = null;
@@ -875,15 +871,19 @@ class AppState extends ChangeNotifier {
         onProgress: (done, total) =>
             onProgress?.call(done, total, 'Berechne Tag $done/$total'),
       );
+      if (res.daysWritten + res.daysSkippedMeasured == 0) {
+        throw const GarminAuthException('Garmin hat keine verwertbaren Daten geliefert.');
+      }
+      await GarminConnectClient.instance.recordSyncSuccess(
+        watchModel: fetched.meta.watchModel,
+        diagnostics: fetched.diagnostics,
+      );
       lastGarminSync = res;
       lastGarminError = null;
       bumpInsights();
       return res;
     } catch (e) {
-      lastGarminError = GarminConnectClient.redactSensitive(
-        '$e',
-        displayName: GarminConnectClient.instance.displayName,
-      );
+      lastGarminError = GarminAuthException.userMessage(e);
       rethrow;
     } finally {
       _garminSyncInFlight = false;
@@ -894,16 +894,26 @@ class AppState extends ChangeNotifier {
   /// Re-project cached Garmin days immediately after changing Readiness mode
   /// in Settings (no network calls).
   Future<GarminIngestResult> reprojectGarminDays() async {
-    final res = await GarminIngest.reprojectCachedDays(
-      profile: _profile,
-      engine: _derive,
-    );
-    if (res.daysWritten > 0) {
-      lastGarminSync = res;
-      bumpInsights();
+    if (_resetting || _garminSyncInFlight) {
+      throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
+    }
+    _garminSyncInFlight = true;
+    notifyListeners();
+    try {
+      final res = await GarminIngest.reprojectCachedDays(
+        profile: _profile,
+        engine: _derive,
+      );
+      if (res.daysWritten > 0) {
+        lastGarminSync = res;
+        bumpInsights();
+        notifyListeners();
+      }
+      return res;
+    } finally {
+      _garminSyncInFlight = false;
       notifyListeners();
     }
-    return res;
   }
 
   /// Import an official Garmin Account Data Export ZIP (months & years).
@@ -912,17 +922,27 @@ class AppState extends ChangeNotifier {
     GarminCancelToken? cancelToken,
     void Function(int done, int total)? onProgress,
   }) async {
-    final res = await GarminIngest.importGdprZip(
-      zipPath,
-      profile: _profile,
-      engine: _derive,
-      cancelToken: cancelToken,
-      onProgress: onProgress,
-    );
-    lastGarminSync = res;
-    bumpInsights();
+    if (_resetting || _garminSyncInFlight) {
+      throw const GarminAuthException('Ein Garmin-Import läuft bereits.');
+    }
+    _garminSyncInFlight = true;
     notifyListeners();
-    return res;
+    try {
+      final res = await GarminIngest.importGdprZip(
+        zipPath,
+        profile: _profile,
+        engine: _derive,
+        cancelToken: cancelToken,
+        onProgress: onProgress,
+      );
+      lastGarminSync = res;
+      bumpInsights();
+      notifyListeners();
+      return res;
+    } finally {
+      _garminSyncInFlight = false;
+      notifyListeners();
+    }
   }
 
   /// Another device's exported OpenStrap DB (.db) → merge into the local store.
@@ -1880,6 +1900,9 @@ class AppState extends ChangeNotifier {
     });
     var primaryEnded = false;
     try {
+      if (_garminSyncInFlight) {
+        throw StateError('Garmin-Import läuft noch. Es wurde nichts gelöscht.');
+      }
       // Wait for a running backup and remove copies while the selected folder
       // grant is still known. Queued scheduled writes see Off inside the lock.
       Prefs.setString(Prefs.backupCadence, BackupCadence.off.name);
@@ -1913,6 +1936,14 @@ class AppState extends ChangeNotifier {
       // hand-written table list, and for the sync_cursor decision). The reset
       // holds the derive latch from before the gate went up, so no pass that
       // read the substrate before the wipe can write its days back after it.
+      await GarminIngest.clearHistory();
+      lastGarminSync = null;
+      lastGarminError = null;
+      try {
+        await GarminConnectClient.instance.signOut();
+      } catch (_) {
+        backupCleanupError ??= 'Garmin-Anmeldung konnte nicht vollständig entfernt werden.';
+      }
       await LocalDb.wipeAll();
       // The rows are gone; the cached fit is not. Without this a walk banked
       // after a data reset would still be corrected by the pre-reset gain.

@@ -23,6 +23,7 @@ import '../guides/guide_catalogue.dart' show bandGenerationOf;
 import '../guides/help_screen.dart' show HelpScreen;
 import '../screens/coach.dart' show CoachScreen, CoachSetup, coachReadyNow;
 import '../screens/home_screen.dart' show deviceBatteryOf;
+import '../screens/long_term_rollups_screen.dart' show LongTermRollupsScreen;
 import '../screens/metric_detail.dart' show detailScaffold;
 import '../../l10n/display_text.dart';
 import 'connected_apps.dart';
@@ -403,6 +404,10 @@ class ProfileHomeView extends StatelessWidget {
               'Garmin Connect',
               sub: 'Live-Sync (HR, HRV, Schlaf, Workouts) & Datenexport (ZIP)',
               onTap: () => goto(c, const GarminConnectScreen())),
+          SetRow(LucideIcons.calendarRange, C.indigo,
+              'Monate & Jahre (Langzeit-Verlauf)',
+              sub: 'Monats- und Jahres-Rollups für Erholung, HRV, Ruhepuls, Strain & Schlaf',
+              onTap: () => goto(c, const LongTermRollupsScreen())),
           SetRow(LucideIcons.plug, C.purple,
               uiText(c, 'Connected apps'),
               sub: uiText(c, 'AI coach, Garmin Connect, intervals.icu, weather, calendar, Hue'),

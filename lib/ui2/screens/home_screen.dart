@@ -66,15 +66,20 @@ import 'package:openstrap_analytics/onehz.dart'
 import '../../models/metric.dart';
 import '../../models/payloads.dart' show todayHeadlineOf;
 import '../../notify/notification_prefs.dart' show NotificationPrefs;
+import '../../import/garmin_ingest.dart' show GarminIngestResult;
+import '../../integrations/garmin_connect.dart' show GarminConnectClient;
 import '../../state/app_state.dart';
 import '../../state/clock_format.dart' show formatClockOf;
 import '../../state/units_controller.dart';
+import '../../state/wearable_preferences.dart'
+    show WearablePreferences, WearableSourceMode;
 import '../../sync/background_sync.dart' show syncPairedSensors;
 import '../../theme/theme_switcher.dart' show themedRoute;
 import '../activity/day_strain.dart' show DayStrainDetail;
 import '../profile/alarm.dart'
     show AlarmArmState, alarmArmOf, alarmDoor, alarmGlanceCard;
 import '../profile/devices.dart' show RePair, formatDayTime;
+import '../profile/garmin_connect_screen.dart' show GarminConnectScreen;
 import '../profile/profile.dart';
 import '../profile/wearable_numbers.dart'
     show WearableCells, kHomeWearableRows, wearableName;
@@ -135,29 +140,64 @@ UnitsController? unitsOf(BuildContext c) {
 }
 
 /// The sync trigger, or null when there is no AppState above us. Every
-/// "Sync the band" CTA in this folder goes through here — a call to action
-/// with no action behind it is worse than no call to action. With no band
-/// paired it syncs the paired wearables instead ([syncPairedSensors]).
+/// "Sync" CTA in this folder goes through here — Garmin mode syncs Garmin
+/// Connect directly (or opens setup when not signed in), while WHOOP mode
+/// syncs the paired BLE band.
 VoidCallback? syncOf(BuildContext c) {
   try {
     final app = c.read<AppState>();
+    final src = WearablePreferences.instance.source;
+    if (src == WearableSourceMode.garmin ||
+        (src == WearableSourceMode.both && !app.isPaired)) {
+      final garmin = GarminConnectClient.instance;
+      if (garmin.signedIn && !garmin.authFailed) {
+        return () => unawaited(app.syncGarmin(days: 7).catchError((_) =>
+            const GarminIngestResult(
+                daysWritten: 0,
+                workoutsWritten: 0,
+                monthsCovered: 0,
+                yearsCovered: 0)));
+      }
+      return () => goto(c, const GarminConnectScreen());
+    }
     return app.isPaired ? app.syncNow : () => unawaited(syncPairedSensors());
   } catch (_) {
     return null;
   }
 }
 
-/// The card Home shows instead of "Sync the band" when no band is paired, or
-/// null when one is (or there is no AppState above us). Onboarding's "Skip for
-/// now" opens the app with nothing paired; a sync then returns at once, the
-/// tap grace held "Connecting to your band" up for 20 s over nothing, and
-/// nothing on Home pointed at pairing.
+/// The card Home shows instead of "Sync the band" when no source is configured,
+/// or null when a source is active (or there is no AppState above us).
+/// In Garmin mode, never shows misleading WHOOP BLE pairing prompts — instead
+/// directs to Garmin Connect setup / GDPR-ZIP import when nothing is linked yet.
 Widget? noBandCard(BuildContext c, AppLocalizations? l) {
+  AppState? app;
   try {
-    // Any source, not only the band: a wearable-only install measures.
-    if (c.read<AppState>().hasSource) return null;
+    app = c.read<AppState>();
   } catch (_) {
     return null;
+  }
+  final src = WearablePreferences.instance.source;
+  if (src == WearableSourceMode.garmin) {
+    final garmin = GarminConnectClient.instance;
+    if (garmin.signedIn || garmin.lastSyncMs != null || app.lastGarminSync != null) {
+      return null;
+    }
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    return StatusCard(
+      de ? 'Garmin Connect einrichten' : 'Set up Garmin Connect',
+      de
+          ? 'Verbinde dein Garmin-Konto für automatischen Live-Sync oder importiere deinen offiziellen Garmin-GDPR-ZIP-Export.'
+          : 'Connect your Garmin account for live sync or import your official Garmin GDPR ZIP export.',
+      fix: de ? 'Garmin einrichten' : 'Open Garmin Connect',
+      icon: LucideIcons.watch,
+      onFix: () => goto(c, const GarminConnectScreen()),
+    );
+  }
+  if (app.hasSource) return null;
+  if (src == WearableSourceMode.both) {
+    final garmin = GarminConnectClient.instance;
+    if (garmin.signedIn || garmin.lastSyncMs != null) return null;
   }
   return StatusCard(
     l?.devicesNoBandPaired ?? 'No band is paired',
@@ -331,14 +371,91 @@ Widget? batteryLine(BuildContext c) {
 }
 
 /// The status line as Home renders it, so the loading / failed / bare paths
-/// show it too. It answers "how far are we?", and the moment that question is
-/// loudest is the one where there is no day to show.
+/// show it too. In Garmin mode, surfaces a clean Garmin sync status badge
+/// (watch model, last sync timestamp, quick sync/setup tap) instead of a
+/// misleading "No band data yet" WHOOP BLE line.
 Widget syncedThroughLine(BuildContext c, String? todayId,
     [AppLocalizations? l]) {
+  final p = P.of(c);
+  final src = WearablePreferences.instance.source;
+  final bandAt = lastDataAtOf(c);
+  if (src == WearableSourceMode.garmin || (src == WearableSourceMode.both && bandAt == null)) {
+    final garmin = GarminConnectClient.instance;
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    var syncing = false;
+    try {
+      syncing = c.select<AppState, bool>((a) => a.isGarminSyncing);
+    } catch (_) {}
+
+    final label = syncing
+        ? (de ? 'Garmin synchronisiert…' : 'Syncing Garmin…')
+        : garmin.authFailed
+            ? (de
+                ? 'Garmin · Sitzung abgelaufen · Neu anmelden'
+                : 'Garmin · Session expired · Sign in')
+            : garmin.lastSyncMs != null
+                ? () {
+                    final dt =
+                        DateTime.fromMillisecondsSinceEpoch(garmin.lastSyncMs!);
+                    final model = garmin.watchModel ?? 'Garmin';
+                    final today =
+                        todayId == null ? null : DateTime.tryParse(todayId);
+                    final sameDay = today != null &&
+                        dt.year == today.year &&
+                        dt.month == today.month &&
+                        dt.day == today.day;
+                    final when =
+                        sameDay ? formatClockOf(dt) : formatDayTime(dt, l);
+                    return '$model · ${de ? 'Sync' : 'Synced'} $when';
+                  }()
+                : garmin.signedIn
+                    ? '${garmin.watchModel ?? 'Garmin'} · ${de ? 'Tippen zum Synchronisieren' : 'Tap to sync'}'
+                    : (de
+                        ? 'Garmin · Tippen zum Einrichten'
+                        : 'Garmin · Tap to set up');
+
+    final accent = garmin.authFailed ? p.on(C.orange) : p.ink3;
+    return GestureDetector(
+      onTap: () {
+        if (garmin.signedIn && !garmin.authFailed) {
+          syncOf(c)?.call();
+        } else {
+          goto(c, const GarminConnectScreen());
+        }
+      },
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          HealthIcon(
+            syncing
+                ? LucideIcons.refreshCw
+                : (garmin.authFailed
+                    ? LucideIcons.triangleAlert
+                    : LucideIcons.watch),
+            size: 12,
+            color: accent,
+          ),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: F.cap.copyWith(color: accent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+  final raw = syncedThroughLabel(
+      bandAt, todayId, l, bandRecordTimeUnknownOf(c));
+  final prefix = src == WearableSourceMode.both && bandAt != null
+      ? '1-Hz Band · '
+      : '';
   return Text(
-    syncedThroughLabel(
-        lastDataAtOf(c), todayId, l, bandRecordTimeUnknownOf(c)),
-    style: F.cap.copyWith(color: P.of(c).ink3),
+    '$prefix$raw',
+    style: F.cap.copyWith(color: p.ink3),
   );
 }
 
@@ -2867,7 +2984,10 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         ? d.night.tiles(c, d.rhr, imported, fromExport: d.whoopDay,
             importedRanges: imported.isEmpty ? const {} : _whoopRanges)
         : const <NightTile>[];
-    final showSyncStatus = bare || lastDataAtOf(c) != null || bandRecordTimeUnknownOf(c);
+    final showSyncStatus = bare ||
+        lastDataAtOf(c) != null ||
+        bandRecordTimeUnknownOf(c) ||
+        WearablePreferences.instance.source != WearableSourceMode.whoop;
 
     // Until recovery can score for the first time: what arrives when.
     // Also while the readiness note still counts nights: missed nights push
@@ -3188,15 +3308,27 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // No AppState above us (goldens): nothing to sync.
     }
     final isToday = _day == null || _day == todayLabel();
-    if (app != null && app.hasSource && isToday && widget.data == null) {
-      _tapSync(() {});
-      // ponytail: the spinner lets go after 90 s; a long backlog keeps going
-      // in the background and the syncing card stays up until it ends.
-      try {
-        await (app.isPaired ? app.syncNow() : syncPairedSensors())
-            .timeout(const Duration(seconds: 90));
-      } catch (_) {
-        // A timeout or a failed sync still re-reads what did land.
+    if (app != null && isToday && widget.data == null) {
+      final src = WearablePreferences.instance.source;
+      final garmin = GarminConnectClient.instance;
+      if (src != WearableSourceMode.whoop &&
+          garmin.signedIn &&
+          !garmin.authFailed) {
+        try {
+          await app.syncGarmin(days: 3).timeout(const Duration(seconds: 90));
+        } catch (_) {
+          // A failed sync still re-reads what is stored locally.
+        }
+      } else if (src != WearableSourceMode.garmin && app.hasSource) {
+        _tapSync(() {});
+        // ponytail: the spinner lets go after 90 s; a long backlog keeps going
+        // in the background and the syncing card stays up until it ends.
+        try {
+          await (app.isPaired ? app.syncNow() : syncPairedSensors())
+              .timeout(const Duration(seconds: 90));
+        } catch (_) {
+          // A timeout or a failed sync still re-reads what did land.
+        }
       }
     }
     await _load();

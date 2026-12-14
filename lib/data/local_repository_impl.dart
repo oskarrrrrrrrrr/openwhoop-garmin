@@ -1147,7 +1147,8 @@ class LocalRepositoryImpl extends LocalRepository {
     // A WHOOP export carries the source on the bundle. Older bundles can
     // have no provenance at all; neither establishes automatic detection.
     final sleepSource = (b['sleep_source'] as String?) ??
-        (b['source'] == 'whoop_export' ? 'whoop_export' : null);
+        (b['source'] == 'garmin' ? 'garmin' :
+         b['source'] == 'whoop_export' ? 'whoop_export' : null);
     if (tst == null) {
       // NO NIGHT SLEEP — but that is not the same as no sleep at all.
       //
@@ -1220,6 +1221,9 @@ class LocalRepositoryImpl extends LocalRepository {
       'nrem_min': min('nrem_sec'),
     }, mainConfidence: sleepConf);
     final night = <String, dynamic>{
+      // Keep vendor scores distinct from the fraction of time asleep.
+      if (sleepSource == 'garmin')
+        'garmin_sleep_score': ?_sub(b, 'scalars')?['garmin_sleep_score'],
       // Shape matches sleep_detail_screen's contract exactly.
       'has_sleep': true,
       'sleep_source': ?sleepSource,
