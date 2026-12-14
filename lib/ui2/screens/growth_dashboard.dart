@@ -33,6 +33,7 @@ import 'today_shortcuts.dart';
 import 'growth_food_data.dart';
 import 'log_food.dart' show LogFoodSheet, FoodStart;
 import 'metric_detail.dart';
+import 'garmin_today_cards.dart';
 import '../../models/metric.dart';
 import '../../integrations/garmin_connect.dart';
 import '../../state/wearable_preferences.dart';
@@ -81,6 +82,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
   HomeData? rings;
   Set<String> calendarDays = const {};
   DashboardHabits? habits;
+  GarminTodayData? garmin;
   String day = todayLabel();
   final failed = <String>{};
   final loaded = <String>{};
@@ -221,6 +223,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         rings = null;
         calendarDays = const {};
         habits = null;
+        garmin = null;
       });
     }
     _sessionRefresh++;
@@ -228,6 +231,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       _read('calendar', () async => (await app.repo?.availableDays() ?? <String>[]).toSet(),
           (v) => calendarDays = v),
       _read('habits', () => DashboardHabits.read(date), (v) => habits = v),
+      _read('garmin', () => GarminTodayData.load(date), (v) => garmin = v),
       // The three WHOOP-style rings: the band home's own loader, so the
       // dashboard and the band page can never disagree about a value.
       _read('rings', () async {
@@ -478,6 +482,12 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       if (mounted) await reload();
     }
     final history = failed.contains('habits') ? null : habits;
+    Future<void> openGarminMetric(String key) async {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => MetricDetail(key),
+      ));
+      if (mounted) await reload();
+    }
     final sections = <TodayBlock, List<Widget>>{
       TodayBlock.rings: [
         if (widget.koerperCheck case final kc?) ...[
@@ -499,6 +509,16 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           )
         else
           summaryState('rings', l?.homeRingNoSleep ?? 'No reading'),
+      ],
+      TodayBlock.garmin: [
+        GarminTodaySection(
+          data: garmin,
+          loaded: loaded.contains('garmin'),
+          failed: failed.contains('garmin'),
+          garminSignedIn: GarminConnectClient.instance.signedIn,
+          isToday: day == todayLabel(),
+          onOpen: openGarminMetric,
+        ),
       ],
       TodayBlock.band: [
         const SizedBox(height: S.x3),

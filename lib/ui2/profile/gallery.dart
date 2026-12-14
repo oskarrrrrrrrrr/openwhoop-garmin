@@ -84,6 +84,7 @@ import '../activity/summary.dart' hide clock;
 import '../onboarding/welcome.dart' show ImportOutcome, ImportReport;
 // Screens are deliberately not re-exported from the ui2 barrel (see the
 // barrel test), so their components are imported by path.
+import '../screens/garmin_today_cards.dart';
 import '../screens/screens.dart';
 import '../ui2.dart';
 import '../koerper_check/koerper_check_card.dart';
@@ -1720,6 +1721,28 @@ Map<String, Widget> _stateCases() => {
             'steps': {'class': 'device', 'value': 8412, 'method': 'device'},
             'strain': {'class': 'unavailable', 'reason': 'noWakeHr'},
           }),
+      // The Garmin cards on Today: full, and each one with only part of its
+      // data, so the degraded layouts are pictures too.
+      'garmin_body_battery': const BodyBatteryCard(
+          data: BodyBatteryView(max: 88, min: 21, charged: 54, drained: 47,
+              curve: [(0, 30), (3600, 60), (7200, 72)])),
+      'garmin_body_battery_peak_only': const BodyBatteryCard(
+          data: BodyBatteryView(max: 80, min: 15)),
+      'garmin_stress': const StressCard(
+          data: StressView(avg: 31, restSec: 3600, lowSec: 1800,
+              mediumSec: 900, highSec: 300)),
+      'garmin_hrv_status': const HrvStatusCard(
+          data: HrvStatusView(lastNight: 52, weeklyAvg: 55, balancedLow: 48,
+              balancedUpper: 62, status: HrvStatus.balanced)),
+      'garmin_today_section': const GarminTodaySection(
+          loaded: true,
+          garminSignedIn: false,
+          data: GarminTodayData(
+            garminDay: true,
+            bodyBattery: BodyBatteryView(max: 76, min: 30),
+            stress: StressView(avg: 28),
+            hrv: HrvStatusView(lastNight: 47, status: HrvStatus.unbalanced),
+          )),
       // Every accent, so a palette change is one picture rather than a hunt.
       'pill_every_colour': Builder(builder: (c) {
         final l = _galleryStrings(c);
