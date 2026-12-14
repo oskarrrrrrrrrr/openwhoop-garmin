@@ -9,6 +9,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/screens/cycle_screen.dart';
+import 'support/shown_text.dart';
 
 CycleData _data(List<String> starts, Map<String, double> rhrByDate) =>
     CycleData(
@@ -212,7 +213,7 @@ void _screen() {
       await t.pumpAndSettle();
 
       // All three land, and WH-08 asks before it draws anything.
-      expect(find.text('By day of your cycle'), findsOneWidget);
+      expect(findShown('By day of your cycle'), findsOneWidget);
       // WH-08 sits below the fold on a phone-sized viewport.
       await t.dragUntilVisible(
         find.text('Your cycle lengths against a published range'),
@@ -220,7 +221,7 @@ void _screen() {
         const Offset(0, -200),
       );
       await t.pumpAndSettle();
-      expect(find.text('How long your cycles have been'), findsOneWidget);
+      expect(findShown('How long your cycles have been'), findsOneWidget);
 
       final texts = t
           .widgetList<Text>(find.byType(Text))

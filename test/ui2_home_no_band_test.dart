@@ -18,6 +18,8 @@ import 'package:openstrap_edge/ui2/profile/devices.dart' show RePair;
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/wearable_source.dart';
+
 Widget _host(AppState? app) {
   final probe = Builder(
     builder: (c) =>
@@ -30,6 +32,9 @@ Widget _host(AppState? app) {
 }
 
 void main() {
+  // Band pairing is the WHOOP flow; Garmin mode shows its own setup card.
+  setUpAll(pinWhoopSource);
+
   testWidgets('no band paired: Home offers pairing, not a sync', (t) async {
     final app = AppState.forTesting();
     addTearDown(app.dispose);

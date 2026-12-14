@@ -11,7 +11,11 @@ import 'package:flutter_test/flutter_test.dart';
 // from the protocol/analytics packages (presentation*) keep technical names.
 const _allowedPrefixes = ['investigate', 'supplement', 'presentation'];
 // Names another vendor's score; that vendor calls it Readiness.
-const _allowedKeys = {'wearableScoreReadiness'};
+const _allowedKeys = {
+  'wearableScoreReadiness',
+  // Garmin's own product name, "Garmin Training Readiness", shown as the source of a value.
+  'readinessSourceGarminTr', 'readinessSourceGarminBaseline',
+};
 
 final _jargon = RegExp(
   r'\b(Readiness|readiness|RMSSD|SDNN|TRIMP|baselines?|Baselines?|'

@@ -12,6 +12,7 @@ import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'support/shown_text.dart';
 
 const _garmin = 'garmin-1', _oura = 'oura-1', _strap = 'strap-1';
 const _scale = 'scale-1', _thermo = 'thermo-1', _coros = 'coros-1';
@@ -84,7 +85,7 @@ void main() {
         find.text("Experimental. Scores from this device haven't been "
             'checked on real hardware yet.'),
         findsOneWidget);
-    expect(find.text('What this wearable unlocks'), findsOneWidget,
+    expect(findShown('What this wearable unlocks'), findsOneWidget,
         reason: 'shown outside developer mode under the Beta row');
   });
 
@@ -92,7 +93,7 @@ void main() {
       (t) async {
     await _page(t, _strap, 'ble_hrs');
     expect(find.text('Use during workouts'), findsOneWidget);
-    expect(find.text('What this wearable unlocks'), findsNothing);
+    expect(findShown('What this wearable unlocks'), findsNothing);
     await _flip(t);
     expect(find.text('Use it'), findsNothing);
     expect(_on(t), isTrue);

@@ -19,6 +19,7 @@ import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/profile/wearable_numbers.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'support/shown_text.dart';
 
 const String _device = 'Garmin watch';
 
@@ -328,7 +329,7 @@ void main() {
               scores: {'body_battery': (value: 71, unit: null)},
             ),
           ));
-      expect(find.text("Your Garmin watch's own scores"), findsOneWidget);
+      expect(findShown("Your Garmin watch's own scores"), findsOneWidget);
       expect(find.text('Body battery'), findsOneWidget,
           reason: 'worded, never the raw key');
       expect(find.text('body_battery'), findsNothing);
@@ -345,7 +346,7 @@ void main() {
       Prefs.setBool(Prefs.devMode, true);
       addTearDown(() => Prefs.setBool(Prefs.devMode, false));
       await _pump(t, const WearableUnlocks('garmin'));
-      expect(find.text('What this wearable unlocks'), findsOneWidget);
+      expect(findShown('What this wearable unlocks'), findsOneWidget);
       final caps = capabilities(kGarminColumn);
       final l = lookupAppLocalizations(const Locale('en'));
       bool strap(String r) => kGarminColumn[r]!.reason == Why.needsStrap;
@@ -401,12 +402,12 @@ void main() {
       await Prefs.ensureLoaded();
       Prefs.setBool(Prefs.devMode, false);
       await _pump(t, const WearableUnlocks('garmin'));
-      expect(find.text('What this wearable unlocks'), findsNothing);
+      expect(findShown('What this wearable unlocks'), findsNothing);
     });
 
     testWidgets('nothing for a device with no column', (t) async {
       await _pump(t, const WearableUnlocks('gen5'));
-      expect(find.text('What this wearable unlocks'), findsNothing);
+      expect(findShown('What this wearable unlocks'), findsNothing);
     });
   });
   test('the confidence line quotes the measured band in the row unit', () {
@@ -509,7 +510,7 @@ void main() {
           t,
           const WearableCellsCard(
               device: _device, rows: kHomeWearableRows, cells: cells));
-      expect(find.text(_device), findsOneWidget);
+      expect(findShown(_device), findsOneWidget);
       // Home's rows only, in Home's order; a row the day lacks is skipped.
       final labels = [
         for (final w in t.widgetList<WearableCell>(find.byType(WearableCell)))
@@ -551,7 +552,7 @@ void main() {
           t,
           const WearableCellsCard(
               device: _device, rows: kHealthWearableRows, cells: {}));
-      expect(find.text(_device), findsNothing);
+      expect(findShown(_device), findsNothing);
     });
   });
 
@@ -577,7 +578,7 @@ void main() {
       Prefs.setBool(Prefs.devMode, true);
       addTearDown(() => Prefs.setBool(Prefs.devMode, false));
       await _pump(t, const WearableUnlocks(kMiBandFamily));
-      expect(find.text('What this wearable unlocks'), findsOneWidget);
+      expect(findShown('What this wearable unlocks'), findsOneWidget);
       expect(find.text('Measured by us'), findsOneWidget);
       expect(find.text('Estimated, labelled'), findsOneWidget);
     });
@@ -618,7 +619,7 @@ void main() {
           t,
           WearableCellsCard(
               device: band, rows: kHomeWearableRows, cells: cells));
-      expect(find.text(band), findsOneWidget);
+      expect(findShown(band), findsOneWidget);
       expect(find.text('1-min heart rate'),
           findsWidgets);
       expect(find.text('Steps'), findsOneWidget);
@@ -746,8 +747,8 @@ void main() {
           const SizedBox(
               height: 3000,
               child: MoreSettingsView(version: '1', devMode: true)));
-      expect(find.text('Wearable numbers'), findsOneWidget);
-      expect(find.text('Garmin watch'), findsOneWidget);
+      expect(findShown('Wearable numbers'), findsOneWidget);
+      expect(findShown('Garmin watch'), findsOneWidget);
       expect(find.text('Active'), findsOneWidget);
       expect(find.text('Chest strap'), findsOneWidget);
       expect(find.text("Experimental. On uses this device's data for your "
@@ -760,7 +761,7 @@ void main() {
           const SizedBox(
               height: 2200,
               child: MoreSettingsView(version: '1', devMode: false)));
-      expect(find.text('Wearable numbers'), findsNothing);
+      expect(findShown('Wearable numbers'), findsNothing);
       expect(find.text('Chest strap'), findsNothing);
     });
   });

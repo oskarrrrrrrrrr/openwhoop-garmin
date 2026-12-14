@@ -16,6 +16,7 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/local_repository_impl.dart';
 import 'package:openstrap_edge/data/models.dart';
+import 'package:openstrap_edge/models/metric.dart' show Metric;
 
 const _wait = Duration(seconds: 2);
 const _day = '2026-01-10';
@@ -214,7 +215,8 @@ void main() {
     try {
       await holdingWrite(() async {
         pending = repo.getDayOverview(_day);
-        expect((await pending!.timeout(_wait))['readiness'], 61);
+        expect(Metric.parse((await pending!.timeout(_wait))['readiness']).value, 61,
+        reason: 'the overview carries readiness as a metric (value + provenance)');
         pending = repo.getDayOverview('2026-01-11');
         expect(await pending!.timeout(_wait), isEmpty,
             reason: 'in-flight insert is invisible to the reader');
@@ -230,7 +232,8 @@ void main() {
     await repo.getDayOverview(_day); // establish the first snapshot
     await _putDay('2026-01-11', readiness: 88);
     sql.clear();
-    expect((await repo.getDayOverview('2026-01-11'))['readiness'], 88);
+    expect(Metric.parse((await repo.getDayOverview('2026-01-11'))['readiness']).value, 88,
+        reason: 'the overview carries readiness as a metric (value + provenance)');
     await readerQueries('day_result', writer);
   });
 
@@ -336,7 +339,8 @@ void main() {
     };
     final writer = await writerId();
     sql.clear();
-    expect((await repo.getDayOverview(_day))['readiness'], 61);
+    expect(Metric.parse((await repo.getDayOverview(_day))['readiness']).value, 61,
+        reason: 'the overview carries readiness as a metric (value + provenance)');
     expect(attempted, greaterThan(0), reason: 'must exercise the failed open');
     expect(sql.where((e) => e.sql.contains('from day_result')).map((e) => e.id),
         everyElement(writer));
@@ -382,7 +386,8 @@ void main() {
     LocalDb.debugReaderOpener = (path) async => candidate =
         await databaseFactory.openDatabase(path,
             options: OpenDatabaseOptions(singleInstance: false));
-    expect((await repo.getDayOverview(_day))['readiness'], 61);
+    expect(Metric.parse((await repo.getDayOverview(_day))['readiness']).value, 61,
+        reason: 'the overview carries readiness as a metric (value + provenance)');
     expect(candidate, isNotNull, reason: 'must attempt the second open');
     expect(candidate!.isOpen, isFalse, reason: 'failed candidate must not leak');
     expect(await LocalDb.readExecutor(), same(writer));
@@ -501,7 +506,8 @@ void main() {
     final reader = await LocalDb.readExecutor();
     await LocalDb.importFromDbFile(backup);
     expect(reader.isOpen, isFalse, reason: 'merge invalidates old screen handle');
-    expect((await repo.getDayOverview(_day))['readiness'], 61);
+    expect(Metric.parse((await repo.getDayOverview(_day))['readiness']).value, 61,
+        reason: 'the overview carries readiness as a metric (value + provenance)');
   });
 
   test('writer reopen retires an old reader before opening the file again',
@@ -518,7 +524,8 @@ void main() {
     final reopened = await LocalDb.instance;
     expect(identical(reopened, writer), isFalse);
     expect(reader.isOpen, isFalse, reason: 'a reopened writer cannot keep the old reader');
-    expect((await repo.getDayOverview(_day))['readiness'], 61);
+    expect(Metric.parse((await repo.getDayOverview(_day))['readiness']).value, 61,
+        reason: 'the overview carries readiness as a metric (value + provenance)');
     expect(identical(await LocalDb.readExecutor(), reader), isFalse);
   });
 

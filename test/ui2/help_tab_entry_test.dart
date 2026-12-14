@@ -8,7 +8,7 @@ import 'package:openstrap_edge/ui2/guides/help_entry.dart';
 import 'package:openstrap_edge/ui2/grammar.dart' show Surface;
 import '../support/skeleton_fixture.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
-import '../support/guide_r2_scenes.dart' show r2OpenDb, r2Tab;
+import '../support/guide_r2_scenes.dart' show r2OpenDb, r2OpenTab;
 import '../support/live_guide_harness.dart';
 
 const _ids = {
@@ -31,7 +31,7 @@ void main() {
       final semantics = t.ensureSemantics();
       try {
         await pumpLiveGuideApp(t, brightness: Brightness.dark);
-        await t.tap(r2Tab(topic.index));
+        await r2OpenTab(t, topic.index);
         await settleLiveGuide(t);
         for (
           var i = 0;
@@ -56,11 +56,13 @@ void main() {
         }
         expect(find.byType(CircularProgressIndicator), findsNothing);
         expect(button.hitTestable(), findsOneWidget);
-        final list = t.widget<ListView>(
-          find.ancestor(of: button, matching: find.byType(ListView)).first,
+        // A ListView and a calendar page's CustomScrollView both lay their
+        // content out as a SliverList over a fixed children list.
+        final list = t.widget<SliverList>(
+          find.ancestor(of: button, matching: find.byType(SliverList)).first,
         );
         final last =
-            (list.childrenDelegate as SliverChildListDelegate).children.last;
+            (list.delegate as SliverChildListDelegate).children.last;
         expect(
           find.descendant(of: find.byWidget(last), matching: button),
           findsOneWidget,

@@ -29,6 +29,7 @@ import '../support/bundled_fonts.dart';
 import '../support/guide_r2_scenes.dart' show r2OpenDb, r2Guide;
 import '../support/live_guide_harness.dart';
 import '../support/skeleton_fixture.dart' show skLoadAppFonts;
+import '../support/shown_text.dart';
 
 class _DocumentsProvider extends PathProviderPlatform {
   _DocumentsProvider(this.root);
@@ -178,8 +179,8 @@ void main() {
         coachConfig: config,
       );
       await Prefs.reload();
-      await _reveal(t, find.text('Wearable overview'));
-      await t.tap(find.text('Wearable overview'));
+      await _reveal(t, findShown('Wearable overview'));
+      await t.tap(findShown('Wearable overview'));
       await settleLiveGuide(t);
       await _reveal(t, find.text('Briefing'));
       await t.tap(find.text('Briefing'));
@@ -258,8 +259,8 @@ void main() {
       expect(find.byType(ProfileHome), findsOneWidget);
       app.navigator.pop();
       await settleLiveGuide(t);
-      await _reveal(t, find.text('Wearable overview'));
-      await t.tap(find.text('Wearable overview'));
+      await _reveal(t, findShown('Wearable overview'));
+      await t.tap(findShown('Wearable overview'));
       await settleLiveGuide(t);
       await _reveal(t, _press('Ask the coach'));
       final chip = t.getRect(_press('Ask the coach'));
@@ -276,7 +277,8 @@ void main() {
       await t.tap(_press('Ask the coach'));
       await settleLiveGuide(t);
       expect(find.byType(CoachScreen), findsOneWidget);
-      expect(find.text('Questions about your measurements'), findsOneWidget);
+      expect(find.text('What would you like to know?'), findsOneWidget,
+          reason: 'the coach opens on its empty state');
       await _send(t, 'Can you assess my recovery?');
       expect(find.text('Can you assess my recovery?'), findsOneWidget);
       expect(
@@ -358,8 +360,8 @@ void main() {
         coachConfig: config,
       );
       await Prefs.reload();
-      await _reveal(t, find.text('Wearable overview'));
-      await t.tap(find.text('Wearable overview'));
+      await _reveal(t, findShown('Wearable overview'));
+      await t.tap(findShown('Wearable overview'));
       await settleLiveGuide(t);
       await _reveal(t, _press('Set up the coach'));
       await t.tap(_press('Set up the coach'));

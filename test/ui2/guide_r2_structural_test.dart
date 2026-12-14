@@ -3,6 +3,7 @@
 // "Move card up/down", one guide finished from announced nodes only).
 //
 // Every test states its WHY and `# catches:`.
+import '../support/shown_text.dart';
 import 'package:flutter/material.dart'; import 'package:flutter/semantics.dart'; import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart'; import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/grammar.dart'; import 'package:openstrap_edge/ui2/guides/guide.dart';
@@ -52,7 +53,7 @@ void main() { setUpAll(() async { await loadFonts(); await skLoadAppFonts(); awa
       // P6 intentionally skeletonizes distant units too. Shared words alone no longer bypass reach, so move the target off screen for this heading test.
       f.targetTop.value = -200; await f.frames(t); final overlay = t.state<LiveGuideOverlayState>(find.byType(LiveGuideOverlay));
       for (final (key, heading, body) in [ (r2HeadedCard, 'Target notes', ['Alpha beta gamma', 'Delta epsilon zeta']),
-        (r2HeadedSection, 'Target section', ['Body line one', 'Body line two']), ]) { final unit = t.getRect(find.byKey(key)); final headingRect = t.getRect(find.text(heading));
+        (r2HeadedSection, 'Target section', ['Body line one', 'Body line two']), ]) { final unit = t.getRect(find.byKey(key)); final headingRect = t.getRect(findShown(heading));
         final inside = overlay.paintedShapes.where((s) => unit.inflate(1).contains(s.rect.center)).toList();
         final headings = inside.where((s) => s.kind.name == 'heading').toList(); expect(headings, hasLength(1), reason: '$heading: one dimmed heading');
         expect(headings.single.rect.inflate(1).contains(headingRect.center), isTrue, reason: '$heading: on the first line');

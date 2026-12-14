@@ -1,5 +1,6 @@
 // Real shell + real page fixtures for the cross-cutting r2 guard. The scene table is independent of the guide definitions; coverage is checked exactly.
 import 'package:openstrap_edge/sync/paired_device.dart';
+import 'package:openstrap_edge/app.dart' show AppMainShell;
 import 'package:openstrap_edge/ui2/app_shell.dart';
 import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_test.dart'; import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart'; import 'package:openstrap_edge/state/alarm_schedule.dart';
@@ -16,6 +17,19 @@ const r2Size = Size(412, 915); final r2Locale = lookupAppLocalizations(const Loc
 Finder r2Tabs({bool hidden = false}) => find.byWidgetPredicate( (w) => w.runtimeType.toString() == '_TabBar', skipOffstage: !hidden);
 Finder r2Tab(int index, {bool hidden = false}) => find.byKey(
     ValueKey(ShellDomain.values[index]), skipOffstage: !hidden);
+/// Opens shell tab [index] the way the app reaches it. The phone shell's compact
+/// dock carries Today, Activity, Nutrition, Statistics and Coach; Sleep and Health
+/// have no button there, and the app reaches them as a guide hop does, through the
+/// shell's [GuideShellLink.selectTab]. A tab with a button on screen is tapped.
+Future<void> r2OpenTab(WidgetTester t, int index) async {
+  final tab = r2Tab(index);
+  if (tab.evaluate().isNotEmpty) {
+    await t.tap(tab);
+  } else {
+    (t.state(find.byType(AppMainShell)) as GuideShellLink).selectTab(ShellDomain.values[index]);
+  }
+  await settleLiveGuide(t);
+}
 class R2Scene { final String guide, step; final Widget Function()? page; final bool history, staged, manual;
   const R2Scene(this.guide, this.step, {this.page, this.history = false, this.staged = false, this.manual = false});
   String get id => '$guide/$step'; bool get shell => page == null; } final r2Scenes = <R2Scene>[ const R2Scene('heart-rate-zones', 'open-strain'),
@@ -60,7 +74,7 @@ Future<R2Mounted> pumpR2Scene(WidgetTester t, R2Scene scene, {Size size = r2Size
       await t.tap(find.text(r2Locale.workoutTabHistory)); } final mounted = R2Mounted(app, run, null);
     addTearDown(() { mounted.removeOverlay(); run.dispose(); }); return mounted; }
   final index = [GuideStart.today, GuideStart.sleep, GuideStart.activity, GuideStart.health, GuideStart.settings].indexOf(guide.start);
-  await t.tap(r2Tab(index)); await settleLiveGuide(t); if (scene.page != null) {
+  await r2OpenTab(t, index); if (scene.page != null) {
     // Pin the review's pending data at entry: unrelated remembered moment follow-ups must not select another day in this activity-only fixture.
     final page = scene.guide == 'remove-detected' ? DetectedActivitiesScreen(preloaded: await repo.pendingActivities()) : scene.page!();
     app.navigator.push(MaterialPageRoute<void>(builder: (_) => page)); await settleLiveGuide(t); }

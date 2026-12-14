@@ -9,6 +9,7 @@
 // (guide_r2_interaction_test).
 //
 // Every test states WHY and what it CATCHES.
+import '../support/shown_text.dart';
 import 'dart:ui' as ui; import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_test.dart'; import 'package:openstrap_edge/ui2/grammar.dart';
 import 'package:openstrap_edge/ui2/guides/guide_dim.dart'; import 'package:openstrap_edge/ui2/guides/guide_run.dart';
 import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart'; import 'package:openstrap_edge/ui2/skeleton/skeleton.dart'; import 'package:openstrap_edge/ui2/theme.dart';
@@ -82,13 +83,13 @@ void main() { group('the three-card window', () { for (final target in ['A', 'C'
       final f = _Page(targetIn: 'C'); await _settle(t, f); final bar = _rect(t, const ValueKey('daynav')); expect(_look(t, bar), 'dim');
       expect(_overlay(t).paintedShapes.where((s) => s.kind != SkeletonKind.dim && s.rect.overlaps(bar)), isEmpty);
       expect(_look(t, t.getRect(find.text('Status line'))), 'dim'); expect(_look(t, _rect(t, const ValueKey('log'))), 'placeholder');
-      expect(_over(t, t.getRect(find.text('Header'))), isEmpty, reason: 'chrome stays lit'); });
+      expect(_over(t, t.getRect(findShown('Header'))), isEmpty, reason: 'chrome stays lit'); });
     // WHY: on the phone NOTHING on Day strain was dimmed: its top card touched the NavBar's box
     // and carried a chart's "00:00 / 12:00 / 24:00" axis labels, which counted as live-status clocks, so the planner kept the whole card lit.
     // CATCHES: a card kept because it merely touches chrome, and small clock-shaped labels treated as a running timer.
     testWidgets('r2 window: a card touching the title box, with chart axis labels, is still dimmed', (t) async {
       final f = _Page(targetIn: 'B', tight: true); await _settle(t, f); final a = _rect(t, _card('A'));
-      expect(a.top, lessThan(t.getRect(find.text('Header')).bottom), reason: 'positive control: the card overlaps the title box');
+      expect(a.top, lessThan(t.getRect(findShown('Header')).bottom), reason: 'positive control: the card overlaps the title box');
       expect(t.getRect(find.text('24:00')).height, lessThan(24), reason: 'positive control: axis labels are small');
       expect(_look(t, a), 'dim'); expect(_look(t, _rect(t, _card('B'))), 'lit'); }); }); group('off path', () {
     // WHY: off path there are no placeholders at all, only dim; the route back (NavBar arrow) alone stays

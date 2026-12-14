@@ -7,6 +7,7 @@ import 'package:openstrap_edge/ui2/activity/tiles.dart';
 import 'package:openstrap_edge/ui2/paint_activity.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../support/shown_text.dart';
 
 Activity _first(Arch a) => allActivities.firstWhere((x) => archOf(x) == a);
 
@@ -53,7 +54,7 @@ void main() {
       expect(find.descendant(of: list, matching: find.text(label)),
           findsOneWidget, reason: '$label is not pinned above the tabs');
     }
-    expect(find.descendant(of: list, matching: find.text('Share')),
+    expect(find.descendant(of: list, matching: findShown('Share')),
         findsNWidgets(2)); // section header + row
   });
 
@@ -67,7 +68,7 @@ void main() {
     await _pump(t, _run());
     expect(find.text('Upload to Strava'), findsNothing);
     expect(find.text('Export GPX'), findsNothing);
-    expect(find.descendant(of: find.byType(ListView), matching: find.text('Share')),
+    expect(find.descendant(of: find.byType(ListView), matching: findShown('Share')),
         findsNWidgets(2));
   });
 

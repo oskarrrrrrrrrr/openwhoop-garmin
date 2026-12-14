@@ -18,6 +18,11 @@ import 'package:flutter_test/flutter_test.dart';
 final _sameOnPurpose = <String>{
   for (final code in ['de', 'es', 'fr', 'hi', 'ru', 'th', 'zh'])
     '$code:logFoodPillOpenFoodFacts', // a product name
+  // Garmin's own product names, shown as the source of a value.
+  for (final code in ['de', 'es', 'fr', 'hi', 'ru', 'th', 'zh']) ...[
+    '$code:readinessSourceGarminTr',
+    '$code:readinessSourceGarminBb',
+  ],
   // Placeholder-only patterns: no words of their own.
   for (final code in ['de', 'es', 'fr', 'hi', 'ru'])
     '$code:metricDetailSlotWithValue',

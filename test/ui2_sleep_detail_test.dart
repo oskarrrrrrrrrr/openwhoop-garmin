@@ -13,7 +13,10 @@ import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
+import 'package:openstrap_edge/state/wearable_preferences.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+
+import 'support/wearable_source.dart';
 
 final _onset = DateTime(2026, 5, 19, 23, 7).millisecondsSinceEpoch ~/ 1000;
 
@@ -75,6 +78,9 @@ void _expectUnusualHeading(WidgetTester t, String day) {
 }
 
 void main() {
+  // These cover the band's own night flow; Garmin mode is pinned per test below.
+  setUpAll(pinWhoopSource);
+
   testWidgets('sleep ring uses asleep time and only the selected night’s target', (t) async {
     Future<ActivityRing> ring(Map<String, dynamic> night) async {
       await t.pumpWidget(const SizedBox());
@@ -904,6 +910,18 @@ void main() {
     expect(find.textContaining('2/2 · WHEN YOU GOT UP'), findsOneWidget);
     expect(find.textContaining('Went to bed'), findsOneWidget);
     expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('in Garmin mode a night with nothing found points at Garmin Connect',
+      (t) async {
+    // Preferences persist through the mocked plugin: real async, not the
+    // widget test's fake clock.
+    await t.runAsync(() => WearablePreferences.instance.setSource(WearableSourceMode.garmin));
+    addTearDown(() => t.runAsync(() => WearablePreferences.instance.setSource(WearableSourceMode.whoop)));
+    await _pump(t, const SleepData(day: '2026-05-20'));
+    expect(find.text('No Garmin sleep data'), findsOneWidget);
+    expect(find.text('Garmin Connect'), findsOneWidget);
+    expect(find.text('No night to show'), findsNothing);
   });
 
   testWidgets('the wake-time shortcut opens just the wake picker', (t) async {

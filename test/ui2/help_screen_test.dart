@@ -36,7 +36,11 @@ void main() { setUp(() => SharedPreferences.setMockInitialValues({}));
       await t.pumpAndSettle(); final l = lookupAppLocalizations(const Locale('en'));
       Finder group(String title) => find.byWidgetPredicate((w) => w is Section && w.title == title);
       final quickRows = t.widgetList<SetRow>(find.descendant(of: group(l.profileQuickAccessGroup), matching: find.byType(SetRow))).toList();
-      expect(quickRows.map((r) => r.title), [l.profileMyDevices, l.profileSettingsRow, l.profileEditProfile, 'Connected apps', l.profileHelpRow, l.profileLanguage]);
+      // My devices and Settings moved above the group as the shortcut pair; the
+      // Garmin fork adds Garmin Connect and the long-term rollups to Quick access.
+      expect(quickRows.map((r) => r.title), [l.profileEditProfile, 'Garmin Connect', 'Monate & Jahre (Langzeit-Verlauf)',
+        'Connected apps', l.profileHelpRow, l.profileLanguage]);
+      expect(find.text(l.profileMyDevices), findsOneWidget); expect(find.text(l.profileSettingsRow), findsOneWidget);
       final help = quickRows.singleWhere((r) => r.title == l.profileHelpRow);
       expect(help.icon, LucideIcons.circleHelp); expect(help.color, C.blue);
       expect(find.descendant(of: group(l.profileYourDataGroup), matching: find.text(l.profileHelpRow)), findsNothing);

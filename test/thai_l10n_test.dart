@@ -90,6 +90,10 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The profile list is longer than this 560 pt viewport (Garmin rows sit
+    // above Language), so reach the row the way a user does: scroll to it.
+    await tester.ensureVisible(find.text('English').first);
+    await tester.pumpAndSettle();
     await tester.tap(find.text('English').first);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('ไทย'));
