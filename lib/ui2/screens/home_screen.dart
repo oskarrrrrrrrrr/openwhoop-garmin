@@ -243,6 +243,17 @@ bool workoutLiveOf(BuildContext c) {
   }
 }
 
+/// Today's morning briefing, or null before the first Garmin sync with new
+/// data and in a golden (no AppState above us): no card then. `select` for
+/// the same reason as its neighbours.
+MorningBriefing? morningBriefingOf(BuildContext c) {
+  try {
+    return c.select<AppState, MorningBriefing?>((a) => a.morningBriefing);
+  } catch (_) {
+    return null;
+  }
+}
+
 /// Whether cycle tracking is on, or false in a golden. `select` for the same
 /// reason as its neighbours.
 bool cycleTrackingOf(BuildContext c) {
@@ -3267,8 +3278,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       // The coach's morning briefing: once per day after the first Garmin
       // sync with new data. Absent until then: no card, no placeholder.
       if (isToday)
-        if (c.select<AppState, MorningBriefing?>((s) => s.morningBriefing)
-            case final MorningBriefing b) ...[
+        if (morningBriefingOf(c) case final MorningBriefing b) ...[
           const SizedBox(height: S.x4),
           MorningBriefingCard(
             briefing: b,
