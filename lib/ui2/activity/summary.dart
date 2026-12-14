@@ -1408,13 +1408,20 @@ String? _heroStatName(ActivityResult r) => switch (r.arch) {
 /// Measurements the session recorded, with the activity-specific facts first.
 class SessionStats extends StatelessWidget {
   final ActivityResult r;
-  const SessionStats(this.r, {super.key});
+
+  /// Stat names (`Time`, `Pace`, …) already shown elsewhere on the screen —
+  /// the Garmin header — so one value is not printed twice.
+  final Set<String> omit;
+  const SessionStats(this.r, {this.omit = const {}, super.key});
 
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
     final l = AppLocalizations.of(c);
-    final stats = sessionStats(r, unitsOf(c), locale: l?.localeName);
+    final stats = [
+      for (final s in sessionStats(r, unitsOf(c), locale: l?.localeName))
+        if (!omit.contains(s.$1)) s,
+    ];
     if (stats.isEmpty) return const SizedBox.shrink();
     final rows = <Widget>[];
     for (final (name, value) in stats) {
@@ -1955,6 +1962,17 @@ class _ActivitySummaryState extends State<ActivitySummary> {
 
   /// Time, distance, average pace and climb under the hero, for an imported
   /// Garmin workout. A stat Garmin (or the session) does not carry is omitted.
+  /// The [sessionStats] names the Garmin header already shows (same rules
+  /// as [_garminHeader]), so [SessionStats] leaves them out.
+  Set<String> _garminHeaderShows() {
+    final d = r.garminDetail;
+    if (d == null) return const {};
+    return {
+      if (r.duration.inSeconds > 0) 'Time',
+      if (d.avgPaceSecPerKm != null) 'Pace',
+    };
+  }
+
   List<Widget> _garminHeader(BuildContext c, P p) {
     final d = r.garminDetail;
     if (d == null) return const [];
@@ -2233,7 +2251,7 @@ class _ActivitySummaryState extends State<ActivitySummary> {
       const SizedBox(height: S.x5),
       ..._definingObject(c, p),
       const SizedBox(height: S.x5),
-      SessionStats(r),
+      SessionStats(r, omit: _garminHeaderShows()),
       ..._garminEffectCard(c, p),
       // TS-09 — directly under the measurements, because that is what it is
       // being asked against, and directly where the answer lands: once rated,

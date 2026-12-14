@@ -111,6 +111,7 @@ const _mustStay = {
   // Tied to a sign-in, bridge or permission that is per install.
   'intervals_icu_auto_push', 'hue_room',
   'garmin_last_sync_ms', 'garmin_watch_model', 'garmin_last_sync_diag_json',
+  'garmin_detail_skipped_ids',
   'integration_weather_on', 'integration_calendar_on',
 };
 

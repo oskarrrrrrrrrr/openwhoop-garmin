@@ -61,7 +61,10 @@ const Map<String, (SliceKeep, String?, String)> kSliceTables = {
   'live_coverage': (SliceKeep.recent, 'end_ts', 'live-stream coverage intervals'),
   'device_coverage': (SliceKeep.recent, 'end_ts', 'per-device coverage intervals'),
   'workout_route': (SliceKeep.recent, 'ts_ms', 'GPS points'),
-  'garmin_activity_detail': (SliceKeep.recent, 'updated_at', 'Garmin workout series (route, pace, cadence)'),
+  // Keyed by IMPORT time, not activity time: after a backfill every track
+  // would count as recent. Garmin routes already ship through
+  // `workout_route`, sliced by the activity's own timestamps.
+  'garmin_activity_detail': (SliceKeep.none, null, 'Garmin workout series (route, pace, cadence)'),
   'live_workout_tally': (SliceKeep.recent, 'updated_ts', 'per-workout live heart-rate curves'),
   'compute_jobs': (SliceKeep.recent, 'updated_at', 'compute queue history'),
   'ecg_reading': (SliceKeep.recent, 'start_ts', 'ECG readings'),

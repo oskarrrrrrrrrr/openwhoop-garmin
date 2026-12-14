@@ -12329,6 +12329,8 @@ class LocalDb {
             final wid = w['workout_id'] as String;
             await txn.delete('workout_route',
                 where: 'session_id = ?', whereArgs: [wid]);
+            await txn.delete('garmin_activity_detail',
+                where: 'session_id = ?', whereArgs: [wid]);
             await txn.delete('workout_split',
                 where: 'session_id = ?', whereArgs: [wid]);
             await txn.delete('session_sensor',
@@ -12390,6 +12392,8 @@ class LocalDb {
           for (final w in linked) {
             final wid = w['workout_id'] as String;
             await txn.delete('workout_route',
+                where: 'session_id = ?', whereArgs: [wid]);
+            await txn.delete('garmin_activity_detail',
                 where: 'session_id = ?', whereArgs: [wid]);
             await txn.delete('workout_split',
                 where: 'session_id = ?', whereArgs: [wid]);
@@ -16763,6 +16767,9 @@ class LocalDb {
     String sessionId,
     GarminActivityDetail d,
   ) async {
+    // A detail without samples would mark the activity as fetched and stop
+    // it from ever being retried; it also must not replace a stored series.
+    if (d.samples.isEmpty) return;
     final db = await instance;
     final json = jsonEncode(d.toJson());
     final now = DateTime.now().millisecondsSinceEpoch;

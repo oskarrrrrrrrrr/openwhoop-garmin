@@ -1175,14 +1175,20 @@ class GarminConnectClient extends ChangeNotifier {
           if (det is Map<String, dynamic>) {
             hrSeries.addAll(_extractActivityHr(det));
           }
-          try {
-            activityDetails[actId] = GarminActivityDetail.fromGarmin(
-              activityId: actId,
-              listItem: act.cast<String, dynamic>(),
-              details: det is Map<String, dynamic> ? det : null,
-            );
-          } catch (e) {
-            partialErrors.add('activity_detail@$dayKey:parse');
+          // Only a detail with samples is kept: a failed or empty response
+          // must not mark the activity as fetched (it is retried next sync)
+          // nor replace a stored series.
+          if (det is Map<String, dynamic>) {
+            try {
+              final d = GarminActivityDetail.fromGarmin(
+                activityId: actId,
+                listItem: act.cast<String, dynamic>(),
+                details: det,
+              );
+              if (d.samples.isNotEmpty) activityDetails[actId] = d;
+            } catch (e) {
+              partialErrors.add('activity_detail@$dayKey:parse');
+            }
           }
         }
         workoutsFetched++;

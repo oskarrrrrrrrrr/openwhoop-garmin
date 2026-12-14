@@ -25,7 +25,7 @@ class GarminActivitySample {
   final double? lng;
   final double? speedMps;
   final double? elevationM;
-  final double? cadence; // steps (run) or rpm (bike) per minute, as Garmin sends it
+  final double? cadence; // steps/min, both feet (run) or rpm (bike)
   final double? hr;
   final double? distanceM; // cumulative, when Garmin sends it
 
@@ -215,10 +215,13 @@ List<GarminActivitySample> parseGarminDetailSamples(
     'elevation',
     'directenhancedelevation',
   ]);
-  final cadI = first(const [
-    'directruncadence',
+  // Running cadence: Garmin Connect shows steps per minute for BOTH feet
+  // (`directDoubleCadence`, ~170). `directRunCadence` is one foot (~85), so
+  // it is only a fallback, doubled. Bike/swim cadence is taken as sent.
+  final dblCadI = idx['directdoublecadence'];
+  final runCadI = idx['directruncadence'];
+  final otherCadI = first(const [
     'directbikecadence',
-    'directdoublecadence',
     'directswimcadence',
     'cadence',
   ]);
@@ -242,7 +245,13 @@ List<GarminActivitySample> parseGarminDetailSamples(
     }
     final spd = at(vals, spdI);
     final ele = at(vals, eleI);
-    final cad = at(vals, cadI);
+    final dbl = at(vals, dblCadI);
+    final run = at(vals, runCadI);
+    final cad = (dbl != null && dbl > 0)
+        ? dbl
+        : (run != null && run > 0)
+        ? run * 2
+        : at(vals, otherCadI);
     final hr = at(vals, hrI);
     final dist = at(vals, distI);
     out.add(

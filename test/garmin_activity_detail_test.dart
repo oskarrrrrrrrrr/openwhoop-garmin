@@ -74,11 +74,57 @@ void main() {
       expect(s.lng, 20.0);
       expect(s.speedMps, 2.5);
       expect(s.elevationM, 100.0);
-      expect(s.cadence, 80);
+      // Single-foot run cadence is doubled to Garmin Connect's steps/min.
+      expect(s.cadence, 160);
       expect(s.hr, 120);
       expect(s.paceSecPerKm, closeTo(1000 / 2.5, 1e-9));
       expect(d.hasGps, isTrue);
       expect(d.hasPace && d.hasElevation && d.hasHr && d.hasCadence, isTrue);
+    });
+
+    test('run cadence prefers directDoubleCadence over directRunCadence', () {
+      Map<String, dynamic> payload(List<Object?> dbl) => {
+        'metricDescriptors': [
+          {'metricsIndex': 0, 'key': 'directTimestamp'},
+          {'metricsIndex': 1, 'key': 'directRunCadence'},
+          {'metricsIndex': 2, 'key': 'directDoubleCadence'},
+        ],
+        'activityDetailMetrics': [
+          for (var r = 0; r < dbl.length; r++)
+            {
+              'metrics': [_t0 + r * 1000, 85.0, dbl[r]],
+            },
+        ],
+      };
+      final both = GarminActivityDetail.fromGarmin(
+        activityId: '7',
+        details: payload([171.0, 172.0]),
+      );
+      expect([for (final s in both.samples) s.cadence], [171.0, 172.0]);
+      // A row whose double cadence is missing falls back to 2 × run cadence.
+      final gap = GarminActivityDetail.fromGarmin(
+        activityId: '7',
+        details: payload([171.0, null]),
+      );
+      expect([for (final s in gap.samples) s.cadence], [171.0, 170.0]);
+    });
+
+    test('bike cadence is kept as rpm', () {
+      final d = GarminActivityDetail.fromGarmin(
+        activityId: '8',
+        details: {
+          'metricDescriptors': [
+            {'metricsIndex': 0, 'key': 'directTimestamp'},
+            {'metricsIndex': 1, 'key': 'directBikeCadence'},
+          ],
+          'activityDetailMetrics': [
+            {
+              'metrics': [_t0, 90.0],
+            },
+          ],
+        },
+      );
+      expect(d.samples.single.cadence, 90.0);
     });
 
     test('pace is null below the moving threshold', () {
