@@ -143,6 +143,7 @@ Abnahmekriterien:
 4. Morgendliche Push-Meldung nur beim Wechsel auf **Rot**, nicht täglich. Gelb erscheint nur in der App und ist weich formuliert („Körper unter Last, beobachten“). Grund: In der Validierung (PS-06) liegt Gelb kaum über Zufall, Rot klar darüber.
 5. Rückblick auf die eigene Garmin-Historie über ein Replay-Werkzeug: Wie oft und wann hätte die Ampel ausgelöst, und passt das zum Journal? Das Ergebnis steht im Report, nur aggregiert, ohne Rohwerte.
 6. Widget-Tests für Karte und Detailseite (de/en, große Schrift, hell/dunkel). Auf dem iPhone geprüft.
+7. Eine Quelle für das Urteil. Die Ampel der Engine wird pro Tag als eigene Reihe gespeichert, und die Monats- und Jahresübersichten zählen sie statt `illness_state`. `illness_state`, `anomaly_flag` und `temp_illness_flag` bleiben Eingangswerte. Ein Temperaturanstieg in der Lutealphase (`temp_illness_flag = -1`) geht als Störfaktor an die Engine.
 
 ### PS-04 · Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich
 Prio P1 · Aufwand M · Abhängig von: – · Status: offen · Bahn B
