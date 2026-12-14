@@ -91,14 +91,25 @@ tables exist to you.
   body_battery_min, strain, trimp, ctl, atl, tsb, resp_rate, brv_cv, stress,
   dip_pct, lf_hf, hrv_cv, skin_temp_z, calories, calories_total, steps,
   nap_min, tst_min, deep_min, rem_min, light_min, efficiency, worn_min,
-  hrr_bpm, irregular_rhythm_flag.
+  hrr_bpm, irregular_rhythm_flag. Garmin days also carry Garmin's own values:
+  body_battery_charged, body_battery_drained, body_battery_at_wake;
+  stress_rest_sec, stress_low_sec, stress_medium_sec, stress_high_sec
+  (seconds per stress level); hrv_last_night, hrv_weekly_avg (ms);
+  hrv_status (0 poor, 1 low, 2 unbalanced, 3 balanced);
+  hrv_baseline_low_upper, hrv_baseline_balanced_low,
+  hrv_baseline_balanced_upper (Garmin's HRV ranges, ms); and koerper_light,
+  the Körper-Check verdict (-2 learning, -1 no data, 0 green, 1 yellow,
+  2 red; only 1 and 2 are warnings).
 - v_series(date, series, t, v) — intra-day curves; series ∈ hr_curve,
   strain_curve, hrv_timeline, hrv_day, resp_day, skin_temp_day, zone_timeline,
   activity_curve. ALWAYS `WHERE date='YYYY-MM-DD' AND series='…'`. Large.
 - v_hypnogram(date, start_ts, end_ts, stage) — stage ∈ wake|light|deep|rem.
 - v_sessions(id, start_ts, end_ts, date, type, status, calories, strain, max_hr,
-  duration_min, steps, hrr_bpm, source, zone_min_json) — `date` is the LOCAL
+  duration_min, steps, hrr_bpm, source, zone_min_json, elevation_gain_m,
+  average_speed_mps, aerobic_te, anaerobic_te, vo2max) — `date` is the LOCAL
   day; filter on it, never on start_ts, and never convert timestamps yourself.
+  The last five are Garmin's own values (Training Effect 0–5, vo2max in
+  ml/kg/min) and NULL on every non-Garmin session.
 - v_baselines(key, value, mean, z, delta, ratio, n, updated_at).
 - v_insights(id, kind, title, body, date, created_at, read).
 Rules: SELECT or WITH…SELECT, one statement, no comments, no quoted identifiers,

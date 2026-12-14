@@ -6404,6 +6404,16 @@ class LocalDb {
     // route split — see `_submaxVo2maxFromSplits` in local_repository_impl.
     // ESTIMATE tier always; absent (NULL) is the honest default, not 0.
     await _addColumnIfMissing(db, 'sessions', 'vo2max_estimate', 'REAL');
+    // Garmin's own activity extras (PS-01/PS-12), written by the Garmin
+    // ingest only: elevation gain (m), average speed (m/s), aerobic and
+    // anaerobic Training Effect (0..5) and Garmin's VO2max (ml/kg/min) as
+    // recorded with the activity. Additive + nullable, NULL for every other
+    // session. The activity NAME is never stored (it reveals the home city).
+    await _addColumnIfMissing(db, 'sessions', 'elevation_gain_m', 'REAL');
+    await _addColumnIfMissing(db, 'sessions', 'average_speed_mps', 'REAL');
+    await _addColumnIfMissing(db, 'sessions', 'aerobic_te', 'REAL');
+    await _addColumnIfMissing(db, 'sessions', 'anaerobic_te', 'REAL');
+    await _addColumnIfMissing(db, 'sessions', 'garmin_vo2max', 'REAL');
     // v43 (TS-09) — SESSION RPE. A SELF-REPORT, and labelled as one everywhere
     // it is ever shown. It exists to score the sessions heart rate cannot see
     // (lifting, climbing, anything intermittent) and its real value is the
@@ -6723,7 +6733,9 @@ class LocalDb {
              CASE WHEN m.session_id IS NULL THEN hrr_bpm END AS hrr_bpm,
              source,
              CASE WHEN m.session_id IS NULL THEN zone_min_json END
-               AS zone_min_json
+               AS zone_min_json,
+             elevation_gain_m, average_speed_mps, aerobic_te, anaerobic_te,
+             garmin_vo2max AS vo2max
       FROM sessions
       LEFT JOIN session_score_mask m ON m.session_id = sessions.id
       WHERE private = 0 AND sessions.id NOT IN (${WorkoutLinks.logIdsSql})

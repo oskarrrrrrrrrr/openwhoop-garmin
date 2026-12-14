@@ -780,6 +780,12 @@ class GarminIngest {
       bodyBatteryMin: fresh.bodyBatteryMin ?? old.bodyBatteryMin,
       bodyBatteryMax: fresh.bodyBatteryMax ?? old.bodyBatteryMax,
       steps: fresh.steps ?? old.steps,
+      // Field-wise: the fresh sync wins, its gaps are filled from the cache.
+      hrvDetails: fresh.hrvDetails?.mergedWith(old.hrvDetails) ?? old.hrvDetails,
+      sleepDetails:
+          fresh.sleepDetails?.mergedWith(old.sleepDetails) ?? old.sleepDetails,
+      dailyDetails:
+          fresh.dailyDetails?.mergedWith(old.dailyDetails) ?? old.dailyDetails,
       sleep: (fresh.sleep?.effectiveSleepSec ?? 0) > 0
           ? fresh.sleep
           : old.sleep,
@@ -824,6 +830,15 @@ class GarminIngest {
           distanceMeters: w.distanceMeters ?? prev.distanceMeters,
           avgHr: w.avgHr ?? prev.avgHr,
           maxHr: w.maxHr ?? prev.maxHr,
+          // In memory only: the name is never cached or stored.
+          activityName: w.activityName ?? prev.activityName,
+          elevationGainM: w.elevationGainM ?? prev.elevationGainM,
+          averageSpeedMps: w.averageSpeedMps ?? prev.averageSpeedMps,
+          aerobicTrainingEffect:
+              w.aerobicTrainingEffect ?? prev.aerobicTrainingEffect,
+          anaerobicTrainingEffect:
+              w.anaerobicTrainingEffect ?? prev.anaerobicTrainingEffect,
+          vo2MaxValue: w.vo2MaxValue ?? prev.vo2MaxValue,
         );
       }
     }
@@ -972,6 +987,28 @@ class GarminIngest {
     putSeries('garmin_training_readiness', garminTr);
     putSeries('body_battery_max', input.bodyBatteryMax);
     putSeries('body_battery_min', input.bodyBatteryMin);
+    // Garmin's own detail readings for the Today cards (PS-05), keys as in
+    // `GarminTodayKeys`. All of them are Garmin's values passed through, not
+    // computed here, so they follow the raw-reading rule: written only when
+    // present, never cleared by a sync that lacks them (see
+    // [garminDetailSeriesKeys]). The de-duplicated groups come from [eval].
+    final daily = eval.dailyDetails;
+    putSeries('body_battery_charged', daily?.bodyBatteryCharged);
+    putSeries('body_battery_drained', daily?.bodyBatteryDrained);
+    putSeries('body_battery_at_wake', daily?.bodyBatteryAtWake);
+    putSeries('stress_rest_sec', daily?.stressRestSec?.toDouble());
+    putSeries('stress_low_sec', daily?.stressLowSec?.toDouble());
+    putSeries('stress_medium_sec', daily?.stressMediumSec?.toDouble());
+    putSeries('stress_high_sec', daily?.stressHighSec?.toDouble());
+    final hrvD = eval.hrvDetails;
+    // Garmin's `lastNightAvg` as reported, not the derived `rmssd` fallback.
+    putSeries('hrv_last_night', input.hrvNightlyMs);
+    putSeries('hrv_weekly_avg', hrvD?.weeklyAvgMs);
+    // poor 0, low 1, unbalanced 2, balanced 3 (analytics `statusCode`).
+    putSeries('hrv_status', hrvD?.statusCode?.toDouble());
+    putSeries('hrv_baseline_low_upper', hrvD?.baselineLowUpperMs);
+    putSeries('hrv_baseline_balanced_low', hrvD?.baselineBalancedLowMs);
+    putSeries('hrv_baseline_balanced_upper', hrvD?.baselineBalancedUpperMs);
     // Evaluations the analytics already computes for every day (PS-01). The
     // early-warning, Today cards and rollups read them from here. A check
     // that had no baseline yet writes nothing, so "not evaluated" never reads
@@ -1118,6 +1155,27 @@ class GarminIngest {
     'strain_target_max',
   };
 
+  /// Garmin detail readings written for the Today cards and Trends (PS-05).
+  /// Deliberately NOT in [garminEvalSeriesKeys]: each is Garmin's own value
+  /// (including `hrv_status` and the baseline edges, which Garmin computes,
+  /// not this app), so an incremental sync whose payload lacks one must not
+  /// erase the stored reading. None of them is derived here.
+  static const Set<String> garminDetailSeriesKeys = {
+    'body_battery_charged',
+    'body_battery_drained',
+    'body_battery_at_wake',
+    'stress_rest_sec',
+    'stress_low_sec',
+    'stress_medium_sec',
+    'stress_high_sec',
+    'hrv_last_night',
+    'hrv_weekly_avg',
+    'hrv_status',
+    'hrv_baseline_low_upper',
+    'hrv_baseline_balanced_low',
+    'hrv_baseline_balanced_upper',
+  };
+
   /// Stored `illness_state`: green 0, yellow 1, red 2. Explicit, so a
   /// reordered enum upstream cannot shift what a stored row means.
   @visibleForTesting
@@ -1138,9 +1196,10 @@ class GarminIngest {
     KoerperLight.red => 2.0,
   };
 
-  /// Körper-Check nights for [days]. Garmin's day summary carries no
-  /// overnight Body Battery charge or sleep-only stress, so those support
-  /// signals stay empty (see [KoerperNight.fromGarminDay]).
+  /// Körper-Check nights for [days]. The Body Battery and sleep-stress
+  /// support signals come from the sleep details when Garmin sent them and
+  /// stay empty otherwise; all-day values never stand in (see
+  /// [KoerperNight.fromGarminDay]).
   ///
   /// The luteal-phase temperature flag (`temp_illness_flag = -1`) is not
   /// passed: the engine has no confounder for it yet (no `KoerperCause`).
@@ -1193,6 +1252,12 @@ class GarminIngest {
     final mergedMaxHr = newMaxHr ?? (existing?['max_hr'] as num?)?.toInt();
     final mergedCalories =
         newCalories ?? (existing?['calories'] as num?)?.toDouble();
+    // Garmin's activity extras (PS-01/PS-12), one column each. A re-sync
+    // without them keeps the stored value. Never the activity name.
+    final extras = <String, double?>{
+      for (final e in garminSessionExtraColumns(w, raw).entries)
+        e.key: e.value ?? (existing?[e.key] as num?)?.toDouble(),
+    };
 
     if (existing != null &&
         existing['start_ts'] == startSec &&
@@ -1202,7 +1267,8 @@ class GarminIngest {
         existing['duration_min'] == newDurationMin &&
         existing['avg_hr'] == mergedAvgHr &&
         existing['max_hr'] == mergedMaxHr &&
-        existing['zone_min_json'] == mergedZoneJson) {
+        existing['zone_min_json'] == mergedZoneJson &&
+        extras.entries.every((e) => existing[e.key] == e.value)) {
       return false;
     }
 
@@ -1220,12 +1286,28 @@ class GarminIngest {
       'duration_min': newDurationMin,
       if (w.hrRecovery.value != null) 'hrr_bpm': w.hrRecovery.value!.dropBpm,
       if (mergedZoneJson != null) 'zone_min_json': mergedZoneJson,
+      for (final e in extras.entries) e.key: ?e.value,
       'created_at':
           (existing?['created_at'] as num?)?.toInt() ??
           DateTime.now().millisecondsSinceEpoch,
     });
     return true;
   }
+
+  /// `sessions` columns for Garmin's activity extras, from the evaluated
+  /// summary [w] or, failing that, the raw workout [raw]. Implausible values
+  /// were already dropped by the analytics parser.
+  @visibleForTesting
+  static Map<String, double?> garminSessionExtraColumns(
+    GarminWorkoutSummary w,
+    GarminWorkoutInput? raw,
+  ) => {
+    'elevation_gain_m': w.elevationGainM ?? raw?.elevationGainM,
+    'average_speed_mps': w.averageSpeedMps ?? raw?.averageSpeedMps,
+    'aerobic_te': w.aerobicTrainingEffect ?? raw?.aerobicTrainingEffect,
+    'anaerobic_te': w.anaerobicTrainingEffect ?? raw?.anaerobicTrainingEffect,
+    'garmin_vo2max': w.vo2MaxValue ?? raw?.vo2MaxValue,
+  };
 
   static Future<void> clearHistory() async {
     try {
@@ -1400,6 +1482,9 @@ class GarminIngest {
     'bb_min': ?d.bodyBatteryMin,
     'bb_max': ?d.bodyBatteryMax,
     'steps': ?d.steps,
+    'hrv_details': ?d.hrvDetails?.toJson(),
+    'sleep_details': ?d.sleepDetails?.toJson(),
+    'daily_details': ?d.dailyDetails?.toJson(),
     'hr': _points(d.hrSeries),
     'hrv5': _points(d.hrv5MinSeries),
     'temp': _points(d.skinTempSeriesC),
@@ -1422,6 +1507,12 @@ class GarminIngest {
           'distance': ?w.distanceMeters,
           'avg': ?w.avgHr,
           'max': ?w.maxHr,
+          // Never `activityName`: Garmin's auto-names reveal the home city.
+          'elev_gain_m': ?w.elevationGainM,
+          'avg_speed_mps': ?w.averageSpeedMps,
+          'aero_te': ?w.aerobicTrainingEffect,
+          'anaero_te': ?w.anaerobicTrainingEffect,
+          'vo2max': ?w.vo2MaxValue,
         },
     ],
   };
@@ -1482,6 +1573,9 @@ class GarminIngest {
       bodyBatteryMin: (m['bb_min'] as num?)?.toDouble(),
       bodyBatteryMax: (m['bb_max'] as num?)?.toDouble(),
       steps: (m['steps'] as num?)?.toInt(),
+      hrvDetails: GarminHrvDetails.fromJson(m['hrv_details'] as Map?),
+      sleepDetails: GarminSleepDetails.fromJson(m['sleep_details'] as Map?),
+      dailyDetails: GarminDailyDetails.fromJson(m['daily_details'] as Map?),
       hrSeries: _readPoints(m['hr']),
       hrv5MinSeries: _readPoints(m['hrv5']),
       skinTempSeriesC: _readPoints(m['temp']),
@@ -1508,6 +1602,11 @@ class GarminIngest {
             distanceMeters: w['distance'],
             avgHr: w['avg'],
             maxHr: w['max'],
+            elevationGainM: (w['elev_gain_m'] as num?)?.toDouble(),
+            averageSpeedMps: (w['avg_speed_mps'] as num?)?.toDouble(),
+            aerobicTrainingEffect: (w['aero_te'] as num?)?.toDouble(),
+            anaerobicTrainingEffect: (w['anaero_te'] as num?)?.toDouble(),
+            vo2MaxValue: (w['vo2max'] as num?)?.toDouble(),
           ),
       ],
     );
