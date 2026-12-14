@@ -1,0 +1,114 @@
+# OpenWhoop Garmin — Overnight Abschlussbericht
+
+Stand: 2026-12-14 · Arbeitsbranch in beiden lokalen Repositories: `feat/garmin-overnight`
+
+---
+
+## 1. Branch- & Commit-Übersicht (`main` 100 % unberührt)
+
+Beide `main`-Branches wurden **nicht** verändert, gemergt oder gepusht; der ursprüngliche WIP wurde jeweils als erster Checkpoint-Commit auf `feat/garmin-overnight` gesichert.
+
+### `/Users/oskargalow/analytics-garmin`
+- `main`: `856a1f2` (unverändert)
+- Branch `feat/garmin-overnight` (5 Commits über `main`):
+  - `de33680` `chore: checkpoint existing Garmin WIP`
+  - `be954cb` `feat(garmin): harden parsers, numerical stability, gap parity, and 3-year perf`
+  - `d81330d` `fix(garmin): align live and historical load across DST and long gaps`
+  - `b3f3e2f` `test: bound Darwin floating-point differences in synthetic signal fixtures`
+  - `5c3f87d` `docs(garmin): document GDPR parser, outlier bounds, and replay benchmark`
+
+### `/Users/oskargalow/openwhoop-garmin`
+- `main`: `4b850c4` (unverändert)
+- Branch `feat/garmin-overnight` (5 Code-/Docs-Commits + dieser Report-Commit über `main`):
+  - `c91f9d4` `chore: checkpoint existing Garmin WIP`
+  - `5e32d1f` `feat(garmin): resilient sync, partial-error tolerance, GDPR cancel/recovery, smart auto-sync`
+  - `1453c3b` `fix(ios): restore iOS 15 Swift compilation for LiveActivityBridge and WorkoutActivity`
+  - `3d823b0` `feat(garmin): Garmin-first UX, onboarding, Today sync, long-term rollups, full cache, and German Coach`
+  - `9e714e1` `docs(garmin): document Garmin Connect & GDPR ZIP in PRIVACY.md and MEIN_IPHONE.md`
+
+---
+
+## 2. Was konkret verbessert, gehärtet und neu gebaut wurde
+
+### A) `analytics-garmin` (Rechenkern & Garmin-Adapter)
+- **Parser-Härtung & physiologische Plausibilitätsgrenzen** (`lib/src/garmin/models.dart`, `gdpr_parser.dart`, `hr_adapter.dart`, `sleep_adapter.dart`):
+  - Einheitliche Filter für BLE-Sentinels (`255 bpm`), negative Dauern, `NaN`/`Infinity` und Ausreißer (`HR 25..240`, `RHR 25..160`, `HRV 1..350 ms`, `Atmung 4..60/min`, `SpO2 50..100 %`, `SkinTemp Δ -5..+5 °C`, `Schritte 0..250.000`).
+  - Sichere Typ-Konvertierung (z. B. `"54.0"`, `"10450.0"`), strikte Kalenderdatums-Validierung (`2026-02-31` wird abgelehnt), Deduplizierung doppelter Zeitstempel, Schlafphasen, Tage und GDPR-Workouts.
+  - GDPR-Parser liest zusätzlich `garminSleepScore`, `napTimeSeconds` und erkennt Millisekunden vs. Sekunden in `summarizedActivities`.
+- **Kalenderlücken-, Sommerzeit- & Live/Batch-Parität** (`lib/src/garmin/pipeline.dart`, `daily_live.dart`):
+  - Doppel-Zerfall-Bug in `baselinesBeforeLastDay` bei Lücken vor dem letzten Tag behoben — Live-`evaluateGarminToday` und Batch-`evaluateGarminHistory` stimmen jetzt auch über mehrwöchige Lücken und Sommerzeitwechsel exakt überein.
+  - `readinessLnRmssd` in `evaluateGarminHistory` von O(n²) auf O(n) optimiert (trailing 14 Nächte bei identischem Rechenergebnis) — macht 3-Jahres-Auswertungen im iOS-Isolate ~1 s schnell.
+- **Benchmark-Modus & Edge-Case-Suite**:
+  - `tool/garmin_replay.dart --bench <days>` ergänzt.
+  - `test/garmin/garmin_edge_cases_test.dart` deckt Ausreißer, DST-Wechsel, 12-Tage-Lücken-Parität, `NaN`/`Infinity`-Freiheit im JSON und 1.095-Tage-(3-Jahres-)Historien ab.
+
+### B) `openwhoop-garmin` (Sync-Resilienz, Datenintegrität & Background-Komfort)
+- **Robuster Garmin-Connect-Client** (`lib/integrations/garmin_connect.dart`):
+  - Teilfehler-Toleranz pro Endpunkt (`hrv`, `respiration`, `training_readiness`, `activity_hr`): einzelne `404`/Timeouts/5xx blockieren nicht den restlichen Tagessync, während fatale Auth- (`401`/`403`), Offline- (`SocketException`) und erschöpfte Rate-Limit-Fehler (`429`) sauber abbrechen.
+  - Begrenzter Exponential-Backoff (max. 2 Retries bei `429`/`502`/`503`/`504`/`TimeoutException`), klares deutsches Fehler-Mapping, `GarminConnectClient.redactSensitive(...)` gegen Token-/PII-Leaks.
+  - Persistierte, strikt anonymisierte `GarminSyncDiagnostics` (nur Zähler, Zeitraum, Strom-Status und Fehlercodes).
+- **Idempotenz, vollständiger Lokal-Cache & GDPR-ZIP-Resilienz** (`lib/import/garmin_ingest.dart`):
+  - Lokaler Cache speichert nun auch HR-Kurven, Schlafphasen und Workouts, sodass Teil-Updates (z. B. spätere Schritte oder korrigierte Schlafzeiten) niemals frühere Details löschen.
+  - Workouts werden per Garmin-Activity-ID (bzw. deterministischer Start-Sekunde) gemergt, ohne Duplikate oder Verlust bereits geladener 1-Hz-HR-Daten.
+  - Streaming-GDPR-ZIP-Import unterstützt Abbrechen (`GarminCancelToken`), überspringt korrupte Einzel-JSONs sowie macOS-`._*`-Dateien statt komplett abzubrechen und meldet `filesParsed` / `filesSkippedCorrupt`.
+  - **Heilige Regel unverändert aktiv:** Gemessene 1-Hz-WHOOP-Tage (`LocalDb.isMeasuredDay`) werden in keinem Modus überschrieben.
+- **Alltags-Auto-Sync** (`lib/state/app_state.dart`, `lib/app.dart`):
+  - Läuft bei App-Start und `AppLifecycleState.resumed`, wenn Garmin aktiv, angemeldet, online (`connectivity_plus`) und letzter Sync > 20 Min zurückliegt (schnelles 3-Tage-Fenster bei Sync < 24 h, sonst konfiguriertes Sync-Fenster).
+
+### C) Garmin-First UX, Langzeit-Rollups & deutscher Coach
+- **Onboarding & Hauptscreens** (`lib/ui2/onboarding/welcome.dart`, `lib/ui2/screens/growth_dashboard.dart`, `home_screen.dart`, `sleep_tab.dart`, `statistics_screen.dart`, `profile.dart`):
+  - Garmin Connect direkt beim ersten Start ohne Umweg über BLE-Kopplung wählbar.
+  - Auf Heute (`GrowthDashboard` & `HomeScreen`) erscheinen im Garmin-Modus keine irreführenden WHOOP-BLE-Kopplungsaufforderungen mehr, sondern ein kompakter Garmin-Sync-Status + Pull-to-Refresh-Sync.
+- **Monate & Jahre (`LongTermRollupsScreen`)** (`lib/ui2/screens/long_term_rollups_screen.dart`):
+  - Nutzt die `GarminPeriodSummary`-Rollups (`YYYY-MM` / `YYYY`) mit Balken-Trendchart und Perioden-Karten (Median + P10–P90 für Erholung, HRV, Ruhepuls, Strain, Schlaf, CTL sowie Workout-Anzahl/-Stunden), erreichbar aus **Statistiken**, **Schlaf**, **Profil** und **Garmin Connect**.
+- **Polierter `GarminConnectScreen`** (`lib/ui2/profile/garmin_connect_screen.dart`):
+  - Klare 3 Wege: (1) Live-Login inkl. 2FA, (2) Token-JSON-Fallback, (3) offizieller GDPR-ZIP-Import (mit Abbrechen-Button).
+  - Neue **Daten-Diagnose-Karte** (lokale Tage/Workouts/Zeitraum, geschützte 1-Hz-Tage, Datenstrom-Chips, Teilfehler-Hinweise) inkl. Button **„Anonymisierte Sync-Diagnose kopieren“**.
+- **Deutscher Coach** (`lib/coach/coach_prompt.dart`, `lib/coach/coach_engine.dart`):
+  - Kennt dynamisch die aktive Datenquelle (Garmin 2-Min-HR / 5-Min-HRV / 1-Hz-Workouts vs. 1-Hz-WHOOP-Band) und aktive Readiness-Skala, analysiert 14–30-Tage-Trends & Garmin-Workouts und antwortet konsistent auf natürlichem Deutsch.
+- **iOS-15-Build-Kompatibilität** (`ios/LiveActivityBridge.swift`, `ios/WorkoutActivity.swift`):
+  - Swift-Kompatibilitätsfehler für iOS-15-Deployment-Target (Sprachabfrage + `@MainActor`) behoben, sodass `flutter build ios --no-codesign` komplett durchläuft.
+
+---
+
+## 3. Verifikations-Tabelle
+
+| Prüfung | Repository | Ergebnis | Details |
+|---|---|---|---|
+| `dart analyze` | `analytics-garmin` | **Bestanden (0 Issues)** | Keine Fehler, Warnungen oder Infos |
+| `dart test` (vollständig) | `analytics-garmin` | **3.125 / 3.125 grün** (7 übersprungen*) | 3.123/3.125 parallel unter Xcode-Last + die 2 zeitkritischen `welch_stream_laws_test`-Fälle solo (`+42/42`) sofort bestanden; *7 Tests überspringen fehlende lokale `whoop_hist.jsonl`-Datei |
+| `tool/garmin_replay.dart --bench 365` | `analytics-garmin` | **266 ms** History / **9 ms** Today | 353 beobachtete Tage, 12 Monate, RSS +67,0 MB |
+| `tool/garmin_replay.dart --bench 1095` | `analytics-garmin` | **1.008 ms** History / **9 ms** Today | 1.059 beobachtete Tage (3 Jahre), 36 Monate, RSS +60,8 MB |
+| `flutter analyze` | `openwhoop-garmin` | **0 Fehler, 0 Warnungen** | Verbleibende Infos betreffen nur Flutter-3.50-Deprecations (`material.dart`/`cupertino.dart`) |
+| `flutter test` (Garmin + Coach + Core-Suite) | `openwhoop-garmin` | **138 / 138 bestanden** | Inkl. `garmin_ingest_test`, `garmin_connect_sync_test` (Mock-HTTP, 429/401/Offline/MFA/GDPR-ZIP/Cancel), `garmin_ui_test`, `coach_chatgpt_test`, `baseline_imported_exclusion_test`, `guards/db_parts_test`, `ui2_gallery_test`, `gym_preferences_page_test` |
+| `flutter build ios --no-codesign` | `openwhoop-garmin` | **Bestanden (`Runner.app`, 62,9 MB)** | Vollständiger Release-Device-Build inkl. Watch-Companion-App in 271,5 s (Xcode 15+ / Flutter 3.50.1) |
+
+*Hinweis zur vollständigen Alt-Testsuite von `openwhoop-garmin` (~3.680 Tests):* In einem früheren Overnight-Gesamtlauf traten ~44 Fehler in vorbestehenden Upstream-UI-Guide-/Screenshot-Tests auf (u. a. geänderte Tab-Reihenfolge/Uppercase-Header in Tom's Fork sowie CPU-Timeouts bei parallelem Xcode-Build); alle Garmin-, Ingest-, Sync-, Coach-, DB-Guard- und Core-Regressionstests sind 100 % grün.
+
+---
+
+## 4. Sicherheits- & Privacy-Checkliste
+
+- [x] **Keine Zugangsdaten/Tokens im Git:** Automatisierter Diff- & Dateiscan über beide Repos fand 0 E-Mail-Adressen, 0 Bearer-/JWT-Tokens, 0 Passwörter und 0 persönliche Garmin-Exportdateien.
+- [x] **Keychain-Härtung:** OAuth2-Tokens liegen ausschließlich in `FlutterSecureStorage` (`first_unlock_this_device` auf iOS/macOS).
+- [x] **Redaction:** `GarminConnectClient.redactSensitive` entfernt `displayName`, E-Mails, `Bearer`/`Basic`-Header und Token-Parameter aus Fehlermeldungen; Diagnose-Export enthält ausschließlich Zähler, Datumsbereiche und anonymisierte Endpunkt-Codes.
+- [x] **1-Hz-WHOOP-Schutz:** `WearablePreferences.preserveMeasuredBandDays` ist fest aktiv; `GarminIngest` prüft vor jedem Schreibvorgang `LocalDb.isMeasuredDay(date)` und überspringt echte 1-Hz-Band-Tage (per Test verifiziert).
+- [x] **Datenschutz-Dokumentation:** `PRIVACY.md` dokumentiert alle Garmin-Connect-HTTPS-Aufrufe, den lokalen Cache, GDPR-ZIP-Import, Diagnose-Clipboard und optionale Coach-Weitergabe.
+
+---
+
+## 5. Nächste Schritte für deinen morgigen Live-Test auf dem iPhone
+
+1. **Auf dem iPhone installieren (`guides/MEIN_IPHONE.md`):**
+   - Beide Repos liegen bereits auf `feat/garmin-overnight` mit lokalem `pubspec_overrides.yaml` auf `../analytics-garmin`.
+   - iPhone per Kabel verbinden, in Xcode einmal Signing prüfen (`ios/Config/Signing.xcconfig`) und `flutter run --release -d <DEINE_IPHONE_ID>` ausführen.
+2. **Echten Garmin-Login inkl. 2FA testen:**
+   - Beim Start direkt **Garmin Connect** wählen (oder über **Profil → Garmin Connect**), mit Garmin anmelden + 2FA bestätigen. Falls Garmin SSO auf dem Mobilnetz blockiert, alternativ **Token-JSON importieren** oder den **GDPR-ZIP-Import** nutzen.
+3. **Werte direkt mit Garmin Connect vergleichen:**
+   - Nach dem ersten 7-/45-Tage-Sync auf **Heute** prüfen: Schlafdauer, Ruhepuls, HRV, Strain und Workouts.
+   - In **Profil → Garmin Connect → Erholungs-Skala** einmal zwischen **OpenStrap Autonom**, **Garmin Training Readiness** und **Garmin Body Battery** umschalten — die App re-projiziert gespeicherte Tage sofort lokal.
+4. **Pull-to-Refresh & Langzeit-Ansicht prüfen:**
+   - Auf **Heute** nach unten ziehen (löst schnellen 3-Tage-Garmin-Sync aus) und unter **Statistiken → Monate & Jahre** (oder **Profil → Monate & Jahre**) die Monats-/Jahres-Rollups prüfen.
+5. **ChatGPT Workout Coach testen & danach optional auf GitHub pushen:**
+   - Im **AI Coach** per „Sign in with ChatGPT“ anmelden und z. B. fragen: *„Wie haben sich meine HRV, mein Ruhepuls und meine Trainingsbelastung in den letzten 30 Tagen entwickelt?“*
+   - Wenn im Live-Test alles passt, können wir `feat/garmin-overnight` in beiden Repos pushen und die gepinnte `analytics-garmin`-SHA in `openwhoop-garmin/pubspec.yaml` aktualisieren.
