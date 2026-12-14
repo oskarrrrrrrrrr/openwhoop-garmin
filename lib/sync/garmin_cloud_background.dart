@@ -12,9 +12,12 @@ import 'package:flutter/foundation.dart';
 
 import '../compute/derivation_engine.dart';
 import '../compute/profile.dart';
+import '../data/local_repository.dart';
+import '../data/local_repository_impl.dart';
 import '../import/garmin_ingest.dart';
 import '../integrations/garmin_connect.dart';
 import '../state/wearable_preferences.dart';
+import 'garmin_post_sync.dart';
 import 'reset_gate.dart';
 
 /// Minimum gap between two background pulls. Garmin rarely has anything new
@@ -52,6 +55,11 @@ class GarminCloudSync {
   }
 
   static void unlock() => _inFlight = false;
+
+  /// The read seam a background wake hands the widget refresh (no AppState).
+  @visibleForTesting
+  static LocalRepository Function(Profile profile) repoFor = (profile) =>
+      LocalRepositoryImpl(getProfileMap: () => profile.toMap());
 
   /// Called after a background pull wrote days, so a live UI can reload.
   static VoidCallback? onBackgroundSynced;
@@ -106,6 +114,10 @@ class GarminCloudSync {
           );
           onBackgroundSynced?.call();
         }
+        // The night landed without the app open: widget + "recovery ready"
+        // push now, not at the next foreground (no derive pass carries them
+        // for a Garmin day). Same guard as the foreground path.
+        await GarminPostSync.afterSync(res, repo: repoFor(profile));
         debugPrint('[garmin-bg] wrote ${res.daysWritten} day(s)');
         return res;
       } finally {
