@@ -35,6 +35,37 @@ import '../compute/profile.dart';
 import '../data/db.dart';
 import '../state/wearable_preferences.dart';
 
+class GarminCancelToken {
+  bool _cancelled = false;
+  bool get isCancelled => _cancelled;
+  void cancel() => _cancelled = true;
+}
+
+class GarminLocalStats {
+  final int garminDays;
+  final int bandDays;
+  final int garminWorkouts;
+  final String? earliestDate;
+  final String? latestDate;
+  final int monthsCovered;
+  final int yearsCovered;
+
+  const GarminLocalStats({
+    required this.garminDays,
+    required this.bandDays,
+    required this.garminWorkouts,
+    this.earliestDate,
+    this.latestDate,
+    required this.monthsCovered,
+    required this.yearsCovered,
+  });
+
+  String get dateRangeLabel =>
+      (earliestDate != null && latestDate != null)
+          ? '$earliestDate – $latestDate'
+          : '—';
+}
+
 class GarminIngestResult {
   final int daysWritten;
   final int daysSkippedMeasured;
@@ -42,6 +73,10 @@ class GarminIngestResult {
   final int monthsCovered;
   final int yearsCovered;
   final String? latestDate;
+  final int filesParsed;
+  final int filesSkippedCorrupt;
+  final List<String> corruptFileNames;
+  final bool cancelled;
 
   const GarminIngestResult({
     required this.daysWritten,
@@ -50,6 +85,10 @@ class GarminIngestResult {
     required this.monthsCovered,
     required this.yearsCovered,
     this.latestDate,
+    this.filesParsed = 0,
+    this.filesSkippedCorrupt = 0,
+    this.corruptFileNames = const [],
+    this.cancelled = false,
   });
 }
 
@@ -81,8 +120,18 @@ class GarminIngest {
     bool? preserveMeasuredBandDays,
     bool mergeWithLocalCache = false,
     Set<String>? onlyWriteDates,
+    GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
   }) async {
+    if (cancelToken?.isCancelled == true) {
+      return const GarminIngestResult(
+        daysWritten: 0,
+        workoutsWritten: 0,
+        monthsCovered: 0,
+        yearsCovered: 0,
+        cancelled: true,
+      );
+    }
     final nonEmpty = [
       for (final d in rawDays)
         if (_hasUsableData(d)) d,
@@ -151,9 +200,14 @@ class GarminIngest {
     var daysWritten = 0;
     var daysSkippedMeasured = 0;
     var workoutsWritten = 0;
+    var cancelled = false;
     final totalToProcess = writeFilter?.length ?? report.days.length;
 
     for (var i = 0; i < report.days.length; i++) {
+      if (cancelToken?.isCancelled == true) {
+        cancelled = true;
+        break;
+      }
       final ev = report.days[i];
       if (writeFilter != null && !writeFilter.contains(ev.date)) continue;
 
@@ -195,6 +249,7 @@ class GarminIngest {
       monthsCovered: report.monthlySummaries.length,
       yearsCovered: report.yearlySummaries.length,
       latestDate: allDays.last.date,
+      cancelled: cancelled,
     );
   }
 
@@ -223,18 +278,32 @@ class GarminIngest {
 
   /// Stream-decode an official Garmin Account Data Export ZIP ("GDPR export")
   /// inside a background isolate so multi-GB exports never OOM mobile devices.
+  ///
+  /// Tolerates slightly varying directory names and skips individual corrupt
+  /// JSON files instead of aborting the whole import, reporting exact counts.
   static Future<GarminIngestResult> importGdprZip(
     String zipPath, {
     required Profile profile,
     DerivationEngine? engine,
     bool? strictNocturnalOnly,
+    GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
   }) async {
+    if (cancelToken?.isCancelled == true) {
+      return const GarminIngestResult(
+        daysWritten: 0,
+        workoutsWritten: 0,
+        monthsCovered: 0,
+        yearsCovered: 0,
+        cancelled: true,
+      );
+    }
     final prefs = WearablePreferences.instance;
     await prefs.load();
     final strict = strictNocturnalOnly ?? prefs.strictNocturnalOnly;
 
-    final parsedDays = await Isolate.run(() {
+    final parsed = await Isolate.run(() {
+      const maxSingleEntryBytes = 128 * 1024 * 1024;
       final input = InputFileStream(zipPath);
       try {
         final archive = ZipDecoder().decodeStream(input);
@@ -242,56 +311,289 @@ class GarminIngest {
         final sleep = <Map<String, dynamic>>[];
         final hrv = <Map<String, dynamic>>[];
         final acts = <Map<String, dynamic>>[];
+        var filesParsed = 0;
+        var filesSkippedCorrupt = 0;
+        final corruptNames = <String>[];
 
         for (final entry in archive) {
           if (!entry.isFile) continue;
-          final lower = entry.name.toLowerCase();
-          if (!lower.endsWith('.json')) continue;
-          final baseName = lower.split('/').last;
+          final normalized = entry.name.replaceAll('\\', '/').toLowerCase();
+          if (!normalized.endsWith('.json')) continue;
+          final baseName = normalized.split('/').last;
+          // Ignore macOS AppleDouble metadata files (`._*.json`).
+          if (baseName.startsWith('._')) continue;
+
           List<Map<String, dynamic>>? target;
-          if (baseName.startsWith('udsfile')) {
+          if (baseName.startsWith('udsfile') || baseName.startsWith('uds_file')) {
             target = uds;
-          } else if (baseName.contains('sleepdata')) {
+          } else if (baseName.contains('sleepdata') ||
+              baseName.contains('sleep_data')) {
             target = sleep;
           } else if (baseName.contains('hrv')) {
             target = hrv;
-          } else if (baseName.contains('summarizedactivities')) {
+          } else if (baseName.contains('summarizedactivities') ||
+              baseName.contains('summarized_activities')) {
             target = acts;
           }
           if (target == null) continue;
 
+          if (entry.size > maxSingleEntryBytes) {
+            filesSkippedCorrupt++;
+            if (corruptNames.length < 10) corruptNames.add(baseName);
+            continue;
+          }
+
           try {
-            final text = utf8.decode(entry.content as List<int>);
+            final bytes = entry.content as List<int>;
+            final text = utf8.decode(bytes, allowMalformed: false);
             final decoded = jsonDecode(text);
             if (decoded is List) {
               for (final item in decoded) {
                 if (item is Map<String, dynamic>) target.add(item);
               }
+              filesParsed++;
             } else if (decoded is Map<String, dynamic>) {
               target.add(decoded);
+              filesParsed++;
+            } else {
+              filesSkippedCorrupt++;
+              if (corruptNames.length < 10) corruptNames.add(baseName);
             }
-          } catch (_) {}
+          } catch (_) {
+            filesSkippedCorrupt++;
+            if (corruptNames.length < 10) corruptNames.add(baseName);
+          }
         }
 
-        return parseGarminGdprExport(
+        final days = parseGarminGdprExport(
           udsRecords: uds,
           sleepRecords: sleep,
           hrvRecords: hrv,
           activityRecords: acts,
           strictNocturnalOnly: strict,
         );
+        return (
+          days: days,
+          filesParsed: filesParsed,
+          filesSkippedCorrupt: filesSkippedCorrupt,
+          corruptNames: corruptNames,
+        );
       } finally {
         input.closeSync();
       }
     });
 
-    return ingestDays(
-      parsedDays,
+    if (cancelToken?.isCancelled == true) {
+      return GarminIngestResult(
+        daysWritten: 0,
+        workoutsWritten: 0,
+        monthsCovered: 0,
+        yearsCovered: 0,
+        filesParsed: parsed.filesParsed,
+        filesSkippedCorrupt: parsed.filesSkippedCorrupt,
+        corruptFileNames: parsed.corruptNames,
+        cancelled: true,
+      );
+    }
+
+    final res = await ingestDays(
+      parsed.days,
       profile: profile,
       engine: engine,
       mergeWithLocalCache: true,
-      onlyWriteDates: {for (final d in parsedDays) d.date},
+      onlyWriteDates: {for (final d in parsed.days) d.date},
+      cancelToken: cancelToken,
       onProgress: onProgress,
+    );
+    return GarminIngestResult(
+      daysWritten: res.daysWritten,
+      daysSkippedMeasured: res.daysSkippedMeasured,
+      workoutsWritten: res.workoutsWritten,
+      monthsCovered: res.monthsCovered,
+      yearsCovered: res.yearsCovered,
+      latestDate: res.latestDate,
+      filesParsed: parsed.filesParsed,
+      filesSkippedCorrupt: parsed.filesSkippedCorrupt,
+      corruptFileNames: parsed.corruptNames,
+      cancelled: res.cancelled,
+    );
+  }
+
+  /// Query local SQLite counts & date bounds for Garmin vs. 1-Hz band days
+  /// (strictly anonymized metadata, zero PII).
+  static Future<GarminLocalStats> loadLocalStats() async {
+    final db = await LocalDb.instance;
+    final dayRows = await db.rawQuery('''
+      SELECT day_id,
+             json_extract(payload_json, '\$.source') AS src,
+             json_extract(payload_json, '\$.device_family') AS fam
+      FROM day_result
+      GROUP BY day_id
+    ''');
+    var garminDays = 0;
+    var bandDays = 0;
+    String? earliest;
+    String? latest;
+    final months = <String>{};
+    final years = <String>{};
+    for (final r in dayRows) {
+      final d = r['day_id']?.toString() ?? '';
+      final src = r['src']?.toString() ?? '';
+      final fam = r['fam']?.toString() ?? '';
+      if (src == sourceTag || fam == kGarminDeviceFamily) {
+        garminDays++;
+        if (d.length >= 10) {
+          if (earliest == null || d.compareTo(earliest) < 0) earliest = d;
+          if (latest == null || d.compareTo(latest) > 0) latest = d;
+          months.add(d.substring(0, 7));
+          years.add(d.substring(0, 4));
+        }
+      } else if (src == 'band' || src.isEmpty) {
+        bandDays++;
+      }
+    }
+    final wRows = await db.rawQuery(
+      'SELECT COUNT(*) AS c FROM sessions WHERE source = ?',
+      [sourceTag],
+    );
+    final workouts = (wRows.firstOrNull?['c'] as num?)?.toInt() ?? 0;
+    return GarminLocalStats(
+      garminDays: garminDays,
+      bandDays: bandDays,
+      garminWorkouts: workouts,
+      earliestDate: earliest,
+      latestDate: latest,
+      monthsCovered: months.length,
+      yearsCovered: years.length,
+    );
+  }
+
+  /// Build monthly (`YYYY-MM`) and yearly (`YYYY`) rollups over all stored
+  /// local days (works across months & years of Garmin Connect, GDPR-ZIP,
+  /// and 1-Hz WHOOP history).
+  static Future<
+      ({
+        List<GarminPeriodSummary> monthly,
+        List<GarminPeriodSummary> yearly,
+        int totalDays,
+      })> loadPeriodRollups() async {
+    final db = await LocalDb.instance;
+    final metricRows = await db.rawQuery('''
+      SELECT date, key, value FROM metric_series
+      WHERE key IN (
+        'rhr', 'rmssd', 'resp_rate', 'readiness', 'strain', 'trimp',
+        'tst_min', 'efficiency', 'ctl', 'steps'
+      )
+      ORDER BY date ASC
+    ''');
+    final sessionRows = await db.rawQuery('''
+      SELECT date(start_ts, 'unixepoch', 'localtime') AS d, duration_min
+      FROM sessions
+      WHERE status = 'done'
+    ''');
+
+    final byDate = <String, Map<String, double>>{};
+    for (final r in metricRows) {
+      final date = r['date']?.toString();
+      final key = r['key']?.toString();
+      final val = (r['value'] as num?)?.toDouble();
+      if (date == null || key == null || val == null || !val.isFinite) continue;
+      (byDate[date] ??= <String, double>{})[key] = val;
+    }
+
+    final workoutCountByDate = <String, int>{};
+    final workoutMinByDate = <String, double>{};
+    for (final s in sessionRows) {
+      final d = s['d']?.toString();
+      if (d == null || d.length < 10) continue;
+      workoutCountByDate[d] = (workoutCountByDate[d] ?? 0) + 1;
+      final mins = (s['duration_min'] as num?)?.toDouble() ?? 0.0;
+      if (mins.isFinite && mins > 0) {
+        workoutMinByDate[d] = (workoutMinByDate[d] ?? 0.0) + mins;
+      }
+    }
+
+    List<GarminPeriodSummary> aggregate(int prefixLen) {
+      final grouped = <String, List<String>>{};
+      for (final d in byDate.keys) {
+        if (d.length < prefixLen) continue;
+        (grouped[d.substring(0, prefixLen)] ??= <String>[]).add(d);
+      }
+      final keys = grouped.keys.toList()..sort();
+      return [
+        for (final k in keys)
+          _summarizeGroup(
+            k,
+            grouped[k]!,
+            byDate,
+            workoutCountByDate,
+            workoutMinByDate,
+          ),
+      ];
+    }
+
+    return (
+      monthly: aggregate(7),
+      yearly: aggregate(4),
+      totalDays: byDate.length,
+    );
+  }
+
+  static GarminPeriodSummary _summarizeGroup(
+    String period,
+    List<String> dates,
+    Map<String, Map<String, double>> byDate,
+    Map<String, int> workoutCountByDate,
+    Map<String, double> workoutMinByDate,
+  ) {
+    final hrvs = <double>[];
+    final rhrs = <double>[];
+    final resps = <double>[];
+    final readiness = <double>[];
+    final strains = <double>[];
+    final sleepH = <double>[];
+    final sleepEff = <double>[];
+    final ctls = <double>[];
+    final steps = <double>[];
+    var totalTrimp = 0.0;
+    var workoutCount = 0;
+    var totalWorkoutMin = 0.0;
+
+    for (final d in dates) {
+      final m = byDate[d]!;
+      if (m['rmssd'] != null) hrvs.add(m['rmssd']!);
+      if (m['rhr'] != null) rhrs.add(m['rhr']!);
+      if (m['resp_rate'] != null) resps.add(m['resp_rate']!);
+      if (m['readiness'] != null) readiness.add(m['readiness']!);
+      if (m['strain'] != null) strains.add(m['strain']!);
+      if (m['tst_min'] != null && m['tst_min']! > 0) {
+        sleepH.add(m['tst_min']! / 60.0);
+      }
+      if (m['efficiency'] != null) sleepEff.add(m['efficiency']!);
+      if (m['ctl'] != null) ctls.add(m['ctl']!);
+      if (m['steps'] != null && m['steps']! >= 0) steps.add(m['steps']!);
+      if (m['trimp'] != null && m['trimp']! >= 0) totalTrimp += m['trimp']!;
+      workoutCount += workoutCountByDate[d] ?? 0;
+      totalWorkoutMin += workoutMinByDate[d] ?? 0.0;
+    }
+
+    return GarminPeriodSummary(
+      period: period,
+      daysObserved: dates.length,
+      hrvMs: GarminMetricDistribution.fromValues(hrvs),
+      rhrBpm: GarminMetricDistribution.fromValues(rhrs),
+      respRate: GarminMetricDistribution.fromValues(resps),
+      readinessScore: GarminMetricDistribution.fromValues(readiness),
+      strainScore: GarminMetricDistribution.fromValues(strains),
+      sleepHours: GarminMetricDistribution.fromValues(sleepH),
+      sleepEfficiencyPct: GarminMetricDistribution.fromValues(sleepEff),
+      ctl: GarminMetricDistribution.fromValues(ctls),
+      steps: GarminMetricDistribution.fromValues(steps),
+      totalTrimp: totalTrimp,
+      workoutCount: workoutCount,
+      totalWorkoutMin: totalWorkoutMin,
+      illnessRedDays: 0,
+      anomalyFlaggedDays: 0,
     );
   }
 
@@ -351,10 +653,52 @@ class GarminIngest {
           ? fresh.sleep
           : old.sleep,
       naps: fresh.naps.isNotEmpty ? fresh.naps : old.naps,
-      workouts: fresh.workouts.isNotEmpty ? fresh.workouts : old.workouts,
+      workouts: _mergeWorkouts(old.workouts, fresh.workouts),
       lutealPhase: fresh.lutealPhase ?? old.lutealPhase,
       journalTags: {...old.journalTags, ...fresh.journalTags},
     );
+  }
+
+  /// Merge workouts by Garmin activity ID (or start timestamp), preserving
+  /// high-res 1-Hz HR streams from earlier syncs when `skipActivityIds` skipped
+  /// re-fetching `/activity/{id}/details`, while adding newly synced workouts.
+  static List<GarminWorkoutInput> _mergeWorkouts(
+    List<GarminWorkoutInput> oldList,
+    List<GarminWorkoutInput> freshList,
+  ) {
+    if (oldList.isEmpty) return freshList;
+    if (freshList.isEmpty) return oldList;
+    String keyOf(GarminWorkoutInput w) =>
+        (w.id != null && w.id!.isNotEmpty) ? 'id:${w.id}' : 'ts:${w.startMs}';
+    final merged = <String, GarminWorkoutInput>{
+      for (final w in oldList) keyOf(w): w,
+    };
+    for (final w in freshList) {
+      final k = keyOf(w);
+      final prev = merged[k];
+      if (prev == null) {
+        merged[k] = w;
+      } else {
+        merged[k] = GarminWorkoutInput(
+          id: w.id ?? prev.id,
+          sport: w.sport.isNotEmpty ? w.sport : prev.sport,
+          startMs: w.startMs > 0 ? w.startMs : prev.startMs,
+          endMs: w.endMs > w.startMs ? w.endMs : prev.endMs,
+          hrSeries: w.hrSeries.isNotEmpty ? w.hrSeries : prev.hrSeries,
+          recoveryHrTail: w.recoveryHrTail.isNotEmpty
+              ? w.recoveryHrTail
+              : prev.recoveryHrTail,
+          rrSeries: w.rrSeries ?? prev.rrSeries,
+          garminCaloriesKcal: w.garminCaloriesKcal ?? prev.garminCaloriesKcal,
+          distanceMeters: w.distanceMeters ?? prev.distanceMeters,
+          avgHr: w.avgHr ?? prev.avgHr,
+          maxHr: w.maxHr ?? prev.maxHr,
+        );
+      }
+    }
+    final out = merged.values.toList()
+      ..sort((a, b) => a.startMs.compareTo(b.startMs));
+    return out;
   }
 
   static Future<void> _writeDay({
@@ -574,31 +918,53 @@ class GarminIngest {
     if (startSec <= 0) return false;
     final id = w.id != null && w.id!.isNotEmpty
         ? '$workoutIdPrefix${w.id}'
-        : '$workoutIdPrefix${date}_$index';
-
-    // Update an existing Garmin workout only if the new ingest brings richer
-    // HR-zone data that wasn't stored before (e.g. live API enriching GDPR).
-    final existing = await LocalDb.session(id);
-    if (existing != null && existing['zone_min_json'] != null) return false;
+        : '$workoutIdPrefix${date}_$startSec';
 
     final zones = w.timeInZone;
+    final newZoneJson = zones != null
+        ? jsonEncode([for (final s in zones.seconds) s / 60.0])
+        : null;
+    final newEndSec = endSec > startSec ? endSec : startSec + 60;
+    final newDurationMin = w.durationMin.round();
+    final newAvgHr = (w.avgHr != null && w.avgHr! > 0) ? w.avgHr!.round() : null;
+    final newMaxHr = (w.maxHr != null && w.maxHr! > 0) ? w.maxHr!.round() : null;
+    final newCalories = w.estimatedKcal ?? raw?.garminCaloriesKcal;
+    final newType = _mapGarminSport(w.sport);
+
+    // Idempotent update: preserve existing HR zones if a re-sync skipped details,
+    // and skip redundant DB writes when nothing changed.
+    final existing = await LocalDb.session(id);
+    final mergedZoneJson = newZoneJson ?? existing?['zone_min_json'] as String?;
+    final mergedAvgHr = newAvgHr ?? (existing?['avg_hr'] as num?)?.toInt();
+    final mergedMaxHr = newMaxHr ?? (existing?['max_hr'] as num?)?.toInt();
+    final mergedCalories =
+        newCalories ?? (existing?['calories'] as num?)?.toDouble();
+
+    if (existing != null &&
+        existing['end_ts'] == newEndSec &&
+        existing['type'] == newType &&
+        existing['duration_min'] == newDurationMin &&
+        existing['avg_hr'] == mergedAvgHr &&
+        existing['max_hr'] == mergedMaxHr &&
+        existing['zone_min_json'] == mergedZoneJson) {
+      return false;
+    }
+
     await LocalDb.putSession({
       'id': id,
       'start_ts': startSec,
-      'end_ts': endSec > startSec ? endSec : startSec + 60,
-      'type': _mapGarminSport(w.sport),
+      'end_ts': newEndSec,
+      'type': newType,
       'status': 'done',
       'source': sourceTag,
-      if (w.avgHr != null && w.avgHr! > 0) 'avg_hr': w.avgHr!.round(),
-      if (w.maxHr != null && w.maxHr! > 0) 'max_hr': w.maxHr!.round(),
-      'calories': w.estimatedKcal ?? raw?.garminCaloriesKcal,
-      'duration_min': w.durationMin.round(),
+      if (mergedAvgHr != null) 'avg_hr': mergedAvgHr,
+      if (mergedMaxHr != null) 'max_hr': mergedMaxHr,
+      'calories': mergedCalories,
+      'duration_min': newDurationMin,
       if (w.hrRecovery.value != null) 'hrr_bpm': w.hrRecovery.value!.dropBpm,
-      if (zones != null)
-        'zone_min_json': jsonEncode([
-          for (final s in zones.seconds) s / 60.0,
-        ]),
-      'created_at': DateTime.now().millisecondsSinceEpoch,
+      if (mergedZoneJson != null) 'zone_min_json': mergedZoneJson,
+      'created_at': (existing?['created_at'] as num?)?.toInt() ??
+          DateTime.now().millisecondsSinceEpoch,
     });
     return true;
   }

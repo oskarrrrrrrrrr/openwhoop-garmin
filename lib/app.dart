@@ -94,6 +94,7 @@ class _OpenStrapAppState extends State<OpenStrapApp> with WidgetsBindingObserver
 
       final app = context.read<AppState>();
       if (app.isPaired) app.openSession();
+      unawaited(app.syncGarminIfDue());
     });
   }
 

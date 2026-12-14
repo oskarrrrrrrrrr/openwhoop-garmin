@@ -15,6 +15,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
@@ -767,7 +768,11 @@ class AppState extends ChangeNotifier {
   }
 
   GarminIngestResult? lastGarminSync;
+  String? lastGarminError;
   bool _garminSyncInFlight = false;
+  bool get isGarminSyncing => _garminSyncInFlight;
+  GarminSyncDiagnostics? get lastGarminDiagnostics =>
+      GarminConnectClient.instance.lastDiagnostics;
 
   /// Seed missing profile anchors (age, weight, height, sex) from Garmin's
   /// user profile so Banister TRIMP and Keytel calories work immediately.
@@ -790,8 +795,12 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Foreground auto-sync hook (`AppLifecycleState.resumed`), throttled to at
-  /// most once every 6 hours with a single-flight guard.
+  /// Battery-friendly foreground auto-sync hook (app start & `resumed`).
+  ///
+  /// Runs only when Garmin mode is active, signed in, online, and at least
+  /// 20 minutes have passed since the last sync. Uses a fast 3-day window when
+  /// already synced within 24 hours, or the configured [syncWindowDays] when
+  /// stale.
   Future<void> syncGarminIfDue() async {
     if (_garminSyncInFlight) return;
     final prefs = WearablePreferences.instance;
@@ -802,16 +811,27 @@ class AppState extends ChangeNotifier {
     final client = GarminConnectClient.instance;
     await client.load();
     if (!client.signedIn || client.authFailed) return;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
     final lastMs = client.lastSyncMs;
     if (lastMs != null &&
-        DateTime.now().millisecondsSinceEpoch - lastMs <
-            const Duration(hours: 6).inMilliseconds) {
+        nowMs - lastMs < const Duration(minutes: 20).inMilliseconds) {
       return;
     }
     try {
-      await syncGarmin(days: prefs.syncWindowDays);
+      final net = await Connectivity().checkConnectivity();
+      if (net.isEmpty || net.every((r) => r == ConnectivityResult.none)) {
+        return;
+      }
     } catch (_) {
-      // Best-effort background refresh; surface errors only on manual sync.
+      // Platform plugin unavailable (e.g. unit test) -> allow attempt.
+    }
+    final recentSync = lastMs != null &&
+        nowMs - lastMs < const Duration(hours: 24).inMilliseconds;
+    final days = recentSync ? 3 : prefs.syncWindowDays;
+    try {
+      await syncGarmin(days: days);
+    } catch (_) {
+      // Best-effort foreground refresh; errors are stored on lastGarminError.
     }
   }
 
@@ -831,6 +851,8 @@ class AppState extends ChangeNotifier {
           );
     }
     _garminSyncInFlight = true;
+    lastGarminError = null;
+    notifyListeners();
     try {
       final prefs = WearablePreferences.instance;
       await prefs.load();
@@ -854,11 +876,18 @@ class AppState extends ChangeNotifier {
             onProgress?.call(done, total, 'Berechne Tag $done/$total'),
       );
       lastGarminSync = res;
+      lastGarminError = null;
       bumpInsights();
-      notifyListeners();
       return res;
+    } catch (e) {
+      lastGarminError = GarminConnectClient.redactSensitive(
+        '$e',
+        displayName: GarminConnectClient.instance.displayName,
+      );
+      rethrow;
     } finally {
       _garminSyncInFlight = false;
+      notifyListeners();
     }
   }
 
@@ -880,12 +909,14 @@ class AppState extends ChangeNotifier {
   /// Import an official Garmin Account Data Export ZIP (months & years).
   Future<GarminIngestResult> importGarminGdprZip(
     String zipPath, {
+    GarminCancelToken? cancelToken,
     void Function(int done, int total)? onProgress,
   }) async {
     final res = await GarminIngest.importGdprZip(
       zipPath,
       profile: _profile,
       engine: _derive,
+      cancelToken: cancelToken,
       onProgress: onProgress,
     );
     lastGarminSync = res;
