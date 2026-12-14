@@ -547,8 +547,12 @@ String? staleOvernightNote(Map<String, dynamic> today, [AppLocalizations? l]) {
   final st = today['status'];
   return (st is Map ? st['overnight_state']?.toString() : null) == 'building'
       ? l?.homeOvernightBuilding ?? 'Last night is still being worked out.'
-      : l?.homeOvernightNothingYet ??
-          'Nothing from last night has reached the app yet.';
+      : WearablePreferences.instance.source == WearableSourceMode.garmin
+          ? l?.homeNoNightRecorded ??
+              'No night recorded – either the watch was not worn or Garmin '
+                  'has not received the night yet. Pull to refresh later.'
+          : l?.homeOvernightNothingYet ??
+              'Nothing from last night has reached the app yet.';
 }
 
 /// An overnight envelope, REFUSED when the night behind it is not today's.
@@ -1516,6 +1520,32 @@ String? recoveryStateLine(Map<String, dynamic> head, AppLocalizations? l) =>
     recoveryStateWord(head['recovery_state'], l) ??
     recoveryUpdatedLine(head['recovery_update'], l);
 
+/// True when the Recovery number on an imported Garmin day is Garmin's own
+/// Training Readiness or Body Battery rather than OpenStrap's composite.
+bool readinessIsGarmin(Metric m) => m.inputsUsed.any(
+    (s) => s == 'garmin_training_readiness' || s == 'garmin_body_battery');
+
+/// One line naming where a Garmin-sourced Recovery number came from, and,
+/// while OpenStrap's own baseline is still being built, how far along it is.
+/// Null for OpenStrap's own score.
+String? garminReadinessSourceLine(Metric m, AppLocalizations? l) {
+  if (m.inputsUsed.contains('garmin_body_battery')) {
+    return l?.readinessSourceGarminBb ?? 'Garmin Body Battery';
+  }
+  if (!m.inputsUsed.contains('garmin_training_readiness')) return null;
+  for (final s in m.inputsUsed) {
+    final mm = RegExp(r'^baseline:(\d+)/(\d+)$').firstMatch(s);
+    if (mm != null) {
+      final have = int.parse(mm.group(1)!);
+      final need = int.parse(mm.group(2)!);
+      return l?.readinessSourceGarminBaseline(have, need) ??
+          'Garmin Training Readiness · your own recovery starts after '
+              '$need nights ($have/$need)';
+    }
+  }
+  return l?.readinessSourceGarminTr ?? 'Garmin Training Readiness';
+}
+
 /// Which ring. The three the app can stand behind on a home screen: what the
 /// night gave back, what the day has cost, and what the night was made of.
 enum HomeRingKind { recovery, strain, sleep }
@@ -1724,7 +1754,7 @@ _RingState _ringOf(HomeRingKind k, HomeData d, AppLocalizations? l) {
           : _RingState(k, l?.homeRingRecovery ?? 'Recovery',
               LucideIcons.batteryCharging, band.color,
               estimated: d.readiness.isEstimate,
-              value: '${v.round()}', sub: d.readiness.inputsUsed.contains('whoop_export') ? 'WHOOP' : band.label, frac: (v / 100).clamp(0.0, 1.0));
+              value: '${v.round()}', sub: d.readiness.inputsUsed.contains('whoop_export') ? 'WHOOP' : readinessIsGarmin(d.readiness) ? 'Garmin' : band.label, frac: (v / 100).clamp(0.0, 1.0));
     case HomeRingKind.strain:
       final v = d.strain._ringValue;
       // 0–21 is the scale's own ceiling, not a target invented here.

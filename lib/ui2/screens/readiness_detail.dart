@@ -108,7 +108,8 @@ class ReadinessData {
     );
   }
 
-  static Future<ReadinessData> load(LocalRepository repo) async {
+  static Future<ReadinessData> load(LocalRepository repo,
+      [AppLocalizations? l]) async {
     final today = await repo.getToday();
     final cd = await repo.getInsights();
     final chart = await repo.getChart('recovery');
@@ -125,7 +126,7 @@ class ReadinessData {
     final readiness = head['recovery_state'] == 'provisional'
         ? metricOf(daily is Map ? daily['readiness_provisional'] : null)
         : overnightMetric(
-            today, daily is Map ? daily['readiness'] : null);
+            today, daily is Map ? daily['readiness'] : null, l);
 
     return ReadinessData(
       head: head,
@@ -231,7 +232,7 @@ class _ReadinessDetailState extends State<ReadinessDetail> {
     try {
       if (repo == null) throw StateError('Repository unavailable');
       final d = day == todayLabel()
-          ? await ReadinessData.load(repo)
+          ? await ReadinessData.load(repo, AppLocalizations.of(context))
           : await ReadinessData.loadForDay(repo, day);
       var days = _days;
       try {
@@ -356,6 +357,12 @@ class _ReadinessDetailState extends State<ReadinessDetail> {
               if (d.readiness.isEstimate)
                 Text(l?.homeCaloriesEstimated ?? 'Estimated',
                     style: F.cap.copyWith(color: p.ink2)),
+              if (garminReadinessSourceLine(d.readiness, l) case final src?) ...[
+                const SizedBox(height: S.x1),
+                Text(src,
+                    textAlign: TextAlign.center,
+                    style: F.cap.copyWith(color: p.ink2)),
+              ],
               if (recoveryStateLine(d.head, l) case final note?) ...[
                 const SizedBox(height: S.x2),
                 Text(note, style: F.cap.copyWith(color: p.ink3)),

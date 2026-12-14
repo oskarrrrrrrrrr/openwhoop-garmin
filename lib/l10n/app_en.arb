@@ -19817,5 +19817,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "readinessSourceGarminTr": "Garmin Training Readiness",
+  "readinessSourceGarminBb": "Garmin Body Battery",
+  "readinessSourceGarminBaseline": "Garmin Training Readiness · your own recovery starts after {need} nights ({have}/{need})",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "homeNoNightRecorded": "No night recorded – either the watch was not worn or Garmin has not received the night yet. Pull to refresh later."
 }

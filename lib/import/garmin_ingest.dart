@@ -25,6 +25,7 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
 import 'package:path/path.dart' as p;
@@ -724,12 +725,19 @@ class GarminIngest {
     final rhr = eval.nightly.rhr;
     final rmssd = eval.nightly.rmssd;
     final openstrapReadiness = eval.readiness.value?.score;
-    final double? readinessScore = switch (readinessMode) {
-      GarminReadinessMode.openstrap => openstrapReadiness,
-      GarminReadinessMode.garminTrainingReadiness =>
-        input.garminTrainingReadiness,
-      GarminReadinessMode.garminBodyBattery => input.bodyBatteryMax,
-    };
+    // Garmin keeps reporting the last Training Readiness after a night the
+    // watch was not worn (often a stale 90+). Only trust it for a day that
+    // actually has an overnight measurement.
+    final hadNight = (input.sleep?.effectiveSleepSec ?? 0) >= 1800;
+    final garminTr = hadNight ? input.garminTrainingReadiness : null;
+    final readinessPick = pickGarminReadiness(
+      mode: readinessMode,
+      openstrap: openstrapReadiness,
+      garminTrainingReadiness: garminTr,
+      bodyBatteryMax: input.bodyBatteryMax,
+    );
+    final double? readinessScore = readinessPick.score;
+    final baselineNeed = parseNeedBaselineNote(eval.readiness.note);
     final strainScore = eval.strainScore.value;
     final trimp = eval.dailyTrimp.value;
     final resp = eval.nightly.respRate;
@@ -842,7 +850,7 @@ class GarminIngest {
     putSeries('atl', eval.trainingLoad.value?.atl);
     putSeries('tsb', eval.trainingLoad.value?.tsb);
     putSeries('garmin_sleep_score', input.garminSleepScore);
-    putSeries('garmin_training_readiness', input.garminTrainingReadiness);
+    putSeries('garmin_training_readiness', garminTr);
     putSeries('body_battery_max', input.bodyBatteryMax);
     putSeries('body_battery_min', input.bodyBatteryMin);
 
@@ -852,6 +860,12 @@ class GarminIngest {
       'source': sourceTag,
       'device_family': kGarminDeviceFamily,
       'readiness_scale': readinessMode.wire,
+      'readiness_source': ?readinessPick.source,
+      if (readinessPick.isFallback && baselineNeed != null)
+        'readiness_baseline': {
+          'have': baselineNeed.have,
+          'need': baselineNeed.need,
+        },
       'day_confidence': eval.readiness.confidence,
       'clinical': {
         if (rmssd != null)
@@ -1007,6 +1021,24 @@ class GarminIngest {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Days to fetch so the local history covers enough nights for OpenStrap's
+  /// own Recovery baseline (~14 measured nights; with typical wear that needs
+  /// several weeks). Returns [kGarminBackfillDays] when the cached history is
+  /// empty or starts less than [kGarminBackfillMinSpanDays] days ago, else
+  /// [requested].
+  static Future<int> effectiveSyncWindow(int requested, {DateTime? now}) async {
+    if (requested >= kGarminBackfillDays) return requested;
+    final cached = await _loadCachedDays();
+    final today = now ?? DateTime.now();
+    final earliest = cached.isEmpty ? null : DateTime.tryParse(cached.first.date);
+    final span = earliest == null
+        ? 0
+        : DateTime(today.year, today.month, today.day)
+            .difference(DateTime(earliest.year, earliest.month, earliest.day))
+            .inDays;
+    return span < kGarminBackfillMinSpanDays ? kGarminBackfillDays : requested;
   }
 
   static Future<List<GarminDayInput>> _loadCachedDays() async {
@@ -1172,4 +1204,61 @@ class GarminIngest {
     if (s.contains('row')) return 'rowing';
     return 'other';
   }
+}
+
+/// History length fetched once when the local Garmin cache is too short.
+const int kGarminBackfillDays = 90;
+
+/// Below this many days of cached history a sync backfills [kGarminBackfillDays].
+const int kGarminBackfillMinSpanDays = 60;
+
+/// Which number fills the Recovery slot for one Garmin day.
+///
+/// In OpenStrap mode the app's own composite needs ~14 measured nights of
+/// personal baseline. Until then Garmin's own Training Readiness (only from a
+/// night that was actually measured) stands in, clearly labelled as Garmin's
+/// value, so a fresh install does not show an empty Recovery for two weeks.
+@visibleForTesting
+({double? score, String? source, bool isFallback}) pickGarminReadiness({
+  required GarminReadinessMode mode,
+  required double? openstrap,
+  required double? garminTrainingReadiness,
+  required double? bodyBatteryMax,
+}) {
+  bool ok(double? v) => v != null && v.isFinite;
+  switch (mode) {
+    case GarminReadinessMode.openstrap:
+      if (ok(openstrap)) {
+        return (score: openstrap, source: 'openstrap', isFallback: false);
+      }
+      if (ok(garminTrainingReadiness)) {
+        return (
+          score: garminTrainingReadiness,
+          source: 'garmin_training_readiness',
+          isFallback: true,
+        );
+      }
+      return (score: null, source: null, isFallback: false);
+    case GarminReadinessMode.garminTrainingReadiness:
+      return ok(garminTrainingReadiness)
+          ? (
+              score: garminTrainingReadiness,
+              source: 'garmin_training_readiness',
+              isFallback: false,
+            )
+          : (score: null, source: null, isFallback: false);
+    case GarminReadinessMode.garminBodyBattery:
+      return ok(bodyBatteryMax)
+          ? (score: bodyBatteryMax, source: 'garmin_body_battery', isFallback: false)
+          : (score: null, source: null, isFallback: false);
+  }
+}
+
+/// `need_baseline:have=7,need=14…` → (have: 7, need: 14), else null.
+@visibleForTesting
+({int have, int need})? parseNeedBaselineNote(String? note) {
+  if (note == null) return null;
+  final m = RegExp(r'need_baseline:have=(\d+),need=(\d+)').firstMatch(note);
+  if (m == null) return null;
+  return (have: int.parse(m.group(1)!), need: int.parse(m.group(2)!));
 }

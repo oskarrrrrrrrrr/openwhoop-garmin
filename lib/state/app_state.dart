@@ -852,7 +852,9 @@ class AppState extends ChangeNotifier {
     try {
       final prefs = WearablePreferences.instance;
       await prefs.load();
-      final windowDays = days ?? prefs.syncWindowDays;
+      final windowDays = await GarminIngest.effectiveSyncWindow(
+        days ?? prefs.syncWindowDays,
+      );
       final existingActIds = await GarminIngest.existingGarminActivityIds();
 
       final fetched = await GarminConnectClient.instance.fetchRecentDays(

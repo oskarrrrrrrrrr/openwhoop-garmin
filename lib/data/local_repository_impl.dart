@@ -338,11 +338,12 @@ class LocalRepositoryImpl extends LocalRepository {
     String tier, {
     String? unit,
     String? note,
+    List<String> inputsUsed = const [],
   }) => {
     'value': v ?? '—',
     'confidence': v == null ? 0 : 0.8,
     'tier': tier,
-    'inputs_used': const [],
+    'inputs_used': inputsUsed,
     'unit': ?unit,
     if (v == null) 'note': ?note,
   };
@@ -562,6 +563,7 @@ class LocalRepositoryImpl extends LocalRepository {
       readinessScalar,
       'HIGH',
       note: readinessNote,
+      inputsUsed: _readinessInputs(sleepBundle),
     );
     // WHY an absent activity figure is absent, from whichever source Home is
     // reading it from. The derived day and the interim wake features both carry
@@ -1913,9 +1915,31 @@ class LocalRepositoryImpl extends LocalRepository {
       'source': ?b['source'],
       'rhr_source': ?b['rhr_source'],
       'rhr_device_family': ?b['rhr_device_family'],
-      'readiness': _scalar(b, 'readiness'),
+      'readiness': _scalarMetric(
+        _scalar(b, 'readiness'),
+        'HIGH',
+        note: _needNote(b, 'clinical.readiness_composite') ??
+            ((_sub(b, 'sleep') == null)
+                ? needInputNote('scored_night')
+                : kUnknownAbsenceNote),
+        inputsUsed: _readinessInputs(b),
+      ),
       'resting_hr': _scalar(b, 'rhr')?.round(),
     };
+  }
+
+  /// Where an imported day's Recovery number came from, so screens can name
+  /// Garmin's own Training Readiness / Body Battery instead of presenting it
+  /// as OpenStrap's composite. Empty for OpenStrap's own score.
+  List<String> _readinessInputs(Map<String, dynamic>? b) {
+    final src = b?['readiness_source'];
+    if (src is! String || src == 'openstrap') return const [];
+    final base = b?['readiness_baseline'];
+    return [
+      src,
+      if (base is Map && base['have'] is num && base['need'] is num)
+        'baseline:${base['have']}/${base['need']}',
+    ];
   }
 
   @override
