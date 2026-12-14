@@ -46,6 +46,7 @@ const _mustTravel = {
   'home.comparison.v1',
   'health.weekly_metrics.v1',
   'home.sections.v1',
+  'home.sections.seen.v1',
   'gym.guided', 'gym.focus', 'gym.days',
   'gym.weekdays.2', 'gym.weekdays.3', 'week.zone13', 'week.zone45',
   'notif_health', 'notif_recovery', 'notif_reminders', 'notif_device',

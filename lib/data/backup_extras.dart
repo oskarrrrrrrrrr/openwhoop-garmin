@@ -213,6 +213,7 @@ const Map<String, String> kPrefTypes = {
   'gym.focus': 'string',
   'gym.days': 'int',
   'home.sections.v1': 'string',
+  'home.sections.seen.v1': 'string',
   'home.night.pinned.v1': 'string',
   'health.weekly_metrics.v1': 'string',
   'home.comparison.v1': 'string',
