@@ -24,6 +24,20 @@ import '../state/prefs.dart';
 
 /// Compact, token-cheap facts for one morning. Every field nullable: absent
 /// input is absent here (never 0).
+/// [MorningFacts.bodyCheckFlag] values: the Körper-Check light of the night.
+const String kBodyCheckYellow = 'yellow';
+const String kBodyCheckRed = 'red';
+
+/// The briefing sentence for a [MorningFacts.bodyCheckFlag] in the app's
+/// language. Calm wording, no diagnosis. A value from an older cache that
+/// is not a marker is shown as it was stored.
+String? bodyCheckText(String? flag, AppLocalizations l) => switch (flag) {
+      null => null,
+      kBodyCheckRed => l.morningBriefingBodyCheckRed,
+      kBodyCheckYellow => l.morningBriefingBodyCheckYellow,
+      _ => flag,
+    };
+
 class MorningFacts {
   final String date;
   final double? sleepMin;
@@ -38,9 +52,11 @@ class MorningFacts {
   final double? tsb;
   final double? bodyBatteryMax;
 
-  /// Hook for the Körper-Check lane: a short, already localized hint when
-  /// something stands out. Null until the Körper-Check engine is wired in
-  /// at integration; this file never invents one.
+  /// The night's stored Körper-Check light when it stands out:
+  /// [kBodyCheckYellow] or [kBodyCheckRed], else null (green, learning, no
+  /// data, or no verdict). A language-neutral marker: the rule text turns it
+  /// into the app's language ([bodyCheckText]), the model reads it from the
+  /// system prompt. This file never invents one.
   final String? bodyCheckFlag;
 
   const MorningFacts({
@@ -66,9 +82,18 @@ class MorningFacts {
 
   bool get somethingStandsOut => bodyCheckFlag != null;
 
+  /// [bodyCheckFlag] for a Körper-Check light name (`KoerperLight.name`):
+  /// only yellow and red stand out.
+  static String? bodyCheckFlagFor(String? lightName) => switch (lightName) {
+        'yellow' => kBodyCheckYellow,
+        'red' => kBodyCheckRed,
+        _ => null,
+      };
+
   /// Build from a Garmin coach export: only the latest dated rows + baselines.
+  /// [bodyCheckFlag] comes from the Körper-Check of the same night.
   factory MorningFacts.fromCoachExport(GarminCoachExport export,
-      {String? date}) {
+      {String? date, String? bodyCheckFlag}) {
     final dates = export.metrics.map((m) => m.date).toList()..sort();
     final day = date ?? (dates.isEmpty ? '' : dates.last);
     double? m(String key, [String? d]) {
@@ -100,6 +125,7 @@ class MorningFacts {
       strainYesterday: prev == null ? null : m('strain', prev),
       tsb: m('tsb'),
       bodyBatteryMax: m('body_battery_max'),
+      bodyCheckFlag: bodyCheckFlag,
     );
   }
 
@@ -408,7 +434,9 @@ String morningSystemPrompt(String lang) {
   final name = _langNames[lang] ?? 'English';
   return 'You are a health coach. Write a morning briefing in 3-4 short '
       'sentences in $name: 1) how the user slept, 2) recovery, 3) only if '
-      'body_check_flag is given, a short note about it, 4) one concrete '
+      'body_check_flag is given, a short calm note about it (yellow: the '
+      'body is under some strain, keep an eye on it; red: several overnight '
+      'values are well outside the usual range, take it easy), 4) one concrete '
       'recommendation for today (strain target, train or not, bedtime). Use '
       'only the given values, invent nothing, no diagnoses, no markdown.';
 }
@@ -444,7 +472,7 @@ String ruleBriefing(MorningFacts f, AppLocalizations l) {
     });
   }
 
-  final flag = f.bodyCheckFlag;
+  final flag = bodyCheckText(f.bodyCheckFlag, l);
   if (flag != null) out.add(flag);
 
   // Recommendation. Without readiness we still give a bedtime, but no

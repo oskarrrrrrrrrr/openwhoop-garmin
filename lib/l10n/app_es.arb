@@ -4689,5 +4689,7 @@
   "fitnessAgeCatGood": "Buena",
   "fitnessAgeCatExcellent": "Excelente",
   "fitnessAgeUnavailableForAge": "La edad física no está disponible para tu edad. Cubre de 18 a 110 años.",
-  "fitnessAgeClampedNote": "Se muestra con la edad mínima que cubre la estimación: 18."
+  "fitnessAgeClampedNote": "Se muestra con la edad mínima que cubre la estimación: 18.",
+  "morningBriefingBodyCheckYellow": "Chequeo corporal: tu cuerpo está bajo carga, vigílalo.",
+  "morningBriefingBodyCheckRed": "Chequeo corporal: varios valores nocturnos están claramente fuera de tu rango habitual, tómatelo con calma hoy."
 }

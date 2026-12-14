@@ -4689,5 +4689,7 @@
   "fitnessAgeCatGood": "Bon",
   "fitnessAgeCatExcellent": "Excellent",
   "fitnessAgeUnavailableForAge": "L'âge de forme n'est pas disponible pour votre âge. Il couvre de 18 à 110 ans.",
-  "fitnessAgeClampedNote": "Affiché à l'âge minimal couvert par l'estimation : 18 ans."
+  "fitnessAgeClampedNote": "Affiché à l'âge minimal couvert par l'estimation : 18 ans.",
+  "morningBriefingBodyCheckYellow": "Bilan corporel : votre corps est sous pression, surveillez-le.",
+  "morningBriefingBodyCheckRed": "Bilan corporel : plusieurs valeurs nocturnes sont nettement hors de votre plage habituelle, allez-y doucement aujourd’hui."
 }

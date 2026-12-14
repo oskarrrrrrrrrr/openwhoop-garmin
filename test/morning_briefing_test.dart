@@ -281,6 +281,47 @@ void main() {
       expect(flagged, contains('Rest or move easy'));
     });
 
+    test('the stored Körper-Check light becomes a calm, localized sentence',
+        () {
+      expect(MorningFacts.bodyCheckFlagFor('red'), kBodyCheckRed);
+      expect(MorningFacts.bodyCheckFlagFor('yellow'), kBodyCheckYellow);
+      for (final light in ['green', 'learning', 'noData', null]) {
+        expect(MorningFacts.bodyCheckFlagFor(light), isNull, reason: '$light');
+      }
+      for (final lang in ['en', 'de']) {
+        final l = _l(lang);
+        final red = ruleBriefing(
+            const MorningFacts(
+                date: '2026-12-14', readiness: 80, bodyCheckFlag: kBodyCheckRed),
+            l);
+        expect(red, contains(l.morningBriefingBodyCheckRed));
+        expect(red, contains(l.morningBriefingPlanRest('23:00')));
+        expect(red, isNot(contains(kBodyCheckRed)),
+            reason: 'the marker itself is never shown');
+        final yellow = ruleBriefing(
+            const MorningFacts(
+                date: '2026-12-14',
+                readiness: 80,
+                bodyCheckFlag: kBodyCheckYellow),
+            l);
+        expect(yellow, contains(l.morningBriefingBodyCheckYellow));
+      }
+    });
+
+    test('no HRV/RHR shortcut: only the Körper-Check flags a morning', () {
+      // HRV 33 % under and resting HR 10 bpm over baseline, but no stored
+      // Körper-Check light: nothing stands out, no forced rest day.
+      const f = MorningFacts(
+          date: '2026-12-14',
+          readiness: 80,
+          rmssd: 40,
+          rmssdBaseline: 60,
+          rhr: 62,
+          rhrBaseline: 52);
+      expect(f.somethingStandsOut, isFalse);
+      expect(ruleBriefing(f, _l('en')), contains('train hard'));
+    });
+
     test('prompt payload is compact and drops nulls', () {
       final j = jsonDecode(_facts.toPromptJson()) as Map;
       expect(j.containsKey('tsb'), isFalse);
