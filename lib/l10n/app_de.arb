@@ -4502,5 +4502,6 @@
   "readinessSourceGarminTr": "Garmin Training Readiness",
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · deine eigene Erholung startet nach {need} Nächten ({have}/{need})",
-  "homeNoNightRecorded": "Keine Nacht erfasst – entweder wurde die Uhr nicht getragen oder Garmin hat die Nacht noch nicht. Später nach unten ziehen zum Aktualisieren."
+  "homeNoNightRecorded": "Keine Nacht erfasst – entweder wurde die Uhr nicht getragen oder Garmin hat die Nacht noch nicht. Später nach unten ziehen zum Aktualisieren.",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
 }

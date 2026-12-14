@@ -495,7 +495,12 @@ class _GrowthCyclePageState extends State<GrowthCyclePage> {
               _row(
                 de ? 'Rückblick nicht verfügbar' : 'Could not load review',
                 de ? 'Erneut versuchen' : 'Try again',
-                onTap: () => setState(() => review = _load()),
+                onTap: () {
+                  final next = _load();
+                  setState(() {
+                    review = next;
+                  });
+                },
               ),
             ])
           else if (cycle == null)

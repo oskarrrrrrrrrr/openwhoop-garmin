@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../skeleton/guide_plot.dart';
 import 'dart:ui' as ui;
 
 import '../../l10n/display_text.dart';

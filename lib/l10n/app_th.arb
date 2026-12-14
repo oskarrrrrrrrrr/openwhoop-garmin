@@ -18005,5 +18005,10 @@
   "nutritionRingEaten": "กินแล้ว",
   "nutritionRingOver": "เกิน",
   "nutritionCaloriesTitle": "แคลอรี่",
-  "nutritionBurnedValue": "เผาผลาญ {value}"
+  "nutritionBurnedValue": "เผาผลาญ {value}",
+  "readinessSourceGarminTr": "Garmin Training Readiness",
+  "readinessSourceGarminBb": "Garmin Body Battery",
+  "readinessSourceGarminBaseline": "Garmin Training Readiness · ค่าการฟื้นตัวของคุณเองจะเริ่มหลังจาก {need} คืน ({have}/{need})",
+  "homeNoNightRecorded": "ไม่มีการบันทึกคืนนี้ – อาจไม่ได้สวมนาฬิกา หรือ Garmin ยังไม่ได้รับข้อมูลคืนนี้ ดึงลงเพื่อรีเฟรชภายหลัง",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
 }

@@ -10380,5 +10380,10 @@
         "type": "String"
       }
     }
-  }
+  },
+  "readinessSourceGarminTr": "Garmin Training Readiness",
+  "readinessSourceGarminBb": "Garmin Body Battery",
+  "readinessSourceGarminBaseline": "Garmin Training Readiness · ваше собственное восстановление появится через {need} ночей ({have}/{need})",
+  "homeNoNightRecorded": "Ночь не записана — либо часы не надевали, либо Garmin ещё не получил данные за эту ночь. Потяните вниз позже, чтобы обновить.",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
 }

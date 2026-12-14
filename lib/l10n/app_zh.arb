@@ -4498,5 +4498,10 @@
   "nutritionRingEaten": "已摄入",
   "nutritionRingOver": "超出",
   "nutritionCaloriesTitle": "卡路里",
-  "nutritionBurnedValue": "消耗 {value}"
+  "nutritionBurnedValue": "消耗 {value}",
+  "readinessSourceGarminTr": "Garmin Training Readiness",
+  "readinessSourceGarminBb": "Garmin Body Battery",
+  "readinessSourceGarminBaseline": "Garmin Training Readiness · 你自己的恢复值将在 {need} 晚后开始（{have}/{need}）",
+  "homeNoNightRecorded": "没有记录到夜间数据——可能没有佩戴手表，或 Garmin 尚未收到这一晚的数据。稍后下拉刷新。",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
 }

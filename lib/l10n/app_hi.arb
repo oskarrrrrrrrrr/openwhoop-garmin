@@ -4498,5 +4498,10 @@
   "nutritionRingEaten": "खाया",
   "nutritionRingOver": "अधिक",
   "nutritionCaloriesTitle": "कैलोरी",
-  "nutritionBurnedValue": "खर्च {value}"
+  "nutritionBurnedValue": "खर्च {value}",
+  "readinessSourceGarminTr": "Garmin Training Readiness",
+  "readinessSourceGarminBb": "Garmin Body Battery",
+  "readinessSourceGarminBaseline": "Garmin Training Readiness · आपकी अपनी रिकवरी {need} रातों के बाद शुरू होगी ({have}/{need})",
+  "homeNoNightRecorded": "कोई रात दर्ज नहीं हुई – या तो घड़ी नहीं पहनी गई थी या Garmin को अभी तक यह रात नहीं मिली है। बाद में रीफ़्रेश करने के लिए नीचे खींचें।",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
 }

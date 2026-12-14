@@ -410,7 +410,7 @@ class ProfileHomeView extends StatelessWidget {
               onTap: () => goto(c, const LongTermRollupsScreen())),
           SetRow(LucideIcons.plug, C.purple,
               uiText(c, 'Connected apps'),
-              sub: uiText(c, 'AI coach, Garmin Connect, intervals.icu, weather, calendar, Hue'),
+              sub: uiText(c, 'AI coach, intervals.icu, weather, calendar, Hue'),
               onTap: onCoach),
           SetRow(LucideIcons.circleHelp, C.blue,
               l?.profileHelpRow ?? 'Help',

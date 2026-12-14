@@ -4498,5 +4498,10 @@
   "nutritionRingEaten": "Consumido",
   "nutritionRingOver": "Exceso",
   "nutritionCaloriesTitle": "Calorías",
-  "nutritionBurnedValue": "Quemado {value}"
+  "nutritionBurnedValue": "Quemado {value}",
+  "readinessSourceGarminTr": "Garmin Training Readiness",
+  "readinessSourceGarminBb": "Garmin Body Battery",
+  "readinessSourceGarminBaseline": "Garmin Training Readiness · tu propia recuperación empieza tras {need} noches ({have}/{need})",
+  "homeNoNightRecorded": "No hay noche registrada: o no se llevó el reloj o Garmin aún no ha recibido la noche. Desliza hacia abajo más tarde para actualizar.",
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
 }

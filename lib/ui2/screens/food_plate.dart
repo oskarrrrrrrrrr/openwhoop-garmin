@@ -309,7 +309,8 @@ class _FoodPlatePortionPageState extends State<FoodPlatePortionPage> {
   }
 }
 
-class _PlatePainter extends CustomPainter {
+// The user's own marks over the photo: positions, not a plot. A placeholder hides them.
+class _PlatePainter extends CustomPainter implements GuidePlotOverlay {
   const _PlatePainter(this.points, this.active);
   final Map<_Mark, List<PlatePoint>> points;
   final _Mark active;
