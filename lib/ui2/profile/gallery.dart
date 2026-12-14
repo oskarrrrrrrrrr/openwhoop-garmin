@@ -431,6 +431,10 @@ Map<String, Widget> componentCases() => {
       'link_row': const LinkRow('Help and guides', icon: LucideIcons.circleHelp, onTap: _noop),
       // The coach's tappable answers: a row of chips and a stack of cards, the
       // longest labels the parser lets through, so the 3.1x sweep sees them.
+      'coach_error': Column(children: [
+        CoachErrorCard('Usage limit reached. Review your plan or this app’s limit in ChatGPT settings.', onModel: () {}, onSettings: () {}),
+        CoachErrorCard('ChatGPT plan usage is unavailable right now. Try again later.', onSettings: () {}),
+      ]),
       'coach_interactive': Column(children: [
         CoachInteractive(spec: const {
           'type': 'choices',

@@ -23,6 +23,10 @@ const _mustTravel = {
   'activity.nap_auto_log_since_sec',
   'coach_api', 'coach_model', 'coach_timeout_seconds',
   'coach_use_apple', 'coach_use_chatgpt',
+  'coach_reasoning_effort',
+  // Garmin choices are preferences; the sign-in itself stays on the phone.
+  'wearable_source_mode', 'garmin_readiness_mode', 'garmin_sleep_score_mode',
+  'garmin_sync_window_days', 'garmin_auto_sync_on_open', 'garmin_strict_nocturnal_only',
   'ai_morning_enabled', 'ai_morning_min', 'ai_evening_enabled', 'ai_evening_min',
   'ai_journal_enabled', 'ai_journal_min',
   'workout.zone_alert_enabled', 'workout.zone_alert_target_zone', 'workout.ghost_buzz', 'workout.rpe_skips',
@@ -106,6 +110,7 @@ const _mustStay = {
   'health_weight_perm_asked', 'health_weight_grant_seen',
   // Tied to a sign-in, bridge or permission that is per install.
   'intervals_icu_auto_push', 'hue_room',
+  'garmin_last_sync_ms', 'garmin_watch_model', 'garmin_last_sync_diag_json',
   'integration_weather_on', 'integration_calendar_on',
 };
 

@@ -256,7 +256,9 @@ class CoachEngine {
   static final Map<String, String> _savedRevs = {};
 
   final Random _rand = Random();
-  static const List<String> _shenanigans = [
+  /// Status lines shown while the model works. English here; the screen maps
+  /// each through `localizedText` (presentationCoachStatus* keys).
+  static const List<String> statusLines = [
     'Reading your overnight RR…',
     'Doing the Banister math…',
     'Asking your heart rate a few questions…',
@@ -817,7 +819,7 @@ class CoachEngine {
 
     const maxIters = 10;
     for (var i = 0; i < maxIters; i++) {
-      onStatus(_shenanigans[_rand.nextInt(_shenanigans.length)]);
+      onStatus(statusLines[_rand.nextInt(statusLines.length)]);
       _trimHistory();
       final messages = <Map<String, dynamic>>[
         {

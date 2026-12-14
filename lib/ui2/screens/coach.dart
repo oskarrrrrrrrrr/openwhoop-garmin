@@ -1298,32 +1298,51 @@ class _Bubble extends StatelessWidget {
       case CoachItemKind.error:
         return Padding(
           padding: const EdgeInsets.only(bottom: S.x4),
-          child: () {
-            final raw = item.text ?? '';
-            final de = Localizations.localeOf(c).languageCode == 'de';
-            final limit = raw.toLowerCase().contains('usage limit') ||
-                raw.toLowerCase().contains('rate limit');
-            if (limit) {
-              return StatusCard(
-                de ? 'Limit für dieses Modell erreicht' : 'Limit reached for this model',
-                de
-                    ? 'Dein ChatGPT-Tarif lässt gerade keine weiteren Anfragen mit diesem Modell zu. Wähle ein anderes Modell oder versuch es später noch einmal.'
-                    : 'Your ChatGPT plan allows no more requests with this model right now. Pick another model or try again later.',
-                icon: LucideIcons.gauge,
-                fix: de ? 'Modell wechseln' : 'Switch model',
-                onFix: onModel ?? onSettings,
-              );
-            }
-            return StatusCard(
-              AppLocalizations.of(c)?.coachErrorTitle ?? 'That did not go through',
-              coachPresentationText(AppLocalizations.of(c), raw),
-              icon: LucideIcons.triangleAlert,
-              fix: AppLocalizations.of(c)?.coachSetupNavTitle ?? 'AI settings',
-              onFix: onSettings,
-            );
-          }(),
+          child: CoachErrorCard(
+            item.text ?? '',
+            onSettings: onSettings,
+            onModel: onModel,
+          ),
         );
     }
+  }
+}
+
+/// A failed coach turn. A plan or rate limit names the model and offers to
+/// switch it, since another model on the same plan usually still answers;
+/// anything else points at the AI settings.
+class CoachErrorCard extends StatelessWidget {
+  final String raw;
+  final VoidCallback? onSettings;
+  final VoidCallback? onModel;
+  const CoachErrorCard(this.raw, {super.key, this.onSettings, this.onModel});
+
+  static bool isLimit(String raw) {
+    final t = raw.toLowerCase();
+    return t.contains('usage limit') || t.contains('rate limit');
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    if (isLimit(raw)) {
+      return StatusCard(
+        de ? 'Limit für dieses Modell erreicht' : 'Limit reached for this model',
+        de
+            ? 'Dein ChatGPT-Tarif lässt gerade keine weiteren Anfragen mit diesem Modell zu. Wähle ein anderes Modell oder versuch es später noch einmal.'
+            : 'Your ChatGPT plan allows no more requests with this model right now. Pick another model or try again later.',
+        icon: LucideIcons.gauge,
+        fix: de ? 'Modell wechseln' : 'Switch model',
+        onFix: onModel ?? onSettings,
+      );
+    }
+    return StatusCard(
+      AppLocalizations.of(c)?.coachErrorTitle ?? 'That did not go through',
+      coachPresentationText(AppLocalizations.of(c), raw),
+      icon: LucideIcons.triangleAlert,
+      fix: AppLocalizations.of(c)?.coachSetupNavTitle ?? 'AI settings',
+      onFix: onSettings,
+    );
   }
 }
 

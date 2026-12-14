@@ -4503,5 +4503,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · deine eigene Erholung startet nach {need} Nächten ({have}/{need})",
   "homeNoNightRecorded": "Keine Nacht erfasst – entweder wurde die Uhr nicht getragen oder Garmin hat die Nacht noch nicht. Später nach unten ziehen zum Aktualisieren.",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "Lese deine nächtlichen Herzschlag-Abstände…",
+  "presentationCoachStatusBanister": "Rechne deine Trainingsbelastung durch…",
+  "presentationCoachStatusHeartRate": "Stelle deinem Puls ein paar Fragen…",
+  "presentationCoachStatusLastNight": "Entschlüssele die letzte Nacht…",
+  "presentationCoachStatusNinetyDays": "Gehe deine letzten 90 Tage durch…",
+  "presentationCoachStatusConfess": "Lasse die Daten auspacken…",
+  "presentationCoachStatusZScores": "Vergleiche mit deinem Normalbereich…",
+  "presentationCoachStatusHunch": "Folge einer Ahnung durch deine HRV…",
+  "presentationCoachStatusThread": "Ziehe am roten Faden…",
+  "settingsResetGarminWarning": "App-Daten gelöscht, aber die Garmin-Anmeldung konnte nicht von diesem Telefon entfernt werden. Lösche noch einmal alles, um es erneut zu versuchen."
 }

@@ -10385,5 +10385,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · ваше собственное восстановление появится через {need} ночей ({have}/{need})",
   "homeNoNightRecorded": "Ночь не записана — либо часы не надевали, либо Garmin ещё не получил данные за эту ночь. Потяните вниз позже, чтобы обновить.",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "Читаю ваши ночные RR-интервалы…",
+  "presentationCoachStatusBanister": "Считаю вашу тренировочную нагрузку…",
+  "presentationCoachStatusHeartRate": "Задаю вашему пульсу пару вопросов…",
+  "presentationCoachStatusLastNight": "Расшифровываю прошлую ночь…",
+  "presentationCoachStatusNinetyDays": "Просматриваю ваши последние 90 дней…",
+  "presentationCoachStatusConfess": "Даю данным высказаться…",
+  "presentationCoachStatusZScores": "Сравниваю с вашим обычным диапазоном…",
+  "presentationCoachStatusHunch": "Проверяю догадку по вашей ВСР…",
+  "presentationCoachStatusThread": "Тяну за ниточку…",
+  "settingsResetGarminWarning": "Данные приложения удалены, но вход в Garmin не удалось удалить с этого телефона. Удалите всё ещё раз, чтобы повторить попытку."
 }

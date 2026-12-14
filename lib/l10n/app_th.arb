@@ -18010,5 +18010,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · ค่าการฟื้นตัวของคุณเองจะเริ่มหลังจาก {need} คืน ({have}/{need})",
   "homeNoNightRecorded": "ไม่มีการบันทึกคืนนี้ – อาจไม่ได้สวมนาฬิกา หรือ Garmin ยังไม่ได้รับข้อมูลคืนนี้ ดึงลงเพื่อรีเฟรชภายหลัง",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "กำลังอ่านช่วง RR ตอนกลางคืนของคุณ…",
+  "presentationCoachStatusBanister": "กำลังคำนวณภาระการฝึกของคุณ…",
+  "presentationCoachStatusHeartRate": "กำลังถามคำถามอัตราการเต้นหัวใจของคุณ…",
+  "presentationCoachStatusLastNight": "กำลังถอดรหัสเมื่อคืน…",
+  "presentationCoachStatusNinetyDays": "กำลังดู 90 วันที่ผ่านมาของคุณ…",
+  "presentationCoachStatusConfess": "กำลังให้ข้อมูลเล่าเรื่อง…",
+  "presentationCoachStatusZScores": "กำลังเทียบกับช่วงปกติของคุณ…",
+  "presentationCoachStatusHunch": "กำลังตามสัญชาตญาณผ่าน HRV ของคุณ…",
+  "presentationCoachStatusThread": "กำลังคลี่ปม…",
+  "settingsResetGarminWarning": "ลบข้อมูลแอปแล้ว แต่ไม่สามารถนำการลงชื่อเข้าใช้ Garmin ออกจากโทรศัพท์เครื่องนี้ได้ ลบทั้งหมดอีกครั้งเพื่อลองใหม่"
 }

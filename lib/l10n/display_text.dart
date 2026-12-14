@@ -163,6 +163,16 @@ String localizedText(AppLocalizations? l, String text) {
   }
   return switch (text) {
     "Sign in with OpenRouter" => l.coachSignInOpenRouter,
+    // Coach status lines (CoachEngine._shenanigans) while the model works.
+    "Reading your overnight RR…" => l.presentationCoachStatusOvernightRr,
+    "Doing the Banister math…" => l.presentationCoachStatusBanister,
+    "Asking your heart rate a few questions…" => l.presentationCoachStatusHeartRate,
+    "Decoding last night…" => l.presentationCoachStatusLastNight,
+    "Auditing 90 days of you…" => l.presentationCoachStatusNinetyDays,
+    "Letting the data confess…" => l.presentationCoachStatusConfess,
+    "Lining up the z-scores…" => l.presentationCoachStatusZScores,
+    "Chasing a hunch through your HRV…" => l.presentationCoachStatusHunch,
+    "Pulling the thread…" => l.presentationCoachStatusThread,
     "Share a report for your doctor" => l.healthShareDoctorReport,
     "Connected apps" => l.profileConnectedApps,
     "AI coach, intervals.icu, weather, calendar, Hue" => l.profileConnectedAppsSub,

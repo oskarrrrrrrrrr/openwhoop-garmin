@@ -28,6 +28,9 @@ import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 import 'package:provider/provider.dart';
 
+import 'support/shown_text.dart';
+import 'support/wearable_source.dart';
+
 /// A [CoachConfig] that just answers the one question Home asks it, without a
 /// keychain or a prefs store behind it.
 class _Coach extends CoachConfig {
@@ -106,6 +109,8 @@ class _FakeRepo extends LocalRepository {
 }
 
 void main() {
+  // Home's absence copy below is the band's; Garmin mode words it differently.
+  setUpAll(pinWhoopSource);
   // ── the artifact behind four screens ──
   group('crossDayStaleReason', () {
     Map<String, dynamic> artifact({int? version, String? builtFor}) => {
@@ -696,7 +701,7 @@ void main() {
             'note': 'need_baseline:have=6,need=14',
           })));
       expect(find.text('What went into it'), findsNothing);
-      expect(find.text('What was missing'), findsOneWidget);
+      expect(findShown('What was missing'), findsOneWidget);
       // Presence and history are separate facts, and both are the pipeline's.
       expect(find.textContaining('Measured · 6 of 14 nights'), findsOneWidget);
       expect(find.textContaining('Not measured · 6 of 14 nights'),
@@ -713,7 +718,7 @@ void main() {
               data: ReadinessData(
                   readiness: Metric(
                       value: 74, confidence: .8, tier: MetricTier.high))));
-      expect(find.text('What was missing'), findsNothing);
+      expect(findShown('What was missing'), findsNothing);
     });
 
     const diag = {

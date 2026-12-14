@@ -1844,6 +1844,11 @@ class AppState extends ChangeNotifier {
   /// not confirm the revocation, or the keychain item could not be deleted.
   bool resetLeftChatGpt = false;
 
+  /// Set by [resetAllData] when the Garmin Connect sign-in could not be
+  /// removed from secure storage. Its own flag, not the returned backup
+  /// error: the confirmation would otherwise blame the backup folder.
+  bool resetLeftGarmin = false;
+
   /// "Delete everything", and mean it.
   ///
   /// The old reset walked `availableDays()` — the non-skipped DERIVED days —
@@ -1945,8 +1950,10 @@ class AppState extends ChangeNotifier {
       lastGarminError = null;
       try {
         await GarminConnectClient.instance.signOut();
-      } catch (_) {
-        backupCleanupError ??= 'Garmin-Anmeldung konnte nicht vollständig entfernt werden.';
+        resetLeftGarmin = false;
+      } catch (e) {
+        resetLeftGarmin = true;
+        _log('[reset] Garmin sign-in clear failed: $e');
       }
       await LocalDb.wipeAll();
       // The rows are gone; the cached fit is not. Without this a walk banked

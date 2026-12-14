@@ -4503,5 +4503,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · ta propre récupération commence après {need} nuits ({have}/{need})",
   "homeNoNightRecorded": "Aucune nuit enregistrée – soit la montre n'a pas été portée, soit Garmin n'a pas encore reçu la nuit. Tire vers le bas plus tard pour actualiser.",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "Lecture de vos intervalles RR nocturnes…",
+  "presentationCoachStatusBanister": "Calcul de votre charge d’entraînement…",
+  "presentationCoachStatusHeartRate": "Quelques questions à votre fréquence cardiaque…",
+  "presentationCoachStatusLastNight": "Décodage de la nuit dernière…",
+  "presentationCoachStatusNinetyDays": "Examen de vos 90 derniers jours…",
+  "presentationCoachStatusConfess": "On fait parler les données…",
+  "presentationCoachStatusZScores": "Comparaison avec votre plage habituelle…",
+  "presentationCoachStatusHunch": "Une intuition à vérifier dans votre VFC…",
+  "presentationCoachStatusThread": "On tire le fil…",
+  "settingsResetGarminWarning": "Données de l’application supprimées, mais la connexion Garmin n’a pas pu être retirée de ce téléphone. Supprimez tout à nouveau pour réessayer."
 }

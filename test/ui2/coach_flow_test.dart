@@ -127,6 +127,8 @@ Future<void> _setup(WidgetTester t, CoachConfig config) async {
 
 Future<void> _send(WidgetTester t, String text) async {
   await t.enterText(find.byType(TextField), text);
+  // The send button only grows in once the field holds text.
+  await settleLiveGuide(t);
   await t.tap(_press('Send'));
   await settleLiveGuide(t, frames: 14);
   for (
@@ -302,6 +304,9 @@ void main() {
         findsOneWidget,
         reason: 'completed chat survives leaving and reopening',
       );
+      // With a chat open the briefing lives in the history menu.
+      await t.tap(_press('Chat history'));
+      await settleLiveGuide(t);
       await t.tap(find.text('Morning briefing'));
       await settleLiveGuide(t);
       expect(find.byType(AiBriefingScreen), findsOneWidget);
@@ -323,7 +328,7 @@ void main() {
         BriefingStore.read(BriefingPeriod.morning)?.oneLiner,
         'Your resting heart rate is 52 bpm.',
       );
-      await _reveal(t, find.text('What was sent'));
+      await _reveal(t, findShown('What was sent'));
       app.navigator.pop();
       await settleLiveGuide(t);
       fake.failNext = true;

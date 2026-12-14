@@ -4503,5 +4503,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · 你自己的恢复值将在 {need} 晚后开始（{have}/{need}）",
   "homeNoNightRecorded": "没有记录到夜间数据——可能没有佩戴手表，或 Garmin 尚未收到这一晚的数据。稍后下拉刷新。",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "正在读取你夜间的 RR 间期…",
+  "presentationCoachStatusBanister": "正在计算你的训练负荷…",
+  "presentationCoachStatusHeartRate": "正在向你的心率问几个问题…",
+  "presentationCoachStatusLastNight": "正在解读昨晚…",
+  "presentationCoachStatusNinetyDays": "正在回顾你最近 90 天…",
+  "presentationCoachStatusConfess": "让数据自己说话…",
+  "presentationCoachStatusZScores": "正在与你的常态范围比较…",
+  "presentationCoachStatusHunch": "顺着一个猜想查看你的 HRV…",
+  "presentationCoachStatusThread": "正在顺藤摸瓜…",
+  "settingsResetGarminWarning": "应用数据已删除，但无法从此手机移除 Garmin 登录。请再次删除全部内容以重试。"
 }

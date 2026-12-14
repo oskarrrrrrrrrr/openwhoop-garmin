@@ -4503,5 +4503,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · tu propia recuperación empieza tras {need} noches ({have}/{need})",
   "homeNoNightRecorded": "No hay noche registrada: o no se llevó el reloj o Garmin aún no ha recibido la noche. Desliza hacia abajo más tarde para actualizar.",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "Leyendo tus intervalos RR nocturnos…",
+  "presentationCoachStatusBanister": "Calculando tu carga de entrenamiento…",
+  "presentationCoachStatusHeartRate": "Haciéndole unas preguntas a tu frecuencia cardiaca…",
+  "presentationCoachStatusLastNight": "Descifrando la noche pasada…",
+  "presentationCoachStatusNinetyDays": "Revisando tus últimos 90 días…",
+  "presentationCoachStatusConfess": "Dejando que los datos confiesen…",
+  "presentationCoachStatusZScores": "Comparando con tu rango habitual…",
+  "presentationCoachStatusHunch": "Siguiendo una corazonada en tu VFC…",
+  "presentationCoachStatusThread": "Tirando del hilo…",
+  "settingsResetGarminWarning": "Datos de la app eliminados, pero no se pudo quitar el inicio de sesión de Garmin de este teléfono. Vuelve a eliminarlo todo para reintentarlo."
 }

@@ -634,6 +634,13 @@ Future<void> _confirmReset(BuildContext c, AppState app) async {
               'Deleting everything again only retries removing what is left on this device.'),
     ));
   }
+  if (app.resetLeftGarmin && messenger.mounted) {
+    messenger.showSnackBar(SnackBar(
+      content: Text(l?.settingsResetGarminWarning ??
+          'App data deleted, but the Garmin sign-in could not be removed '
+              'from this phone. Delete everything again to retry.'),
+    ));
+  }
   if (app.resetLeftPairingKeys && messenger.mounted) {
     messenger.showSnackBar(SnackBar(
       content: Text(l?.settingsResetPairingKeyWarning ??

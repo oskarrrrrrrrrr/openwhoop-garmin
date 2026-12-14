@@ -51,6 +51,11 @@ const Map<String, String> kPrefsNotBackedUp = {
   'alarm_pending_until': 'pending confirmation window for the old band arm',
   'alarm_latch_alert': 'pending latch alert for the old band arm',
   'alarm_probe_pending': 'legacy pending hardware probe; never resume on another band',
+  'garmin_last_sync_ms': 'sync status of this phone’s Garmin sign-in, which '
+      'does not travel; a restored time would delay the first sync on the new phone',
+  'garmin_watch_model': 'label read from the Garmin account signed in on this '
+      'phone; it returns with the next sign-in',
+  'garmin_last_sync_diag_json': 'diagnostics of this install’s last Garmin sync',
   'alarm_fired_at': 'last fire event from the old band, not the chosen schedule',
   'smart_wake_fired_epoch': 'records that the early buzz fired for one arm on the old band; '
       'a restored latch would suppress the buzz on the next night\'s arm',
@@ -85,7 +90,8 @@ const Map<String, String> kSecretsNotBackedUp = {
   'lib/integrations/intervals_icu.dart': 'intervals.icu token or API key is a '
       'credential; connect again on the new phone',
   'lib/integrations/hue.dart': 'Hue bridge link key and certificate pin are '
-      'credentials for one bridge; link the bridge again on the new phone',
+      'credentials for one bridge; link the bridge again on the new phone',  'lib/integrations/garmin_connect.dart': 'Garmin Connect OAuth tokens are '
+      'credentials in secure storage; sign in to Garmin again on the new phone',
 };
 
 /// The app root reloads presentation controllers after AppState adopts prefs.
@@ -130,6 +136,12 @@ const Map<String, String> kPrefTypes = {
   'coach_timeout_seconds': 'int',
   'coach_use_apple': 'bool',
   'coach_use_chatgpt': 'bool',
+  'coach_reasoning_effort': 'string',
+  'garmin_auto_sync_on_open': 'bool',
+  'garmin_readiness_mode': 'string',
+  'garmin_sleep_score_mode': 'string',
+  'garmin_strict_nocturnal_only': 'bool',
+  'garmin_sync_window_days': 'int',
   'cycle_tracking_enabled': 'bool',
   'dev.mode': 'bool',
   'device_alerts.charge_shown_day': 'int',
@@ -217,6 +229,7 @@ const Map<String, String> kPrefTypes = {
   'gym.weekdays.3': 'int',
   'week.zone13': 'int',
   'week.zone45': 'int',
+  'wearable_source_mode': 'string',
   'workout.zone_alert_enabled': 'bool',
   'workout.zone_alert_target_zone': 'int',
   'workout.ghost_buzz': 'bool',

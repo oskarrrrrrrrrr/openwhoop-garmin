@@ -16,6 +16,8 @@ import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/wearable_source.dart';
+
 /// Three days on disk, none with a night. Throws on insight and timeline
 /// reads while [failures] is above zero.
 class _FlakyRepo extends LocalRepository {
@@ -93,9 +95,12 @@ Future<void> _pump(WidgetTester t, LocalRepository repo, Widget screen) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
+  setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+    // These read failures are the band's own Sleep flow; Garmin mode words
+    // the empty night differently and has its own tests.
+    await pinWhoopSource();
   });
   setUp(() => SharedPreferences.setMockInitialValues({}));
 

@@ -4503,5 +4503,15 @@
   "readinessSourceGarminBb": "Garmin Body Battery",
   "readinessSourceGarminBaseline": "Garmin Training Readiness · आपकी अपनी रिकवरी {need} रातों के बाद शुरू होगी ({have}/{need})",
   "homeNoNightRecorded": "कोई रात दर्ज नहीं हुई – या तो घड़ी नहीं पहनी गई थी या Garmin को अभी तक यह रात नहीं मिली है। बाद में रीफ़्रेश करने के लिए नीचे खींचें।",
-  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}}
+  "@readinessSourceGarminBaseline": {"placeholders": {"have": {"type": "int"}, "need": {"type": "int"}}},
+  "presentationCoachStatusOvernightRr": "आपकी रात के RR अंतराल पढ़ रहे हैं…",
+  "presentationCoachStatusBanister": "आपका ट्रेनिंग लोड गिन रहे हैं…",
+  "presentationCoachStatusHeartRate": "आपकी हृदय गति से कुछ सवाल पूछ रहे हैं…",
+  "presentationCoachStatusLastNight": "पिछली रात को समझ रहे हैं…",
+  "presentationCoachStatusNinetyDays": "आपके पिछले 90 दिन देख रहे हैं…",
+  "presentationCoachStatusConfess": "डेटा को बोलने दे रहे हैं…",
+  "presentationCoachStatusZScores": "आपकी सामान्य सीमा से तुलना कर रहे हैं…",
+  "presentationCoachStatusHunch": "आपकी HRV में एक अंदाज़ा परख रहे हैं…",
+  "presentationCoachStatusThread": "धागा खींच रहे हैं…",
+  "settingsResetGarminWarning": "ऐप का डेटा मिटा दिया गया, लेकिन Garmin साइन-इन इस फ़ोन से नहीं हटाया जा सका। फिर से कोशिश करने के लिए सब कुछ दोबारा मिटाएँ।"
 }
