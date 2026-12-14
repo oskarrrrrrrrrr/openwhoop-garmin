@@ -15809,6 +15809,7 @@
     "description": "Bottom tab: last night, sleep plan, alarm and body clock."
   },
   "tabActivity": "กิจกรรม",
+  "tabTrends": "แนวโน้ม",
   "@tabActivity": {
     "description": "Bottom tab: workouts, steps and food. Also the Activity screen title."
   },

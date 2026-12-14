@@ -16567,6 +16567,10 @@
   "@tabActivity": {
     "description": "Bottom tab: workouts, steps and food. Also the Activity screen title."
   },
+  "tabTrends": "Trends",
+  "@tabTrends": {
+    "description": "Bottom navigation: long-term charts and comparisons across sleep, health and activity. Keep it one short word."
+  },
   "profileBandBattery": "Band {pct}%",
   "@profileBandBattery": {
     "description": "Profile devices row: the band's battery level.",

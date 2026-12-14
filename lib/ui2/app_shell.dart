@@ -25,13 +25,24 @@ enum ShellDomain {
   ),
   health('Health', 'heart.fill', CupertinoIcons.heart_fill, C.domHealth),
   nutrition('Nutrition', 'fork.knife', LucideIcons.utensils, C.domFood),
-  statistics('Statistics', 'chart.bar.fill', CupertinoIcons.chart_bar_fill, C.domHome),
+  // Shown as "Trends". The enum name stays: its index is persisted.
+  statistics('Trends', 'chart.line.uptrend.xyaxis', LucideIcons.trendingUp, C.domHome),
   // Appended last: indices are persisted (Prefs.shellTabV2) and used by guides.
   coach('Coach', 'sparkles', LucideIcons.sparkles, C.blue);
 
   const ShellDomain(this.label, this.symbol, this.icon, this.accent);
 
   static const tabOrder = [today, activity, nutrition, sleep, health];
+
+  /// The everyday dock, left to right. Six entries, not seven: Nutrition is
+  /// a daily log reached from Today's food card (and Activity's fuel link),
+  /// so it sits under Today rather than costing every other label width.
+  /// Coach is last, set apart and tinted, so it stays one thumb-reach away.
+  static const dockOrder = [today, sleep, activity, health, statistics, coach];
+
+  /// The dock entry that is lit while this domain is on screen. Every
+  /// domain maps to exactly one entry, so the dock never lights the wrong one.
+  ShellDomain get dockEntry => this == nutrition ? today : this;
 
   final String label, symbol;
   final IconData icon;
@@ -45,7 +56,7 @@ enum ShellDomain {
           ShellDomain.sleep => l?.tabSleep,
           ShellDomain.activity => l?.tabActivity,
           ShellDomain.health => l?.tabHealth,
-          ShellDomain.statistics => Localizations.localeOf(c).languageCode == 'de' ? 'Statistiken' : 'Statistics',
+          ShellDomain.statistics => l?.tabTrends,
           ShellDomain.nutrition => l?.nutritionTitle,
           ShellDomain.coach => l?.coachNavTitle,
         } ??
@@ -348,39 +359,78 @@ class _Tab extends StatelessWidget {
 }
 
 
-/// Guides retain their five individually addressable destinations. In the
-/// everyday dock Sleep and Health are reached from Home and Statistics.
+/// The everyday navigation: a floating, labelled dock over [ShellDomain.dockOrder].
+/// Guides keep the five-tab [_TabBar], whose destinations they address.
 class _Dock extends StatelessWidget {
   const _Dock({required this.current, required this.onTap});
   final ShellDomain current;
   final ValueChanged<ShellDomain> onTap;
-  static const order = [ShellDomain.today, ShellDomain.activity,
-    ShellDomain.nutrition, ShellDomain.statistics, ShellDomain.coach];
+
+  /// Labels follow Dynamic Type up to here, then stop: the dock is a fixed
+  /// strip of six, and iOS's own tab bar caps its labels the same way. The
+  /// full label stays available to VoiceOver and on long press.
+  static const maxLabelScale = 1.3;
 
   @override
   Widget build(BuildContext context) {
     final p = P.of(context);
-    final selected = order.contains(current) ? current : ShellDomain.statistics;
-    return SafeArea(top:false, minimum: const EdgeInsets.fromLTRB(19, 4, 19, 14),
+    final selected = current.dockEntry;
+    return SafeArea(top: false, minimum: const EdgeInsets.fromLTRB(S.x3, S.x1, S.x3, 14),
       child: Container(
         padding: const EdgeInsets.all(3),
-        decoration: BoxDecoration(color: p.bg.withValues(alpha:.97),
-          borderRadius:R.rPill, border: Border.all(color:p.line), boxShadow:p.el(3)),
-        child: Row(children: [
-          for(final d in order) Expanded(child: Semantics(
-            selected: d == selected, child: Pressable(
-              key: ValueKey(d), semanticLabel:d.title(context), onTap:()=>onTap(d),
-              child: Tooltip(message:d.title(context), excludeFromSemantics:true,
-                child: AnimatedContainer(duration: motion(context,Motion.base), height:54,
-                  alignment:Alignment.center,
-                  decoration:BoxDecoration(
-                    borderRadius:R.rPill,
-                    color: d==selected ? p.track : null,
-                    border: d==selected ? Border.all(color:p.glassEdge) : null),
-                  child: HealthIcon(d==ShellDomain.today ? CupertinoIcons.house_fill : d.icon,
-                    color:d==selected ? p.ink : p.ink2, size:22))),
-            ))),
-        ]),
+        decoration: BoxDecoration(color: p.bg.withValues(alpha: .97),
+          borderRadius: R.rPill, border: Border.all(color: p.line), boxShadow: p.el(3)),
+        child: IntrinsicHeight(child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final d in ShellDomain.dockOrder) ...[
+            if (d == ShellDomain.coach)
+              Padding(padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 2),
+                child: SizedBox(width: 1, child: ColoredBox(color: p.line))),
+            Expanded(child: _DockItem(domain: d, on: d == selected, onTap: () => onTap(d))),
+          ],
+        ])),
       ));
+  }
+}
+
+class _DockItem extends StatelessWidget {
+  const _DockItem({required this.domain, required this.on, required this.onTap});
+  final ShellDomain domain;
+  final bool on;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = P.of(context);
+    final coach = domain == ShellDomain.coach;
+    final label = domain.title(context);
+    final ink = coach ? p.on(domain.accent) : on ? p.ink : p.ink2;
+    return Semantics(
+      selected: on, button: true, inMutuallyExclusiveGroup: true,
+      child: Pressable(
+        key: ValueKey(domain), semanticLabel: label, onTap: onTap,
+        child: Tooltip(message: label, excludeFromSemantics: true,
+          child: AnimatedContainer(
+            duration: motion(context, Motion.base), curve: Curves.easeOutCubic,
+            constraints: const BoxConstraints(minHeight: 54),
+            padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 2),
+            decoration: BoxDecoration(
+              borderRadius: R.rPill,
+              color: on ? (coach ? domain.accent.withValues(alpha: p.dark ? .24 : .12) : p.track) : null,
+              border: Border.all(color: on ? p.glassEdge : const Color(0x00000000))),
+            child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+              HealthIcon(domain == ShellDomain.today ? CupertinoIcons.house_fill : domain.icon,
+                color: ink, size: 22),
+              const SizedBox(height: 2),
+              ExcludeSemantics(child: MediaQuery.withClampedTextScaling(
+                maxScaleFactor: _Dock.maxLabelScale,
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(label,
+                  key: ValueKey('dock-label-${domain.name}'),
+                  maxLines: 1, softWrap: false, textAlign: TextAlign.center,
+                  style: F.over.copyWith(letterSpacing: 0, color: ink,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w500))))),
+            ]),
+          )),
+      ),
+    );
   }
 }

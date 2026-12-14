@@ -7893,6 +7893,7 @@
   "tabToday": "Сегодня",
   "tabSleep": "Сон",
   "tabActivity": "Активность",
+  "tabTrends": "Тренды",
   "profileBandBattery": "Браслет {pct}%",
   "@profileBandBattery": {
     "placeholders": {
