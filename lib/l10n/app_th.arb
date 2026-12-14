@@ -15812,6 +15812,13 @@
   "@tabActivity": {
     "description": "Bottom tab: workouts, steps and food. Also the Activity screen title."
   },
+  "tabTrends": "แนวโน้ม",
+  "dockToday": "วันนี้",
+  "dockSleep": "การนอน",
+  "dockActivity": "กิจกรรม",
+  "dockHealth": "สุขภาพ",
+  "dockTrends": "แนวโน้ม",
+  "dockCoach": "โค้ช",
   "profileBandBattery": "สายรัด {pct}%",
   "@profileBandBattery": {
     "description": "Profile devices row: the band's battery level.",

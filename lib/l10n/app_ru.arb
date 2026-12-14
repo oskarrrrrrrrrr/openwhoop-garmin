@@ -7893,6 +7893,13 @@
   "tabToday": "Сегодня",
   "tabSleep": "Сон",
   "tabActivity": "Активность",
+  "tabTrends": "Тренды",
+  "dockToday": "Сегодня",
+  "dockSleep": "Сон",
+  "dockActivity": "Спорт",
+  "dockHealth": "Тело",
+  "dockTrends": "Тренды",
+  "dockCoach": "Тренер",
   "profileBandBattery": "Браслет {pct}%",
   "@profileBandBattery": {
     "placeholders": {
