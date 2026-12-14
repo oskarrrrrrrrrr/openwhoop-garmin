@@ -26,6 +26,7 @@ import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_analytics/onehz.dart' show RrSeries, Sex;
 import 'package:path/path.dart' as p;
@@ -36,6 +37,7 @@ import '../compute/derivation_engine.dart'
 import '../compute/profile.dart';
 import '../data/db.dart';
 import '../state/wearable_preferences.dart';
+import '../ai/morning_briefing.dart' show MorningFacts;
 
 class GarminCancelToken {
   bool _cancelled = false;
@@ -79,6 +81,10 @@ class GarminIngestResult {
   final List<String> corruptFileNames;
   final bool cancelled;
 
+  /// Compact facts for the morning briefing (latest day + baselines), built
+  /// from `exportGarminHistoryForCoach`. Null when nothing was evaluated.
+  final MorningFacts? briefingFacts;
+
   const GarminIngestResult({
     required this.daysWritten,
     this.daysSkippedMeasured = 0,
@@ -90,6 +96,7 @@ class GarminIngestResult {
     this.filesSkippedCorrupt = 0,
     this.corruptFileNames = const [],
     this.cancelled = false,
+    this.briefingFacts,
   });
 }
 
@@ -188,7 +195,17 @@ class GarminIngest {
         profile: gProfile,
         elapsedDayMinutes: latestIsToday ? elapsedTodayMin : 1440,
       );
-      return (report: report, latestSnap: latestSnap);
+      // Morning-briefing context: export only the latest two raw days (the
+      // export walks report.days but adds series only where a raw day is
+      // given), then keep just the latest day's rows + baselines.
+      final tail = allDays.length > 2
+          ? allDays.sublist(allDays.length - 2)
+          : allDays;
+      final export =
+          exportGarminHistoryForCoach(rawDays: tail, report: report);
+      final facts = MorningFacts.fromCoachExport(export,
+          date: allDays.last.date);
+      return (report: report, latestSnap: latestSnap, facts: facts);
     });
 
     final report = computed.report;
@@ -264,6 +281,7 @@ class GarminIngest {
       yearsCovered: report.yearlySummaries.length,
       latestDate: allDays.last.date,
       cancelled: cancelled,
+      briefingFacts: computed.facts,
     );
   }
 

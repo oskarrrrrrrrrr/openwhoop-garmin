@@ -28,6 +28,7 @@ import '../ai/ai_prefs.dart';
 import 'locale_controller.dart';
 import '../ai/briefing.dart';
 import '../ai/briefing_engine.dart';
+import '../ai/morning_briefing.dart';
 import '../ai/nightly_sweep.dart';
 import '../ai/reminder_plan.dart';
 import '../coach/coach_config.dart';
@@ -884,6 +885,7 @@ class AppState extends ChangeNotifier {
       lastGarminSync = res;
       lastGarminError = null;
       bumpInsights();
+      unawaited(_maybeMorningBriefing(res));
       return res;
     } catch (e) {
       lastGarminError = GarminAuthException.userMessage(e);
@@ -893,6 +895,39 @@ class AppState extends ChangeNotifier {
       GarminCloudSync.unlock();
       notifyListeners();
     }
+  }
+
+  /// The coach's morning briefing for "Heute". Null until today's first
+  /// Garmin sync with new data generated it (or it was read from cache).
+  MorningBriefing? get morningBriefing =>
+      _morningBriefing ?? morningBriefingService.cached();
+  MorningBriefing? _morningBriefing;
+  late final MorningBriefingService morningBriefingService =
+      MorningBriefingService(
+    complete: ({required String system, required String user}) async {
+      final config = coachConfig;
+      if (config == null || !config.configured) {
+        throw CoachException('Coach not configured.');
+      }
+      return CoachEngine.completeText(
+          config: config, system: system, user: user);
+    },
+  );
+
+  /// At most one briefing per local day, only after a sync that wrote new
+  /// days. Never throws: a model failure falls back to the rule text.
+  Future<void> _maybeMorningBriefing(GarminIngestResult res) async {
+    try {
+      final b = await morningBriefingService.onGarminSync(
+        newData: res.daysWritten > 0,
+        facts: res.briefingFacts,
+        lang: LocaleController.displayLanguageCode == 'de' ? 'de' : 'en',
+      );
+      if (b != null && b.day != _morningBriefing?.day) {
+        _morningBriefing = b;
+        notifyListeners();
+      }
+    } catch (_) {}
   }
 
   /// Re-project cached Garmin days immediately after changing Readiness mode
