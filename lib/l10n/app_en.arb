@@ -19845,7 +19845,10 @@
   "@settingsResetGarminWarning": {"description": "Snackbar after Delete everything when the Garmin Connect sign-in could not be removed from secure storage."},
   "garminBodyBatteryTitle": "Body Battery",
   "garminBodyBatteryNow": "Now",
+  "garminBodyBatteryLatest": "Latest",
+  "garminBodyBatteryAsOf": "As of {time}",
   "garminBodyBatteryPeak": "Peak today",
+  "garminBodyBatteryDayPeak": "Day peak",
   "garminBodyBatteryCharged": "Charged",
   "garminBodyBatteryDrained": "Drained",
   "garminBodyBatteryLow": "Low",
@@ -19861,7 +19864,9 @@
   "garminHrvLow": "Low",
   "garminHrvPoor": "Poor",
   "garminHrvLastNight": "Last night",
-  "garminHrvBaseline": "Baseline",
+  "garminHrvUsualRange": "Your usual range",
   "garminHrvWeeklyAvg": "7-day average",
-  "garminCardNoData": "No Garmin data for today yet"
+  "garminCardNoData": "No Garmin data for today yet",
+  "garminCardNoDataDay": "No Garmin data for this day",
+  "@garminBodyBatteryAsOf": {"placeholders": {"time": {"type": "String"}}}
 }

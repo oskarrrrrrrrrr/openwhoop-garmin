@@ -24,13 +24,15 @@ abstract final class GarminTodayKeys {
   static const bodyBatteryDrained = 'body_battery_drained';
   static const bodyBatteryAtWake = 'body_battery_at_wake';
   static const bodyBatteryCurve = 'body_battery_curve'; // series
-  static const stressAvg = 'stress'; // today
+  static const stressAvg = 'stress'; // today, Garmin days only
   static const stressRestSec = 'stress_rest_sec';
   static const stressLowSec = 'stress_low_sec';
   static const stressMediumSec = 'stress_medium_sec';
   static const stressHighSec = 'stress_high_sec';
   static const hrvLastNight = 'hrv_last_night';
-  static const rmssd = 'rmssd'; // today: nightly RMSSD from the same night
+  // Read only for a Garmin day: on a band day the derivation engine writes
+  // these from the band's own data, and they must not pass as Garmin values.
+  static const rmssd = 'rmssd'; // today: nightly RMSSD, Garmin days only
   static const hrvStatus = 'hrv_status'; // poor=0, low=1, unbalanced=2, balanced=3
   static const hrvWeeklyAvg = 'hrv_weekly_avg';
   static const hrvBaselineLowUpper = 'hrv_baseline_low_upper';
@@ -98,15 +100,24 @@ class GarminTodayData {
   final BodyBatteryView bodyBattery;
   final StressView stress;
   final HrvStatusView hrv;
+
+  /// Whether the day's derived row came from the Garmin importer.
+  final bool garminDay;
   const GarminTodayData({
     this.bodyBattery = const BodyBatteryView(),
     this.stress = const StressView(),
     this.hrv = const HrvStatusView(),
+    this.garminDay = false,
   });
 
+  bool get isEmpty => bodyBattery.isEmpty && stress.isEmpty && hrv.isEmpty;
+
+  /// [garminDay] gates the keys the band's own derivation also writes
+  /// (`stress`, `rmssd`); the Garmin-only keys are read either way.
   static GarminTodayData fromMaps(
     Map<String, double?> s, {
     Map<String, dynamic>? series,
+    bool garminDay = false,
   }) {
     int? sec(String k) => s[k]?.round();
     return GarminTodayData(
@@ -119,20 +130,22 @@ class GarminTodayData {
         curve: _points(series?[GarminTodayKeys.bodyBatteryCurve]),
       ),
       stress: StressView(
-        avg: s[GarminTodayKeys.stressAvg],
+        avg: garminDay ? s[GarminTodayKeys.stressAvg] : null,
         restSec: sec(GarminTodayKeys.stressRestSec),
         lowSec: sec(GarminTodayKeys.stressLowSec),
         mediumSec: sec(GarminTodayKeys.stressMediumSec),
         highSec: sec(GarminTodayKeys.stressHighSec),
       ),
       hrv: HrvStatusView(
-        lastNight: s[GarminTodayKeys.hrvLastNight] ?? s[GarminTodayKeys.rmssd],
+        lastNight: s[GarminTodayKeys.hrvLastNight] ??
+            (garminDay ? s[GarminTodayKeys.rmssd] : null),
         weeklyAvg: s[GarminTodayKeys.hrvWeeklyAvg],
         lowUpper: s[GarminTodayKeys.hrvBaselineLowUpper],
         balancedLow: s[GarminTodayKeys.hrvBaselineBalancedLow],
         balancedUpper: s[GarminTodayKeys.hrvBaselineBalancedUpper],
         status: hrvStatusOf(s[GarminTodayKeys.hrvStatus]),
       ),
+      garminDay: garminDay,
     );
   }
 
@@ -154,21 +167,36 @@ class GarminTodayData {
       values[k] = await LocalDb.metricValueOn(date, k);
     }
     Map<String, dynamic>? series;
-    try {
-      final row = await LocalDb.dayResult(date);
-      final raw = row?['payload_json'];
-      final payload = raw is String ? jsonDecode(raw) : null;
-      if (payload is Map && payload['series'] is Map) {
-        series = Map<String, dynamic>.from(payload['series'] as Map);
+    var garminDay = false;
+    final row = await LocalDb.dayResult(date, includeSource: true);
+    if (row != null) {
+      garminDay = row['series_source'] == kGarminSource ||
+          row['series_family'] == kGarminSource;
+      try {
+        final raw = row['payload_json'];
+        final payload = raw is String ? jsonDecode(raw) : null;
+        if (payload is Map) {
+          garminDay = garminDay || payload['device_family'] == kGarminSource;
+          if (payload['series'] is Map) {
+            series = Map<String, dynamic>.from(payload['series'] as Map);
+          }
+        }
+      } on FormatException {
+        series = null; // the curve is optional; the scalars still stand
       }
-    } catch (_) {
-      series = null; // the curve is optional; the scalars still stand
     }
-    return fromMaps(values, series: series);
+    return fromMaps(values, series: series, garminDay: garminDay);
   }
 }
 
+/// `source` / `device_family` the Garmin importer stamps on its rows.
+const kGarminSource = 'garmin';
+
 String _n(double v) => v.round().toString();
+
+String _noData(AppLocalizations? l, bool isToday) => isToday
+    ? (l?.garminCardNoData ?? 'No Garmin data for today yet')
+    : (l?.garminCardNoDataDay ?? 'No Garmin data for this day');
 
 /// Shared frame: heading, chevron, loading / empty / failure states.
 class _GarminCard extends StatelessWidget {
@@ -249,10 +277,16 @@ class _GarminCard extends StatelessWidget {
 
 class BodyBatteryCard extends StatelessWidget {
   final BodyBatteryView? data;
-  final bool loading, failed;
+  final bool loading, failed, isToday;
   final VoidCallback? onTap;
+
+  /// Test seam for the age of the last curve point.
+  final DateTime? now;
   const BodyBatteryCard({super.key, required this.data, this.loading = false,
-      this.failed = false, this.onTap});
+      this.failed = false, this.isToday = true, this.onTap, this.now});
+
+  /// A curve point counts as "now" for this long; older ones say "Latest".
+  static const fresh = Duration(minutes: 30);
 
   @override
   Widget build(BuildContext context) {
@@ -261,11 +295,28 @@ class BodyBatteryCard extends StatelessWidget {
     final d = data ?? const BodyBatteryView();
     final current = d.current;
     final ringValue = current ?? d.max;
+    final at = current == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(d.curve.last.$1 * 1000);
+    final isFresh = at != null && isToday &&
+        (now ?? DateTime.now()).difference(at) <= fresh;
     final ringLabel = current != null
-        ? (l?.garminBodyBatteryNow ?? 'Now')
-        : (l?.garminBodyBatteryPeak ?? 'Peak today');
+        ? (isFresh
+            ? (l?.garminBodyBatteryNow ?? 'Now')
+            : (l?.garminBodyBatteryLatest ?? 'Latest'))
+        : (isToday
+            ? (l?.garminBodyBatteryPeak ?? 'Peak today')
+            : (l?.garminBodyBatteryDayPeak ?? 'Day peak'));
+    final asOf = at == null || isFresh
+        ? null
+        : (l?.garminBodyBatteryAsOf(MaterialLocalizations.of(context)
+                .formatTimeOfDay(TimeOfDay.fromDateTime(at),
+                    alwaysUse24HourFormat:
+                        MediaQuery.alwaysUse24HourFormatOf(context))) ??
+            '');
     final parts = <String>[
       if (ringValue != null) '$ringLabel ${_n(ringValue)}',
+      if (asOf != null && asOf.isNotEmpty) asOf,
       if (d.charged != null)
         '${l?.garminBodyBatteryCharged ?? 'Charged'} +${_n(d.charged!)}',
       if (d.drained != null)
@@ -280,7 +331,7 @@ class BodyBatteryCard extends StatelessWidget {
       loading: loading && data == null,
       failed: failed,
       empty: d.isEmpty,
-      emptyText: l?.garminCardNoData ?? 'No Garmin data for today yet',
+      emptyText: _noData(l, isToday),
       semantics:
           '${l?.garminBodyBatteryTitle ?? 'Body Battery'}: ${parts.join(', ')}',
       onTap: onTap,
@@ -297,6 +348,8 @@ class BodyBatteryCard extends StatelessWidget {
                   '−${_n(d.drained!)}', p.on(C.orange)),
             if (current == null && d.min != null)
               _Stat(l?.garminBodyBatteryLow ?? 'Low', _n(d.min!), p.ink2),
+            if (asOf != null && asOf.isNotEmpty)
+              Text(asOf, style: F.cap.copyWith(color: p.ink2)),
           ],
         );
         final ring = ringValue == null
@@ -336,10 +389,10 @@ class BodyBatteryCard extends StatelessWidget {
 
 class StressCard extends StatelessWidget {
   final StressView? data;
-  final bool loading, failed;
+  final bool loading, failed, isToday;
   final VoidCallback? onTap;
   const StressCard({super.key, required this.data, this.loading = false,
-      this.failed = false, this.onTap});
+      this.failed = false, this.isToday = true, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -368,7 +421,7 @@ class StressCard extends StatelessWidget {
       loading: loading && data == null,
       failed: failed,
       empty: d.isEmpty,
-      emptyText: l?.garminCardNoData ?? 'No Garmin data for today yet',
+      emptyText: _noData(l, isToday),
       semantics: '${l?.garminStressTitle ?? 'Stress'}: ${parts.join(', ')}',
       onTap: onTap,
       body: () => Column(
@@ -388,7 +441,7 @@ class StressCard extends StatelessWidget {
             const SizedBox(height: S.x2),
             ClipRRect(
               key: const ValueKey('stress-buckets'),
-              borderRadius: BorderRadius.circular(4),
+              borderRadius: R.rSm,
               child: SizedBox(
                 height: 10,
                 child: Row(children: [
@@ -419,10 +472,10 @@ class StressCard extends StatelessWidget {
 
 class HrvStatusCard extends StatelessWidget {
   final HrvStatusView? data;
-  final bool loading, failed;
+  final bool loading, failed, isToday;
   final VoidCallback? onTap;
   const HrvStatusCard({super.key, required this.data, this.loading = false,
-      this.failed = false, this.onTap});
+      this.failed = false, this.isToday = true, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -438,7 +491,7 @@ class HrvStatusCard extends StatelessWidget {
       null => (null, p.ink2),
     };
     final night = l?.garminHrvLastNight ?? 'Last night';
-    final baseline = l?.garminHrvBaseline ?? 'Baseline';
+    final baseline = l?.garminHrvUsualRange ?? 'Your usual range';
     final parts = <String>[
       ?statusText,
       if (d.lastNight != null) '$night ${_n(d.lastNight!)} ms',
@@ -454,7 +507,7 @@ class HrvStatusCard extends StatelessWidget {
       loading: loading && data == null,
       failed: failed,
       empty: d.isEmpty,
-      emptyText: l?.garminCardNoData ?? 'No Garmin data for today yet',
+      emptyText: _noData(l, isToday),
       semantics: '${l?.garminHrvTitle ?? 'HRV status'}: ${parts.join(', ')}',
       onTap: onTap,
       body: () => Column(
@@ -632,4 +685,50 @@ class _BandPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BandPainter o) =>
       o.value != value || o.low != low || o.high != high || o.marker != marker;
+}
+
+
+/// The Garmin block on "Heute": shown only to someone whose day is a Garmin
+/// day (or who is signed in to Garmin), and only once there is something to
+/// show. A band-only user never sees it: the band's own stress and HRV are
+/// not Garmin values.
+class GarminTodaySection extends StatelessWidget {
+  final GarminTodayData? data;
+  final bool loaded, failed, garminSignedIn, isToday;
+  final void Function(String metricKey)? onOpen;
+  const GarminTodaySection({
+    super.key,
+    required this.data,
+    required this.loaded,
+    this.failed = false,
+    required this.garminSignedIn,
+    this.isToday = true,
+    this.onOpen,
+  });
+
+  static bool visible(GarminTodayData? d, {required bool loaded,
+      required bool failed, required bool garminSignedIn}) =>
+      loaded && !failed && d != null && !d.isEmpty &&
+      (garminSignedIn || d.garminDay);
+
+  @override
+  Widget build(BuildContext context) {
+    final d = data;
+    if (d == null ||
+        !visible(d, loaded: loaded, failed: failed,
+            garminSignedIn: garminSignedIn)) {
+      return const SizedBox.shrink();
+    }
+    VoidCallback? open(String k) => onOpen == null ? null : () => onOpen!(k);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        BodyBatteryCard(data: d.bodyBattery, isToday: isToday,
+            onTap: open(GarminTodayKeys.bodyBatteryMax)),
+        StressCard(data: d.stress, isToday: isToday,
+            onTap: open(GarminTodayKeys.stressAvg)),
+        HrvStatusCard(data: d.hrv, isToday: isToday, onTap: open('hrv')),
+      ],
+    );
+  }
 }

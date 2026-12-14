@@ -4516,7 +4516,10 @@
   "settingsResetGarminWarning": "App-Daten gelöscht, aber die Garmin-Anmeldung konnte nicht von diesem Telefon entfernt werden. Lösche noch einmal alles, um es erneut zu versuchen.",
   "garminBodyBatteryTitle": "Body Battery",
   "garminBodyBatteryNow": "Jetzt",
+  "garminBodyBatteryLatest": "Zuletzt",
+  "garminBodyBatteryAsOf": "Stand {time}",
   "garminBodyBatteryPeak": "Höchstwert heute",
+  "garminBodyBatteryDayPeak": "Tageshöchstwert",
   "garminBodyBatteryCharged": "Aufgeladen",
   "garminBodyBatteryDrained": "Verbraucht",
   "garminBodyBatteryLow": "Tiefstwert",
@@ -4532,7 +4535,8 @@
   "garminHrvLow": "Niedrig",
   "garminHrvPoor": "Schlecht",
   "garminHrvLastNight": "Letzte Nacht",
-  "garminHrvBaseline": "Basisbereich",
+  "garminHrvUsualRange": "Dein üblicher Bereich",
   "garminHrvWeeklyAvg": "7-Tage-Schnitt",
-  "garminCardNoData": "Noch keine Garmin-Daten für heute"
+  "garminCardNoData": "Noch keine Garmin-Daten für heute",
+  "garminCardNoDataDay": "Keine Garmin-Daten für diesen Tag"
 }

@@ -501,26 +501,14 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           summaryState('rings', l?.homeRingNoSleep ?? 'No reading'),
       ],
       TodayBlock.garmin: [
-        if (WearablePreferences.instance.source != WearableSourceMode.whoop) ...[
-          BodyBatteryCard(
-            data: garmin?.bodyBattery,
-            loading: !loaded.contains('garmin'),
-            failed: failed.contains('garmin'),
-            onTap: () => openGarminMetric(GarminTodayKeys.bodyBatteryMax),
-          ),
-          StressCard(
-            data: garmin?.stress,
-            loading: !loaded.contains('garmin'),
-            failed: failed.contains('garmin'),
-            onTap: () => openGarminMetric(GarminTodayKeys.stressAvg),
-          ),
-          HrvStatusCard(
-            data: garmin?.hrv,
-            loading: !loaded.contains('garmin'),
-            failed: failed.contains('garmin'),
-            onTap: () => openGarminMetric('hrv'),
-          ),
-        ],
+        GarminTodaySection(
+          data: garmin,
+          loaded: loaded.contains('garmin'),
+          failed: failed.contains('garmin'),
+          garminSignedIn: GarminConnectClient.instance.signedIn,
+          isToday: day == todayLabel(),
+          onOpen: openGarminMetric,
+        ),
       ],
       TodayBlock.band: [
         const SizedBox(height: S.x3),
