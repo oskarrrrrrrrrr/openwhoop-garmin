@@ -43,7 +43,8 @@ void main() {
     testWidgets('full: current from curve, charged/drained, curve', (t) async {
       var tapped = false;
       await _pump(t, BodyBatteryCard(
-          data: _full.bodyBattery, onTap: () => tapped = true));
+          data: _full.bodyBattery, onTap: () => tapped = true,
+          now: DateTime.fromMillisecondsSinceEpoch(7200 * 1000 + 60000)));
       expect(find.text('72'), findsOneWidget);
       expect(find.text('Now'), findsOneWidget);
       expect(find.text('+54'), findsOneWidget);

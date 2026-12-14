@@ -285,8 +285,9 @@ class BodyBatteryCard extends StatelessWidget {
   const BodyBatteryCard({super.key, required this.data, this.loading = false,
       this.failed = false, this.isToday = true, this.onTap, this.now});
 
-  /// A curve point counts as "now" for this long; older ones say "Latest".
-  static const fresh = Duration(minutes: 30);
+  /// A curve point counts as "now" for this many seconds; older ones say
+  /// "Latest" with their time. Wall-clock age, not an animation.
+  static const freshSeconds = 30 * 60;
 
   @override
   Widget build(BuildContext context) {
@@ -298,8 +299,9 @@ class BodyBatteryCard extends StatelessWidget {
     final at = current == null
         ? null
         : DateTime.fromMillisecondsSinceEpoch(d.curve.last.$1 * 1000);
+    final nowSec = (now ?? DateTime.now()).millisecondsSinceEpoch ~/ 1000;
     final isFresh = at != null && isToday &&
-        (now ?? DateTime.now()).difference(at) <= fresh;
+        nowSec - d.curve.last.$1 <= freshSeconds;
     final ringLabel = current != null
         ? (isFresh
             ? (l?.garminBodyBatteryNow ?? 'Now')
