@@ -24,6 +24,7 @@ import 'support/guide_r2_scenes.dart' show r2OpenDb;
 import 'support/live_guide_harness.dart';
 
 const _layout = 'home.sections.v1';
+const _seen = 'home.sections.seen.v1';
 Finder _key(String id) => find.byKey(ValueKey(id));
 
 class _Repo extends GuideFakeRepo {
@@ -98,6 +99,9 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await Prefs.reload();
+    // PS-05 offers a block added later (Garmin cards) once to a saved layout;
+    // these layouts count as saved after that offer.
+    Prefs.setString(_seen, TodayBlock.values.map((b) => b.id).join(','));
   });
   tearDownAll(LocalDb.close);
 
@@ -126,6 +130,10 @@ void main() {
       );
       Prefs.setBool(_layout, true);
       expect(todayLayout(), TodayBlock.values);
+      // A layout saved before the Garmin block existed gets it once (PS-05).
+      Prefs.setString(_seen, '');
+      Prefs.setString(_layout, 'food,band');
+      expect(todayLayout(), [TodayBlock.food, TodayBlock.band, TodayBlock.garmin]);
     },
   );
 

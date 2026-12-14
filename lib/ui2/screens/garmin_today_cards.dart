@@ -9,6 +9,7 @@ import '../../data/db.dart';
 import '../../l10n/app_localizations.dart';
 import '../grammar.dart';
 import '../theme.dart';
+import '../skeleton/guide_plot.dart';
 
 /// Persistence contract for the Garmin cards on "Heute".
 ///
@@ -610,7 +611,10 @@ class _Ring extends StatelessWidget {
   }
 }
 
-class _RingPainter extends CustomPainter {
+class _RingPainter extends CustomPainter implements GuideRing {
+  @override
+  Color get guideLineColor => color;
+
   final double frac;
   final Color color, track;
   _RingPainter(this.frac, this.color, this.track);
@@ -632,7 +636,10 @@ class _RingPainter extends CustomPainter {
       o.frac != frac || o.color != color || o.track != track;
 }
 
-class _CurvePainter extends CustomPainter {
+class _CurvePainter extends CustomPainter implements GuidePlot {
+  @override
+  Color get guideLineColor => color;
+
   final List<(int, double)> pts;
   final Color color;
   _CurvePainter(this.pts, this.color);
@@ -660,7 +667,10 @@ class _CurvePainter extends CustomPainter {
   bool shouldRepaint(_CurvePainter o) => o.pts != pts || o.color != color;
 }
 
-class _BandPainter extends CustomPainter {
+class _BandPainter extends CustomPainter implements GuidePlot {
+  @override
+  Color get guideLineColor => marker;
+
   final double value, low, high;
   final Color band, track, marker;
   _BandPainter({required this.value, required this.low, required this.high,
