@@ -47,6 +47,7 @@ import '../ble/adapters/signals.dart' show InputSignal;
 import '../import/import_container.dart';
 import 'coverage_resolver.dart' show CoverageInterval;
 import 'day_label.dart';
+import 'db_location.dart' show appDatabasesDir;
 import 'json_fallback.dart';
 import 'activity_store.dart';
 import 'workout_links.dart';
@@ -447,7 +448,7 @@ class LocalDb {
       // from under whoever still has it open, and on low disk the salvage
       // fails too. Let the caller retry; the file is fine.
       if (isTransientOpenError(e)) rethrow;
-      final dir = await getDatabasesPath();
+      final dir = await appDatabasesDir();
       final path = p.join(dir, dbName);
       // A UNIQUE quarantine name every time. A fixed one would let a SECOND
       // rebuild overwrite the first rebuild's file — the one holding whatever
@@ -887,7 +888,7 @@ class LocalDb {
   static const int walSizeLimitBytes = 32 << 20;
 
   static Future<Database> _open() async {
-    final dir = await getDatabasesPath();
+    final dir = await appDatabasesDir();
     final path = p.join(dir, dbName);
     final opened = await openDatabase(
       path,
@@ -11734,7 +11735,7 @@ class LocalDb {
   /// show it costing. After a VACUUM in WAL mode the WAL can be as big as the
   /// file until a checkpoint truncates it.
   static Future<int> databaseBytesOnDisk() async {
-    final path = p.join(await getDatabasesPath(), dbName);
+    final path = p.join(await appDatabasesDir(), dbName);
     var total = 0;
     for (final f in [File(path), File('$path-wal')]) {
       if (await f.exists()) total += await f.length();
@@ -11777,7 +11778,7 @@ class LocalDb {
       rows.isEmpty || rows.first.values.first != 1;
 
   static Future<int> databaseFileBytes() async {
-    final dir = await getDatabasesPath();
+    final dir = await appDatabasesDir();
     final path = p.join(dir, dbName);
     final f = File(path);
     if (!await f.exists()) return 0;

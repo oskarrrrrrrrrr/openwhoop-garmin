@@ -41,6 +41,7 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../data/db.dart';
+import '../data/db_location.dart' show appDatabasesDir;
 
 /// Thrown by [CoachDb.guardAndPrepare] when a query is rejected. The reason is
 /// surfaced back to the model so it can self-correct.
@@ -143,7 +144,7 @@ class CoachDb {
     final cached = _ro;
     if (cached != null && cached.isOpen) return cached;
     await LocalDb.instance; // creates/repairs schema + views on the RW handle
-    final dir = await getDatabasesPath();
+    final dir = await appDatabasesDir();
     // singleInstance:false or sqflite hands back the app's open writer for
     // the same path (readOnly ignored), and closing "ours" closes LocalDb.
     _ro = await openDatabase(p.join(dir, LocalDb.dbName),

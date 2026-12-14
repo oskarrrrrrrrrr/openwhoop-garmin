@@ -20,6 +20,7 @@
 //   * Keeps `efficiency` strictly as sleep efficiency % (never conflated with
 //     `garmin_sleep_score`).
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
@@ -38,8 +39,10 @@ import '../compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOvernightGiveUpSec;
 import '../compute/profile.dart';
 import '../data/db.dart';
+import '../data/private_files.dart';
 import '../integrations/garmin_activity_detail.dart';
 import '../state/wearable_preferences.dart';
+import '../sync/reset_gate.dart';
 import '../ai/morning_briefing.dart' show MorningFacts;
 
 class GarminCancelToken {
@@ -123,6 +126,11 @@ class GarminIngest {
   /// Evaluate [rawDays] (merged with any cached local Garmin history when
   /// [mergeWithLocalCache] is true) inside a background isolate and persist
   /// updated days + workouts into OpenStrap's SQLite database.
+  ///
+  /// [resetGeneration] is the [ResetGate.generation] the caller read when its
+  /// sync started (before any network fetch); it defaults to the value now.
+  /// Once a reset has run since, the ingest writes nothing more: no day row,
+  /// no cache, no insights (see [_ingestsRunning] for how reset waits).
   static Future<GarminIngestResult> ingestDays(
     List<GarminDayInput> rawDays, {
     required Profile profile,
@@ -133,8 +141,90 @@ class GarminIngest {
     GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
     Map<String, GarminActivityDetail> activityDetails = const {},
+    int? resetGeneration,
   }) async {
-    if (cancelToken?.isCancelled == true) {
+    final generation = resetGeneration ?? ResetGate.generation;
+    _ingestsRunning++;
+    try {
+      return await _ingestDays(
+        rawDays,
+        profile: profile,
+        engine: engine,
+        readinessMode: readinessMode,
+        mergeWithLocalCache: mergeWithLocalCache,
+        onlyWriteDates: onlyWriteDates,
+        cancelToken: cancelToken,
+        onProgress: onProgress,
+        activityDetails: activityDetails,
+        generation: generation,
+      );
+    } finally {
+      _ingestsRunning--;
+      if (_ingestsRunning == 0) {
+        final idle = _idle;
+        _idle = null;
+        idle?.complete();
+      }
+    }
+  }
+
+  // RESET DURING A RUNNING SYNC (PS-15). Two mechanisms, on purpose:
+  //
+  // 1. A generation check. Every ingest carries the [ResetGate.generation]
+  //    its sync started under and drops all further writes once a reset has
+  //    moved it: before every day row, before the cache file, before the
+  //    insights file, before finalizeImport. The file writes re-check it
+  //    INSIDE [_withFileLock], the same lock [clearHistory] deletes under, so
+  //    a write is either finished before the delete or refused after it. This
+  //    alone already guarantees that no cache or insight file survives a
+  //    reset, whatever the timing, foreground or background.
+  // 2. The reset waits ([waitForIngestsToStop]) for running ingests to reach
+  //    their next check and return, before it deletes anything. That closes
+  //    the last window for DAY ROWS: a row write already past its check when
+  //    the wipe runs. The wait is bounded: an ingest stuck in its compute
+  //    isolate cannot write before its next check anyway.
+  //
+  // Waiting alone would not be enough (a sync can start its fetch before the
+  // reset and its ingest after it), and aborting via the generation alone
+  // would leave that one in-flight row write. Together, the sync is aborted
+  // and the reset finds nothing left running.
+  static int _ingestsRunning = 0;
+  static Completer<void>? _idle;
+
+  /// Whether an ingest is running right now (any path: foreground sync,
+  /// background sync, reprojection, GDPR import).
+  static bool get ingestRunning => _ingestsRunning > 0;
+
+  /// Resolves true once no ingest is running, false after [timeout]. Called
+  /// by "reset all data" after [ResetGate.enter], so every running ingest is
+  /// already on its way out.
+  static Future<bool> waitForIngestsToStop({
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    if (_ingestsRunning == 0) return true;
+    final idle = _idle ??= Completer<void>();
+    try {
+      await idle.future.timeout(timeout);
+      return true;
+    } on TimeoutException {
+      return false;
+    }
+  }
+
+  static Future<GarminIngestResult> _ingestDays(
+    List<GarminDayInput> rawDays, {
+    required Profile profile,
+    required DerivationEngine? engine,
+    required GarminReadinessMode? readinessMode,
+    required bool mergeWithLocalCache,
+    required Set<String>? onlyWriteDates,
+    required GarminCancelToken? cancelToken,
+    required void Function(int written, int total)? onProgress,
+    required Map<String, GarminActivityDetail> activityDetails,
+    required int generation,
+  }) async {
+    bool resetSince() => ResetGate.changedSince(generation);
+    if (cancelToken?.isCancelled == true || resetSince()) {
       return const GarminIngestResult(
         daysWritten: 0,
         workoutsWritten: 0,
@@ -239,7 +329,7 @@ class GarminIngest {
     final totalToProcess = writeFilter?.length ?? report.days.length;
 
     for (var i = 0; i < report.days.length; i++) {
-      if (cancelToken?.isCancelled == true) {
+      if (cancelToken?.isCancelled == true || resetSince()) {
         cancelled = true;
         break;
       }
@@ -297,17 +387,18 @@ class GarminIngest {
       onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
     }
 
+    if (resetSince()) cancelled = true;
     if (mergeWithLocalCache && !cancelled) {
-      await _saveCachedDays(allDays);
+      await _saveCachedDays(allDays, generation: generation);
     }
     if (!cancelled) {
       await _saveHistoryInsights({
         'latest_date': allDays.last.date,
         'sleep_long_term': report.sleepLongTerm.toJson(),
         'change_points': report.changePoints.toJson(),
-      });
+      }, generation: generation);
     }
-    if (daysWritten > 0 && engine != null) {
+    if (daysWritten > 0 && engine != null && !resetSince()) {
       await engine.finalizeImport(profile);
     }
 
@@ -328,7 +419,9 @@ class GarminIngest {
   static Future<GarminIngestResult> reprojectCachedDays({
     required Profile profile,
     DerivationEngine? engine,
+    int? resetGeneration,
   }) async {
+    final generation = resetGeneration ?? ResetGate.generation;
     final cached = await _loadCachedDays();
     if (cached.isEmpty) {
       return const GarminIngestResult(
@@ -343,6 +436,7 @@ class GarminIngest {
       profile: profile,
       engine: engine,
       mergeWithLocalCache: false,
+      resetGeneration: generation,
     );
   }
 
@@ -358,7 +452,10 @@ class GarminIngest {
     bool? strictNocturnalOnly,
     GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
+    int? resetGeneration,
   }) async {
+    // Read before the (long) parse: a reset during it must stop the ingest.
+    final generation = resetGeneration ?? ResetGate.generation;
     if (cancelToken?.isCancelled == true) {
       return const GarminIngestResult(
         daysWritten: 0,
@@ -475,6 +572,7 @@ class GarminIngest {
       onlyWriteDates: {for (final d in parsed.days) d.date},
       cancelToken: cancelToken,
       onProgress: onProgress,
+      resetGeneration: generation,
     );
     return GarminIngestResult(
       daysWritten: res.daysWritten,
@@ -1309,25 +1407,46 @@ class GarminIngest {
     'garmin_vo2max': w.vo2MaxValue ?? raw?.vo2MaxValue,
   };
 
+  /// Deletes the day cache (in Application Support AND any copy still in
+  /// Documents from before PS-15), its temp files and the insights. Runs
+  /// under [_withFileLock]: a cache or insights write that started first
+  /// finishes first and is deleted here; one that comes after sees the reset
+  /// generation moved and writes nothing (see [ingestDays]).
   static Future<void> clearHistory() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove(_kSkippedDetailIdsPref);
     } catch (_) {}
-    final file = await _cacheFile();
-    if (file != null) {
-      for (final item in [file, File('${file.path}.tmp')]) {
-        if (await item.exists()) await item.delete();
-      }
-    }
+    final file = await _cacheFilePath();
+    final legacy = await _legacyCacheFile();
     final insights = await _insightsFile();
-    if (insights == null) return;
-    final dir = insights.parent;
-    if (!await dir.exists()) return;
-    await for (final e in dir.list()) {
-      final name = p.basename(e.path);
-      if (e is File && name.startsWith(_insightsFileName)) await e.delete();
-    }
+    await _withFileLock(() async {
+      for (final f in [file, legacy]) {
+        if (f == null) continue;
+        for (final item in [f, File('${f.path}.tmp'), File('${f.path}.moving')]) {
+          if (await item.exists()) await item.delete();
+        }
+      }
+      if (insights == null) return;
+      final dir = insights.parent;
+      if (!await dir.exists()) return;
+      await for (final e in dir.list()) {
+        final name = p.basename(e.path);
+        if (e is File && name.startsWith(_insightsFileName)) await e.delete();
+      }
+    });
+    _koerperMemo = null;
+  }
+
+  /// Serializes every write and delete of the cache and insights files.
+  /// Never call [_cacheFile] (it takes this lock to move the legacy file)
+  /// from inside it.
+  static Future<void> _fileOps = Future<void>.value();
+  static Future<T> _withFileLock<T>(Future<T> Function() body) {
+    final previous = _fileOps;
+    final released = Completer<void>();
+    _fileOps = released.future;
+    return previous.then((_) => body()).whenComplete(released.complete);
   }
 
   static const String _insightsFileName = 'garmin_history_insights.json';
@@ -1346,20 +1465,26 @@ class GarminIngest {
     }
   }
 
-  static Future<void> _saveHistoryInsights(Map<String, dynamic> data) async {
+  static Future<void> _saveHistoryInsights(
+    Map<String, dynamic> data, {
+    required int generation,
+  }) async {
     try {
       final file = await _insightsFile();
       if (file == null) return;
-      await file.parent.create(recursive: true);
-      // One temp name per write: a sync and a reprojection may overlap.
-      final tmp = File(
-        '${file.path}.${pid}_${DateTime.now().microsecondsSinceEpoch}.tmp',
-      );
-      await tmp.writeAsString(
-        jsonEncode(sanitizeForJson(data, <String>[])),
-        flush: true,
-      );
-      await tmp.rename(file.path);
+      await _withFileLock(() async {
+        if (ResetGate.changedSince(generation)) return;
+        await file.parent.create(recursive: true);
+        // One temp name per write: a sync and a reprojection may overlap.
+        final tmp = File(
+          '${file.path}.${pid}_${DateTime.now().microsecondsSinceEpoch}.tmp',
+        );
+        await tmp.writeAsString(
+          jsonEncode(sanitizeForJson(data, <String>[])),
+          flush: true,
+        );
+        await tmp.rename(file.path);
+      });
     } catch (_) {
       // Insights are derived; the next ingest writes them again.
     }
@@ -1376,13 +1501,66 @@ class GarminIngest {
     }
   }
 
+  /// The day cache. Application Support since PS-15, like the insights: it
+  /// holds every night's health values. The first access per location moves
+  /// a copy left in Documents by an older build (see [_moveLegacyCache]).
+  static Future<void> migrateHistory() async {
+    await _cacheFile();
+  }
+
   static Future<File?> _cacheFile() async {
+    final file = await _cacheFilePath();
+    if (file != null) await _moveLegacyCache(file);
+    return file;
+  }
+
+  static Future<File?> _cacheFilePath() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File(p.join(dir.path, _cacheFileName));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Where builds before PS-15 kept the cache: Documents, visible in the
+  /// Files app. Read only to move it out and to delete it.
+  static Future<File?> _legacyCacheFile() async {
     try {
       final dir = await getApplicationDocumentsDirectory();
       return File(p.join(dir.path, _cacheFileName));
     } catch (_) {
       return null;
     }
+  }
+
+  static String? _legacyMoveFor;
+  static Future<void>? _legacyMove;
+
+  /// Once per process and target path: move the Documents copy to [target]
+  /// (rename; copy then delete if the rename fails), so the history is kept
+  /// and not fetched again. Left-over temp files in Documents go too. When
+  /// both exist, [target] wins: it is only ever written after this move, so
+  /// the Documents copy is the older one.
+  static Future<void> _moveLegacyCache(File target) {
+    if (_legacyMoveFor == target.path) {
+      return _legacyMove ?? Future<void>.value();
+    }
+    _legacyMoveFor = target.path;
+    return _legacyMove = _withFileLock(() async {
+      final legacy = await _legacyCacheFile();
+      if (legacy == null || p.equals(legacy.path, target.path)) return;
+      try {
+        await moveLegacyFile(legacy, target);
+        final legacyTmp = File('${legacy.path}.tmp');
+        if (await legacyTmp.exists()) await legacyTmp.delete();
+      } catch (e) {
+        // Whatever stayed in Documents is tried again on the next access;
+        // reset deletes it either way.
+        _legacyMoveFor = null;
+        throw const FileSystemException('Garmin cache migration incomplete');
+      }
+    });
   }
 
   /// Days to fetch so the local history covers enough nights for OpenStrap's
@@ -1454,17 +1632,24 @@ class GarminIngest {
     return h;
   }
 
-  static Future<void> _saveCachedDays(List<GarminDayInput> days) async {
+  static Future<void> _saveCachedDays(
+    List<GarminDayInput> days, {
+    required int generation,
+  }) async {
     final f = await _cacheFile();
     if (f == null) return;
     final path = f.path;
-    await Isolate.run(() {
-      final tmp = File('$path.tmp');
-      tmp.writeAsStringSync(
-        jsonEncode(days.map(_dayToCacheJson).toList()),
-        flush: true,
-      );
-      tmp.renameSync(path);
+    await _withFileLock(() async {
+      if (ResetGate.changedSince(generation)) return;
+      await f.parent.create(recursive: true);
+      await Isolate.run(() {
+        final tmp = File('$path.tmp');
+        tmp.writeAsStringSync(
+          jsonEncode(days.map(_dayToCacheJson).toList()),
+          flush: true,
+        );
+        tmp.renameSync(path);
+      });
     });
   }
 

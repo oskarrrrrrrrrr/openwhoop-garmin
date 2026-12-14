@@ -48,6 +48,10 @@ class _Documents extends PathProviderPlatform {
   final String path;
   @override
   Future<String?> getApplicationDocumentsPath() async => path;
+
+  // Saved chats live in Application Support since PS-15.
+  @override
+  Future<String?> getApplicationSupportPath() async => path;
 }
 
 Future<void> _offline(Future<void> Function() actions) async {

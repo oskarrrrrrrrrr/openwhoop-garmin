@@ -50,7 +50,11 @@ disabled. ZIP import
 is local and does not require a Garmin sign-in.
 
 The local database and a separate app-private history file store health
-measurements, including time series and workouts. Device backups may include
+measurements, including time series and workouts. On iOS the app migrates the
+database and Garmin history out of Documents into Application Support. Coach
+chats and the sync log move on access. Automatic backups remain visible in
+Files. If two databases conflict, the old copy stays in Documents to avoid
+data loss. Device backups may include
 these files. Signing out removes the session and leaves the imported history.
 Resetting all data also removes the history file. The diagnostic copy action
 places counts, date ranges, settings and error codes on the system clipboard.

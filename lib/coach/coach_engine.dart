@@ -23,6 +23,7 @@ import '../ai/briefing.dart' show BriefingStore;
 import '../ai/journal_ai.dart' show mergeJournalEntry;
 import '../data/day_label.dart';
 import '../data/db.dart';
+import '../data/private_files.dart';
 import '../data/local_repository.dart';
 import '../models/payloads.dart' show todayHeadlineOf;
 import '../state/locale_controller.dart';
@@ -406,7 +407,55 @@ class CoachEngine {
   void reset() { _history.clear(); transcript.clear(); }
   bool get hasHistory => _history.isNotEmpty;
 
-  Future<Directory> _dir() => getApplicationDocumentsDirectory();
+  Future<Directory> _dir() => chatFilesDirectory();
+
+  /// Where the saved chats live: Application Support, not Documents (PS-15).
+  /// Documents is visible in the iOS Files app, and a chat holds the user's
+  /// health questions and the tool results with their values. The first
+  /// access per location moves chats an older build left in Documents.
+  static Future<Directory> chatFilesDirectory() async {
+    final dir = await getApplicationSupportDirectory();
+    await _moveLegacyChats(dir);
+    return dir;
+  }
+
+  static String? _legacyMovedFor;
+  static Future<void>? _legacyMove;
+
+  static bool _isChatFile(String name) =>
+      (name.startsWith('coach_s_') || name.startsWith('coach_idx_')) &&
+      (name.endsWith('.json') || name.endsWith('.json.tmp'));
+
+  static Future<void> _moveLegacyChats(Directory target) {
+    if (_legacyMovedFor == target.path) {
+      return _legacyMove ?? Future<void>.value();
+    }
+    _legacyMovedFor = target.path;
+    return _legacyMove = () async {
+      try {
+        final docs = await getApplicationDocumentsDirectory();
+        if (docs.absolute.path == target.absolute.path) return;
+        if (!await docs.exists()) return;
+        await target.create(recursive: true);
+        final legacy = [
+          await for (final e in docs.list(followLinks: false))
+            if (e is File && _isChatFile(e.uri.pathSegments.last)) e,
+        ];
+        for (final f in legacy) {
+          final name = f.uri.pathSegments.last;
+          if (name.endsWith('.tmp')) {
+            // A write a kill interrupted; the finished file is beside it.
+            await f.delete();
+          } else {
+            await moveLegacyFile(f, File('${target.path}/$name'));
+          }
+        }
+      } catch (e) {
+        debugPrint('[coach] chats not moved out of Documents: $e');
+        _legacyMovedFor = null;
+      }
+    }();
+  }
   Future<File> _sessionFile(String id) async => File('${(await _dir()).path}/coach_s_${storageKey}_$id.json');
   Future<File> _indexFile() async => File('${(await _dir()).path}/coach_idx_$storageKey.json');
   /// Millisecond stamp first so ids still read and sort by time, then a random
@@ -459,20 +508,33 @@ class CoachEngine {
     return run;
   }
 
+  /// Sweeps Application Support AND Documents: a chat an older build left
+  /// in Documents that was never moved is the user's data too.
   static Future<int> _deleteAllSavedSessions() async {
     _deletedSessionIds.clear();
-    final dir = await getApplicationDocumentsDirectory();
-    if (!await dir.exists()) return 0;
-    var failed = 0;
-    await for (final e in dir.list(followLinks: false)) {
-      if (e is! File) continue;
-      final name = e.uri.pathSegments.last;
-      if (!name.endsWith('.json') && !name.endsWith('.json.tmp')) continue;
-      if (!name.startsWith('coach_s_') && !name.startsWith('coach_idx_')) continue;
+    final dirs = <String, Directory>{};
+    for (final lookup in [
+      getApplicationSupportDirectory,
+      getApplicationDocumentsDirectory,
+    ]) {
       try {
-        await e.delete();
+        final d = await lookup();
+        dirs[d.absolute.path] = d;
       } catch (_) {
-        failed++;
+        // No such directory on this platform: nothing saved there.
+      }
+    }
+    var failed = 0;
+    for (final dir in dirs.values) {
+      if (!await dir.exists()) continue;
+      await for (final e in dir.list(followLinks: false)) {
+        if (e is! File) continue;
+        if (!_isChatFile(e.uri.pathSegments.last)) continue;
+        try {
+          await e.delete();
+        } catch (_) {
+          failed++;
+        }
       }
     }
     return failed;

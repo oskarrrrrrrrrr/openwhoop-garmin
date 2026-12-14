@@ -5,7 +5,8 @@
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
-import 'package:sqflite/sqflite.dart' show getDatabasesPath;
+
+import 'db_location.dart' show appDatabasesDir;
 
 const MethodChannel _channel = MethodChannel('openstrap/storage');
 
@@ -22,7 +23,7 @@ Future<int?> freeDiskBytes() async {
   try {
     final v = await _channel.invokeMethod<Object?>(
       'freeBytes',
-      {'path': await getDatabasesPath()},
+      {'path': await appDatabasesDir()},
     );
     return v is num ? v.toInt() : null;
   } catch (_) {

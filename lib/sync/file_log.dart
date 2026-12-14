@@ -11,11 +11,20 @@
 // cache still lands the line on process crash; only a hard power loss can drop
 // the last few lines of a diagnostics log, which is an acceptable trade.
 
+//
+// iOS (PS-15): Application Support, not Documents. Documents is visible in
+// the Files app, and these lines carry sleep, step and device details. The
+// log reaches a human only through the issue report, which reads it via
+// [FileLog.path]. A log an older build left in Documents is moved once.
+
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 
+import '../data/private_files.dart';
+
 class FileLog {
   static File? _file;
+  static const String _name = 'openstrap_sync.log';
 
   static const int _maxBytes = 2 * 1024 * 1024;
   // ponytail: the size check stats the file only once every 128 writes, so the
@@ -33,9 +42,28 @@ class FileLog {
     try {
       // External storage exists only on Android; on iOS the call throws, and
       // this catch used to switch the log off there entirely.
-      final dir = (Platform.isAndroid ? await getExternalStorageDirectory() : null) ??
-          await getApplicationDocumentsDirectory();
-      _file = File('${dir.path}/openstrap_sync.log');
+      if (Platform.isAndroid) {
+        final dir = await getExternalStorageDirectory() ??
+            await getApplicationDocumentsDirectory();
+        _file = File('${dir.path}/$_name');
+        return;
+      }
+      final dir = await getApplicationSupportDirectory();
+      await dir.create(recursive: true);
+      _file = File('${dir.path}/$_name');
+      try {
+        final docs = await getApplicationDocumentsDirectory();
+        if (docs.absolute.path != dir.absolute.path) {
+          for (final suffix in const ['', '.1']) {
+            await moveLegacyFile(
+              File('${docs.path}/$_name$suffix'),
+              File('${dir.path}/$_name$suffix'),
+            );
+          }
+        }
+      } catch (_) {
+        // A diagnostics log: a copy left behind is retried next launch.
+      }
     } catch (_) {
       _file = null;
     }

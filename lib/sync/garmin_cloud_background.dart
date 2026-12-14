@@ -139,7 +139,10 @@ class GarminCloudSync {
                   engine: engine,
                   mergeWithLocalCache: true,
                   activityDetails: activityDetails,
+                  // A reset during the ingest stops its writes (PS-15).
+                  resetGeneration: generation,
                 ));
+        if (ResetGate.changedSince(generation)) return null;
         if (res.daysWritten + res.daysSkippedMeasured > 0) {
           await recordSuccess?.call();
           onBackgroundSynced?.call();

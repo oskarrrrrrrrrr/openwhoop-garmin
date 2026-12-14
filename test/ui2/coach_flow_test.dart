@@ -36,6 +36,10 @@ class _DocumentsProvider extends PathProviderPlatform {
   final String root;
   @override
   Future<String?> getApplicationDocumentsPath() async => root;
+
+  // Saved chats live in Application Support since PS-15.
+  @override
+  Future<String?> getApplicationSupportPath() async => root;
 }
 
 class _Provider {
