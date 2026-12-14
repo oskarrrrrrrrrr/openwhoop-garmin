@@ -105,10 +105,19 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
   late int _days = trendRanges.contains(widget.initialDays)
       ? widget.initialDays
       : 30;
-  late Future<_Loaded> _future = _load();
+  late Future<_Loaded> _future = _start();
   final Map<int, _View> _views = {};
   final Map<TrendMetric, int> _selected = {};
   int? _scatterSelected;
+
+  // A read can fail before the FutureBuilder subscribes (a reload's future is
+  // made in setState, the builder sees it a frame later). Mark the error
+  // handled now; the builder still receives it and offers the retry.
+  Future<_Loaded> _start() {
+    final f = _load();
+    f.ignore();
+    return f;
+  }
 
   Future<_Loaded> _load() async {
     final today = widget.today ?? todayLabel();
@@ -137,7 +146,7 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
   @override
   void reload() => setState(() {
     _views.clear();
-    _future = _load();
+    _future = _start();
   });
 
   void _setRange(int days) => setState(() {
