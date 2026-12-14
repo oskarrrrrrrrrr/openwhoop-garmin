@@ -84,6 +84,9 @@ import '../onboarding/welcome.dart' show ImportOutcome, ImportReport;
 // barrel test), so their components are imported by path.
 import '../screens/screens.dart';
 import '../ui2.dart';
+import '../koerper_check/koerper_check_card.dart';
+import '../koerper_check/koerper_check_detail.dart';
+import '../koerper_check/koerper_check_view_data.dart';
 import 'devices.dart';
 import 'profile.dart';
 import 'wearable_numbers.dart';
@@ -102,6 +105,83 @@ const _bandedRhr = <double>[55, 53, 56, 55, 54, 57, 55, 58, 61];
 /// in the trailing slot nobody could look at.
 const _rising = <double?>[50, 51, 50, 52, 51, 53, 58, 59, 60];
 const _falling = <double?>[60, 59, 58, 53, 51, 52, 50, 51, 50];
+const _koerperRhr = KoerperSignalView(
+  signal: KoerperSignalKind.restingHr,
+  state: KoerperSignalStateView.evaluated,
+  value: 61,
+  baseline: 52,
+  rangeLow: 48,
+  rangeHigh: 56,
+  deviation: 3.9,
+  outside: true,
+  series: [52, 51, 53, 52, null, 50, 52, 53, 51, 52, 54, 52, 58, 61],
+);
+const _koerperSignals = [
+  KoerperSignalView(
+    signal: KoerperSignalKind.respRate,
+    state: KoerperSignalStateView.evaluated,
+    value: 16.9,
+    baseline: 14.3,
+    rangeLow: 13.6,
+    rangeHigh: 15.1,
+    deviation: 4.1,
+    outside: true,
+    series: [14.2, 14.4, 14.1, 14.3, 14.5, 14.2, null, 14.3, 14.4, 14.1, 14.6, 14.3, 16.2, 16.9],
+  ),
+  _koerperRhr,
+  KoerperSignalView(
+    signal: KoerperSignalKind.skinTemp,
+    state: KoerperSignalStateView.evaluated,
+    value: .4,
+    baseline: 0,
+    rangeLow: -.3,
+    rangeHigh: .3,
+    deviation: 2.2,
+    series: [0, .1, -.1, 0, .2, 0, -.1, .1, 0, -.2, .1, 0, .3, .4],
+  ),
+  KoerperSignalView(
+    signal: KoerperSignalKind.hrv,
+    state: KoerperSignalStateView.evaluated,
+    value: 44,
+    baseline: 55,
+    rangeLow: 42,
+    rangeHigh: 68,
+    deviation: 1.6,
+    series: [56, 54, 58, 55, 53, 57, 55, 54, 56, 52, 55, 57, 47, 44],
+  ),
+  KoerperSignalView(signal: KoerperSignalKind.spo2, state: KoerperSignalStateView.missing),
+];
+const _koerperReasons = [
+  KoerperReasonView(
+      signal: KoerperSignalKind.respRate, kind: KoerperReasonKindView.outside, delta: 2.6, nights: 2),
+  KoerperReasonView(
+      signal: KoerperSignalKind.restingHr, kind: KoerperReasonKindView.outside, delta: 9, nights: 2),
+];
+const _koerperRed = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.red,
+  signals: _koerperSignals,
+  reasons: _koerperReasons,
+  confidence: KoerperConfidenceView.high,
+  learningNights: 28,
+);
+const _koerperDamped = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.yellow,
+  signals: _koerperSignals,
+  reasons: _koerperReasons,
+  likelyCause: KoerperCauseView.timeZoneChange,
+  confounders: [KoerperCauseView.timeZoneChange],
+  damped: true,
+  confidence: KoerperConfidenceView.medium,
+  learningNights: 28,
+);
+const _koerperLearning = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.learning,
+  signals: _koerperSignals,
+  learningNights: 9,
+);
 const _flat = <double?>[50, 51, 50, 51, 50, 51, 50, 51, 50];
 const _tooShort = <double?>[50, 51, 50];
 
@@ -220,6 +300,24 @@ Map<String, Widget> componentCases() => {
       // swept: they are the two components a regression would be noticed in
       // last and cost the most.
       'health_icon': const HealthIcon(LucideIcons.heartPulse, size: 32, color: C.domHealth),
+      // Körper-Check: a red night (two strong signals, two nights), a damped
+      // yellow (time-zone change), the learning state, and the detail route at
+      // a fixed height because it is a Scaffold.
+      'koerper_check_card': const KoerperCheckCard(data: _koerperRed),
+      'koerper_check_card_damped': const KoerperCheckCard(data: _koerperDamped),
+      'koerper_check_card_learning': const KoerperCheckCard(data: _koerperLearning),
+      'koerper_traffic_light': const Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        KoerperTrafficLight(light: KoerperLightView.learning),
+        KoerperTrafficLight(light: KoerperLightView.green),
+        KoerperTrafficLight(light: KoerperLightView.yellow, damped: true),
+        KoerperTrafficLight(light: KoerperLightView.red),
+      ]),
+      'koerper_signal_row': const Column(children: [
+        KoerperSignalRow(kind: KoerperSignalKind.restingHr, signal: _koerperRhr),
+        KoerperSignalRow(kind: KoerperSignalKind.spo2),
+      ]),
+      'koerper_check_detail': const SizedBox(
+          height: 1400, child: KoerperCheckDetail(data: _koerperRed)),
       'choice': Builder(builder: (c) {
         final l = _galleryStrings(c);
         var easy = false;

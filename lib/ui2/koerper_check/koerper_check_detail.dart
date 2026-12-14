@@ -70,14 +70,20 @@ class KoerperCheckDetail extends StatelessWidget {
               pad: const EdgeInsets.all(S.x5),
               child: Row(
                 children: [
-                  KoerperTrafficLight(light: data.light, lamp: 34),
+                  KoerperTrafficLight(
+                      light: data.light, damped: data.damped, lamp: S.x10),
                   const SizedBox(width: S.x5),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(koerperSentence(l, data), style: F.t2.copyWith(color: p.ink)),
-                        if (showCause) ...[
+                        if (data.dampedBy case final damper?) ...[
+                          const SizedBox(height: S.x2),
+                          Text(l.koerperDamped(koerperCauseName(l, damper)),
+                              key: const ValueKey('koerper-damped'),
+                              style: F.body.copyWith(color: p.ink2)),
+                        ] else if (showCause) ...[
                           const SizedBox(height: S.x2),
                           Text(l.koerperLikelyCause(koerperCauseName(l, cause)),
                               key: const ValueKey('koerper-cause'),
@@ -106,10 +112,10 @@ class KoerperCheckDetail extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Padding(
-                            padding: const EdgeInsets.only(top: 8, right: S.x3),
+                            padding: const EdgeInsets.only(top: S.x2, right: S.x3),
                             child: Container(
-                              width: 6,
-                              height: 6,
+                              width: S.x2,
+                              height: S.x2,
                               decoration: BoxDecoration(
                                   shape: BoxShape.circle,
                                   color: koerperLightColor(data.light, p)),
@@ -174,7 +180,7 @@ class _TrendCard extends StatelessWidget {
               label: l.koerperTrendSemantics(name),
               child: RepaintBoundary(
                 child: SizedBox(
-                  height: 96,
+                  height: S.x16 + S.x8,
                   width: double.infinity,
                   child: CustomPaint(
                     painter: _BandTrendPainter(
@@ -239,7 +245,7 @@ class _BandTrendPainter extends CustomPainter {
     if (low != null && high != null) {
       canvas.drawRRect(
         RRect.fromRectAndRadius(
-            Rect.fromLTRB(0, y(high!), size.width, y(low!)), const Radius.circular(6)),
+            Rect.fromLTRB(0, y(high!), size.width, y(low!)), const Radius.circular(R.sm)),
         Paint()..color = band,
       );
     }
@@ -248,8 +254,8 @@ class _BandTrendPainter extends CustomPainter {
         ..color = baselineColor.withValues(alpha: .6)
         ..strokeWidth = 1;
       final by = y(baseline!);
-      for (var x = 0.0; x < size.width; x += 8) {
-        canvas.drawLine(Offset(x, by), Offset((x + 4).clamp(0, size.width), by), paint);
+      for (var x = 0.0; x < size.width; x += S.x2) {
+        canvas.drawLine(Offset(x, by), Offset((x + S.x1).clamp(0, size.width), by), paint);
       }
     }
     LineChart(series, line,

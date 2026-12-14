@@ -51,10 +51,6 @@ String koerperUnit(KoerperSignalKind s) => switch (s) {
       KoerperSignalKind.spo2 => '%',
     };
 
-/// Duration that honours Reduce Motion.
-Duration koerperMotion(BuildContext context, Duration d) =>
-    MediaQuery.maybeDisableAnimationsOf(context) ?? false ? Duration.zero : d;
-
 class KoerperCheckCard extends StatelessWidget {
   final KoerperCheckViewData data;
 
@@ -72,7 +68,9 @@ class KoerperCheckCard extends StatelessWidget {
       elevation: 0,
       pad: const EdgeInsets.all(S.x5),
       semanticLabel: '${l.koerperTitle}. '
-          '${l.koerperLightSemantics(koerperLightName(l, data.light))}. $sentence',
+          '${l.koerperLightSemantics(koerperLightName(l, data.light))}. $sentence'
+          '${data.dampedBy == null ? '' : '. ${l.koerperDamped(koerperCauseName(l, data.dampedBy!))}'}'
+          '. ${l.koerperDisclaimerShort}',
       onTap: onOpen ??
           () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => KoerperCheckDetail(data: data),
@@ -83,7 +81,8 @@ class KoerperCheckCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              ExcludeSemantics(child: KoerperTrafficLight(light: data.light)),
+              ExcludeSemantics(
+                  child: KoerperTrafficLight(light: data.light, damped: data.damped)),
               const SizedBox(width: S.x5),
               Expanded(
                 child: ExcludeSemantics(
@@ -96,6 +95,12 @@ class KoerperCheckCard extends StatelessWidget {
                       Text(sentence,
                           key: const ValueKey('koerper-sentence'),
                           style: F.t2.copyWith(color: p.ink)),
+                      if (data.dampedBy case final cause?) ...[
+                        const SizedBox(height: S.x1),
+                        Text(l.koerperDamped(koerperCauseName(l, cause)),
+                            key: const ValueKey('koerper-damped'),
+                            style: F.body.copyWith(color: p.ink2)),
+                      ],
                     ],
                   ),
                 ),
@@ -110,7 +115,7 @@ class KoerperCheckCard extends StatelessWidget {
                 child: LinearProgressIndicator(
                   value: data.learningNights.clamp(0, KoerperCheckViewData.learningTarget) /
                       KoerperCheckViewData.learningTarget,
-                  minHeight: 6,
+                  minHeight: S.x2,
                   backgroundColor: p.track,
                   color: p.ink2,
                 ),
@@ -120,6 +125,12 @@ class KoerperCheckCard extends StatelessWidget {
           const SizedBox(height: S.x4),
           for (final k in KoerperSignalKind.values)
             KoerperSignalRow(kind: k, signal: data.signal(k)),
+          const SizedBox(height: S.x3),
+          ExcludeSemantics(
+            child: Text(l.koerperDisclaimerShort,
+                key: const ValueKey('koerper-disclaimer-short'),
+                style: F.cap.copyWith(color: p.ink3)),
+          ),
         ],
       ),
     );
@@ -127,16 +138,19 @@ class KoerperCheckCard extends StatelessWidget {
 }
 
 /// Three stacked lamps; the active one is lit and glows. Learning and noData
-/// light no lamp.
+/// light no lamp. A [damped] light (a confounder explains the signals) is lit
+/// at half strength, without the glow.
 class KoerperTrafficLight extends StatelessWidget {
   final KoerperLightView light;
+  final bool damped;
   final double lamp;
-  const KoerperTrafficLight({super.key, required this.light, this.lamp = 28});
+  const KoerperTrafficLight(
+      {super.key, required this.light, this.damped = false, this.lamp = S.x8});
 
   @override
   Widget build(BuildContext context) {
     final p = P.of(context);
-    final duration = koerperMotion(context, const Duration(milliseconds: 450));
+    final duration = motion(context, Motion.base);
     Widget bulb(Color c, bool on) => AnimatedContainer(
           duration: duration,
           curve: Curves.easeOutCubic,
@@ -145,9 +159,12 @@ class KoerperTrafficLight extends StatelessWidget {
           margin: EdgeInsets.all(lamp * .14),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: on ? p.tile(c) : p.tile(c).withValues(alpha: p.dark ? .14 : .16),
+            color: on
+                ? p.tile(c).withValues(alpha: damped ? .5 : 1)
+                : p.tile(c).withValues(alpha: p.dark ? .14 : .16),
+            border: on && damped ? Border.all(color: p.tile(c), width: 2) : null,
             boxShadow: [
-              if (on)
+              if (on && !damped)
                 BoxShadow(
                     color: c.withValues(alpha: .55),
                     blurRadius: lamp * .9,
@@ -159,11 +176,11 @@ class KoerperTrafficLight extends StatelessWidget {
       label: AppLocalizations.of(context)!
           .koerperLightSemantics(koerperLightName(AppLocalizations.of(context)!, light)),
       child: Container(
-        key: ValueKey('koerper-light-${light.name}'),
+        key: ValueKey('koerper-light-${light.name}${damped ? '-damped' : ''}'),
         padding: EdgeInsets.all(lamp * .18),
         decoration: BoxDecoration(
           color: p.inset,
-          borderRadius: BorderRadius.circular(lamp),
+          borderRadius: R.rPill,
           border: Border.all(color: p.cardEdge),
         ),
         child: Column(
@@ -217,8 +234,8 @@ class KoerperSignalRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                width: 10,
-                height: 10,
+                width: S.x3,
+                height: S.x3,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: measured ? p.tile(dotColor) : null,

@@ -81,9 +81,9 @@ void main() {
   group('sentence', () {
     test('red: signals grouped, nights appended', () {
       expect(koerperSentence(de, _data(KoerperLightView.red, reasons: _redReasons)),
-          'Dein Körper kämpft gegen etwas: Atemfrequenz und Ruhepuls seit 2 Nächten erhöht');
+          'Deutlich außerhalb deines Bereichs: Atemfrequenz und Ruhepuls seit 2 Nächten erhöht');
       expect(koerperSentence(en, _data(KoerperLightView.red, reasons: _redReasons)),
-          'Your body is fighting something: Respiratory rate and Resting heart rate up for 2 nights');
+          'Well outside your range: Respiratory rate and Resting heart rate up for 2 nights');
     });
 
     test('green, learning, noData', () {
@@ -104,11 +104,12 @@ void main() {
             KoerperReasonView(
                 signal: KoerperSignalKind.spo2, kind: KoerperReasonKindView.supporting, delta: -1),
           ]));
-      expect(s, 'Leicht auffällig: Ruhepuls erhöht, HRV gesunken');
+      expect(s, 'Körper unter Last, beobachten: Ruhepuls erhöht, HRV gesunken');
     });
 
     test('red without core reasons falls back to the plain sentence', () {
-      expect(koerperSentence(de, _data(KoerperLightView.red)), 'Dein Körper kämpft gegen etwas');
+      expect(koerperSentence(de, _data(KoerperLightView.red)),
+          'Mehrere Werte liegen deutlich außerhalb deines Bereichs');
     });
 
     test('three signals join with commas and "und"', () {
@@ -180,7 +181,7 @@ void main() {
           brightness: Brightness.dark,
           scale: 2.0));
       expect(t.takeException(), isNull);
-      expect(find.textContaining('Dein Körper kämpft gegen etwas'), findsOneWidget);
+      expect(find.textContaining('Deutlich außerhalb deines Bereichs'), findsOneWidget);
     });
 
     testWidgets('VoiceOver: card announces light and sentence', (t) async {
@@ -208,8 +209,9 @@ void main() {
       expect(find.text('Belastung heute reduzieren'), findsOneWidget);
       expect(find.text('Früh schlafen gehen'), findsOneWidget);
       expect(find.text('Viel trinken'), findsOneWidget);
-      expect(find.text('wahrscheinlich wegen Alkohol'), findsOneWidget);
+      expect(find.text('wahrscheinlich wegen: Alkohol'), findsOneWidget);
       expect(find.text('So zuverlässig ist der Körper-Check'), findsOneWidget);
+      expect(find.textContaining('118 Personen'), findsOneWidget);
       expect(find.text('Frühwarnsignal, keine Diagnose, kein Medizinprodukt.'), findsOneWidget);
       expect(find.byType(RepaintBoundary), findsWidgets);
       expect(t.takeException(), isNull);
