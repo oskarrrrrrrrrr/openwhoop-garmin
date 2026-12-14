@@ -19842,5 +19842,13 @@
   "presentationCoachStatusThread": "Pulling the thread…",
   "@presentationCoachStatusThread": {"description": "Coach status line while the model works; the engine emits the English text and the screen maps it."},
   "settingsResetGarminWarning": "App data deleted, but the Garmin sign-in could not be removed from this phone. Delete everything again to retry.",
-  "@settingsResetGarminWarning": {"description": "Snackbar after Delete everything when the Garmin Connect sign-in could not be removed from secure storage."}
+  "@settingsResetGarminWarning": {"description": "Snackbar after Delete everything when the Garmin Connect sign-in could not be removed from secure storage."},
+  "morningBriefingTitle": "Morning briefing",
+  "morningBriefingWhy": "Why?",
+  "morningBriefingPlan": "Plan for today",
+  "morningBriefingAsk": "Ask the coach",
+  "morningBriefingRulesBadge": "From your data",
+  "morningBriefingWhyPrompt": "Why does my morning briefing say this?",
+  "morningBriefingPlanPrompt": "Make me a concrete plan for today.",
+  "morningBriefingAskPrompt": "Let's talk about my morning briefing."
 }

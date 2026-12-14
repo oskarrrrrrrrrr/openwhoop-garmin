@@ -4513,5 +4513,13 @@
   "presentationCoachStatusZScores": "Vergleiche mit deinem Normalbereich…",
   "presentationCoachStatusHunch": "Folge einer Ahnung durch deine HRV…",
   "presentationCoachStatusThread": "Ziehe am roten Faden…",
-  "settingsResetGarminWarning": "App-Daten gelöscht, aber die Garmin-Anmeldung konnte nicht von diesem Telefon entfernt werden. Lösche noch einmal alles, um es erneut zu versuchen."
+  "settingsResetGarminWarning": "App-Daten gelöscht, aber die Garmin-Anmeldung konnte nicht von diesem Telefon entfernt werden. Lösche noch einmal alles, um es erneut zu versuchen.",
+  "morningBriefingTitle": "Morgen-Briefing",
+  "morningBriefingWhy": "Warum?",
+  "morningBriefingPlan": "Plan für heute",
+  "morningBriefingAsk": "Coach fragen",
+  "morningBriefingRulesBadge": "Aus deinen Daten",
+  "morningBriefingWhyPrompt": "Warum sagt mein Morgen-Briefing das?",
+  "morningBriefingPlanPrompt": "Mach mir einen konkreten Plan für heute.",
+  "morningBriefingAskPrompt": "Lass uns über mein Morgen-Briefing sprechen."
 }
