@@ -25,26 +25,28 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 
 | ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
 |---|---|---|---|---|---|---|---|
-| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics `ps/garmin-felder` (Review-Fixes laufen) · App-Persistenz erledigt | App: 07b29ba, 221704b |
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | erledigt | analytics `ps/garmin-felder` gemergt; Details überleben inkrementellen Sync; Heute-Schlüssel und Aktivitäts-Extras gespeichert | analytics: e2cc6f9, 8c14405 · App: 07b29ba, 221704b, 9477fa1 |
 | PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | erledigt | `ps/widgets-push` gemergt | App: 3870859 |
 | PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | erledigt (iPhone-Check offen) | Engine, UI und App-Verdrahtung gemergt; Lutealphase als Störfaktor → PS-10 | analytics: 5da4b6b · App: 165d3cc, 7a7fbbc, 5376762, 9de9dc7, f4ab102 |
-| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | in Arbeit | `ps/navigation` (Review-Fixes laufen) | – |
-| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | gemergt, Daten fehlen | `ps/heute-karten` gemergt; Schlüssel kommen mit `ps/garmin-felder` | App: 15ade75 |
+| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | erledigt (iPhone-Check offen) | `ps/navigation` gemergt; doppelte Chips in Trends entfernt | App: 317b7cb, bbb633f |
+| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | erledigt (iPhone-Check offen) | `ps/heute-karten` gemergt; Schlüssel kommen jetzt aus dem Sync. Keine Body-Battery-Kurve, weil Analytics keine Tagesreihe liefert | App: 15ade75, 9477fa1 |
 | PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | gemergt, Rest offen | Engine im Werkzeug (620836a); offen: Rückblick auf eigene Historie | analytics: fafd878, a9c7bc1, 620836a |
-| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | gemergt | `ps/trends` gemergt; Chips Schlaf/Gesundheit fallen nach Navigation weg | App: f6846c9 |
+| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | erledigt | `ps/trends` gemergt; HRV-Band aus Garmins gespeichertem Bereich | App: f6846c9, 96e6829, bbb633f |
 | PS-08 | Workout-Details | P2 | M | – | erledigt | `ps/workout-details` gemergt | App: 91e97a9 |
 | PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | erledigt (iPhone-Check offen) | `ps/coach-briefing` gemergt, Körper-Check angeschlossen | App: dca7727, 73569ff |
 | PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
 | PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt | App: 6e73666 |
-| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt; Garmin-VO₂max als Quelle offen | App: 6e73666 |
+| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | erledigt | `ps/schlaf-fitnessalter` gemergt; Garmin-VO₂max (≤ 90 Tage) bevorzugt, Lauf-Median als Ersatz | App: 6e73666, 8de0456 |
 | PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | offen | – | – |
 | PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | offen | – | – |
 | PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | offen | – | – |
-| PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | in Arbeit | analytics `ps/mcp-server` (Security-Fixes laufen) | – |
+| PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | erledigt | analytics `ps/mcp-server` gemergt; Körper-Check-Engine standardmäßig aktiv, Aktivitätsnamen nie im Cache | analytics: 754980c, 63ff120 |
 
 ## Bahnen für parallele Subagenten
 
-**Aktiv seit 2026-12-14 (Watchdog-Start, Opus 5.5, je eigener Worktree, kein Bahn-Merge/-Push):** `ps/garmin-felder`, `ps/koerper-check-engine`, `ps/koerper-check-validation` (analytics-garmin) · `ps/navigation`, `ps/widgets-push`, `ps/workout-details`, `ps/trends` (openwhoop-garmin). Integration, Merge, Pin-Bump und App-Persistenz/Körper-Check-Karte macht der Orchestrator.
+**Stand 2026-12-14 abends: alle Bahnen gemergt** (analytics: garmin-felder, koerper-check-engine, koerper-check-validation, mcp-server · App: navigation, widgets-push, workout-details, trends, koerper-check-ui, heute-karten, coach-briefing, schlaf-fitnessalter). Offen: PS-06 eigener Rückblick, PS-10, PS-13, PS-14, PS-15.
+
+**Gestartet 2026-12-14 (Watchdog-Start, Opus 5.5, je eigener Worktree, kein Bahn-Merge/-Push):** `ps/garmin-felder`, `ps/koerper-check-engine`, `ps/koerper-check-validation` (analytics-garmin) · `ps/navigation`, `ps/widgets-push`, `ps/workout-details`, `ps/trends` (openwhoop-garmin). Integration, Merge, Pin-Bump und App-Persistenz/Körper-Check-Karte macht der Orchestrator.
 
 PS-01 und PS-02 laufen zuerst. Sie berühren getrennte Dateien und können deshalb parallel laufen. Danach:
 
@@ -63,7 +65,7 @@ Lückenfüller: PS-11 und PS-12. PS-13 kommt zum Schluss, wenn P1 und P2 stehen.
 ## P0 · Fundament
 
 ### PS-01 · Garmin-Felder vollständig einlesen, Eval-Ausgaben persistieren, Rollup-Fix
-Prio P0 · Aufwand L · Abhängig von: – · Status: offen
+Prio P0 · Aufwand L · Abhängig von: – · Status: erledigt
 
 Körper-Check, Karten, Trends und Briefing hängen davon ab.
 
@@ -90,7 +92,7 @@ Abnahmekriterien:
    - Aktivitätsnamen gehen nicht an den Coach, denn sie enthalten den Ort.
 
 ### PS-02 · Widgets und Push „Erholung bereit“ nach Garmin-Sync
-Prio P0 · Aufwand S · Abhängig von: – · Status: offen
+Prio P0 · Aufwand S · Abhängig von: – · Status: erledigt
 
 Vertrauensbug: Heute ruft `syncGarmin` nur `bumpInsights()` auf.
 
@@ -102,7 +104,7 @@ Abnahmekriterien:
 ## P1 · Kern
 
 ### PS-03 · Körper-Check v1
-Prio P1 · Aufwand L · Abhängig von: PS-01 · Status: offen · Bahn A
+Prio P1 · Aufwand L · Abhängig von: PS-01 · Status: erledigt (iPhone-Check offen) · Bahn A
 
 Ampel nach dem Vorbild von WHOOP, aber mit kombiniertem Urteil und Verlaufserkennung über mehrere Nächte. Die Logik liegt in `analytics-garmin`, die UI in der App.
 
@@ -152,7 +154,7 @@ Abnahmekriterien:
 7. Eine Quelle für das Urteil. Die Ampel der Engine wird pro Tag als eigene Reihe gespeichert, und die Monats- und Jahresübersichten zählen sie statt `illness_state`. `illness_state`, `anomaly_flag` und `temp_illness_flag` bleiben Eingangswerte. Ein Temperaturanstieg in der Lutealphase (`temp_illness_flag = -1`) geht als Störfaktor an die Engine.
 
 ### PS-04 · Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich
-Prio P1 · Aufwand M · Abhängig von: – · Status: offen · Bahn B
+Prio P1 · Aufwand M · Abhängig von: – · Status: erledigt (iPhone-Check offen) · Bahn B
 
 Abnahmekriterien:
 1. Das Dock zeigt Icons mit Beschriftung. Die Markierung stimmt für jeden Bereich: Schlaf und Gesundheit markieren nicht mehr fälschlich „Statistik“.
@@ -161,7 +163,7 @@ Abnahmekriterien:
 4. Große Schrift, VoiceOver-Beschriftungen und „Bewegung reduzieren“ funktionieren. Guide- und Navigationstests sind angepasst und grün.
 
 ### PS-05 · Garmin-Karten auf „Heute“
-Prio P1 · Aufwand M · Abhängig von: PS-01 · Status: offen · Bahn C
+Prio P1 · Aufwand M · Abhängig von: PS-01 · Status: erledigt (iPhone-Check offen) · Bahn C
 
 Abnahmekriterien:
 1. Body Battery: Tagesverlauf, geladen und verbraucht.
@@ -173,7 +175,7 @@ Abnahmekriterien:
 ## P2 · Tiefe
 
 ### PS-06 · Körper-Check-Validierung
-Prio P2 · Aufwand M · Abhängig von: PS-03 · Status: offen · Bahn A
+Prio P2 · Aufwand M · Abhängig von: PS-03 · Status: gemergt, Rest offen · Bahn A
 
 Abnahmekriterien:
 1. **Stanford-Datensatz** (Mishra et al. 2020, Fitbit-Puls, Schritte und Schlaf, mit Symptombeginn) validiert den Pulsteil über ein Replay-Werkzeug in `analytics-garmin/tool/`. Gemessen werden:
@@ -201,7 +203,7 @@ Stand Teil 1 (gemergt in analytics fafd878, Nacharbeit auf `ps/koerper-check-val
 - Das Vorlaufziel ist damit mit Puls allein nicht erreicht.
 
 ### PS-07 · Trend-Bereich
-Prio P2 · Aufwand L · Abhängig von: PS-01, PS-04 · Status: offen · Bahn C
+Prio P2 · Aufwand L · Abhängig von: PS-01, PS-04 · Status: erledigt · Bahn C
 
 Abnahmekriterien:
 1. Zeiträume 7, 30, 90 und 365 Tage.
@@ -211,7 +213,7 @@ Abnahmekriterien:
 5. Der Bereich ersetzt bzw. erweitert die bisherige Statistik. Widget-Tests sind vorhanden.
 
 ### PS-08 · Workout-Details
-Prio P2 · Aufwand M · Abhängig von: – · Status: offen · Bahn D
+Prio P2 · Aufwand M · Abhängig von: – · Status: erledigt · Bahn D
 
 Abnahmekriterien:
 1. Aus `/activity/{id}/details`: Route (Karte mit `flutter_map`), Tempo, Höhenprofil, Kadenz und Splits.
@@ -220,7 +222,7 @@ Abnahmekriterien:
 4. Tests für Parser und Detailansicht.
 
 ### PS-09 · Morgen-Briefing vom Coach
-Prio P2 · Aufwand M · Abhängig von: PS-01, PS-03 · Status: offen · Bahn E
+Prio P2 · Aufwand M · Abhängig von: PS-01, PS-03 · Status: erledigt (iPhone-Check offen) · Bahn E
 
 Abnahmekriterien:
 1. Läuft automatisch nach dem Morgen-Sync und nutzt `exportGarminHistoryForCoach`. Bindet die bestehende `ai_briefing.dart` an.
@@ -245,7 +247,7 @@ Abnahmekriterien:
 3. Unit-Tests für Störfaktoren und Feedback-Anpassung.
 
 ### PS-11 · Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores
-Prio P3 · Aufwand S · Abhängig von: PS-01 · Status: offen · Lückenfüller
+Prio P3 · Aufwand S · Abhängig von: PS-01 · Status: gemergt · Lückenfüller
 
 Abnahmekriterien:
 1. Aus `sleepLongTerm` werden verständlich erklärt: Regelmäßigkeitsindex (SRI), Schlafschuld, sozialer Jetlag und Chronotyp.
@@ -253,7 +255,7 @@ Abnahmekriterien:
 3. Tests vorhanden.
 
 ### PS-12 · Fitness-Alter und VO₂max-Karte
-Prio P3 · Aufwand S · Abhängig von: PS-01 · Status: offen · Lückenfüller
+Prio P3 · Aufwand S · Abhängig von: PS-01 · Status: erledigt · Lückenfüller
 
 Abnahmekriterien:
 1. `fitnessAge` aus `vo2max_standing.dart` zusammen mit dem VO₂max-Wert von Garmin.
