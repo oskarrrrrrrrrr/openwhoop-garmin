@@ -1,14 +1,13 @@
-// Körper-Check view model — a local mirror of the analytics engine output
-// (`analytics/lib/src/garmin/koerper_check.dart`, `KoerperCheckDay`).
-//
-// The app pins analytics by SHA and the pinned commit does not carry the
-// engine yet, so the UI is built against this shape and
-// [koerperCheckViewDataFromEngine] reads the engine's `KoerperCheckHistory`
-// behind an `Object?` entry point. When the pin moves, the integrator types
-// that parameter and nothing else in the UI changes.
+// Körper-Check view model — the UI's shape of the analytics engine output
+// (`openstrap_analytics` `koerper_check.dart`, `KoerperCheckHistory`).
+// [koerperCheckViewDataFromEngine] maps the engine's typed history onto it,
+// so the card and the detail page never depend on engine internals.
 //
 // HONESTY. Every field that can be absent is nullable and the UI renders it
 // as "—". `learning` and `noData` are never shown as green.
+
+import 'package:openstrap_analytics/garmin.dart'
+    show KoerperCheckHistory, KoerperTrendPoint;
 
 import '../../l10n/app_localizations.dart';
 
@@ -35,8 +34,9 @@ enum KoerperSignalKind {
       };
 }
 
-/// Mirrors engine `KoerperSignalState`.
-enum KoerperSignalStateView { missing, learning, evaluated }
+/// Mirrors engine `KoerperSignalState`. `abstained`: measured, but the
+/// baseline has no usable spread, so the signal is not evaluated.
+enum KoerperSignalStateView { missing, learning, evaluated, abstained }
 
 /// Mirrors engine `KoerperReasonKind`.
 enum KoerperReasonKindView { outside, strongSingle, slowRise, supporting }
@@ -159,57 +159,49 @@ class KoerperCheckViewData {
 
 /// Engine → view model.
 ///
-/// Written against the engine on ps/koerper-check-engine (analytics 9282e1c):
-/// [history] is a `KoerperCheckHistory` (`koerperCheckHistory(nights)`). The
-/// app's analytics pin does not carry that type yet, so the entry point takes
-/// `Object?` and reads the fields dynamically; once the pin moves, the
-/// integrator changes the parameter type to `KoerperCheckHistory` and the
-/// body compiles unchanged against the real fields:
+/// [history] is `koerperCheckHistory(nights)` (or a history trimmed to its
+/// latest verdict plus the trends, see `GarminIngest.loadKoerperCheckHistory`):
 ///
-/// * `history.latest` → `KoerperCheckDay` (null for an empty history)
-/// * `day.signals[i]` → `KoerperSignalReading` (`signal`, `state`, `value`,
-///   `baselineMedian`, `rangeLow`, `rangeHigh`, `z`, `outside`,
-///   `baselineNights`)
-/// * `day.reasons[i]` → `KoerperReason` (`signal`, `kind`, `delta`, `nights`)
-/// * `history.trends[signal].points[i]` → `KoerperTrendPoint` (`date`, `value`)
+/// * `history.latest` is tonight's verdict (null for an empty history);
+/// * each core signal's 14-night series comes from
+///   `history.trends[signal].points`;
+/// * `learningNights` is the second-highest `baselineNights` over the core
+///   signals;
+/// * `damped`, `likelyCause` and `confounders` are carried through.
 ///
 /// Enums are matched by `.name`, so the engine's support signals (Body
 /// Battery charge, sleep stress) fall out: they never change the light.
-KoerperCheckViewData? koerperCheckViewDataFromEngine(Object? history) {
-  if (history == null) return null;
-  final dynamic h = history;
-  final dynamic day = h.latest;
-  if (day == null) return null;
-  final date = day.date as String;
-  final trends = <String, List<(String, double?)>>{};
-  for (final dynamic e in (h.trends as Map).entries) {
-    trends[(e.key as Enum).name] = [
-      for (final dynamic p in e.value.points as List)
-        (p.date as String, (p.value as num?)?.toDouble()),
-    ];
-  }
+KoerperCheckViewData? koerperCheckViewDataFromEngine(
+    KoerperCheckHistory? history) {
+  final day = history?.latest;
+  if (history == null || day == null) return null;
+  final date = day.date;
   final signals = <KoerperSignalView>[];
   final nights = <int>[];
-  for (final dynamic r in day.signals as List) {
-    final kind = _byName(KoerperSignalKind.values, (r.signal as Enum).name);
+  for (final r in day.signals) {
+    final kind = _byName(KoerperSignalKind.values, r.signal.name);
     if (kind == null) continue;
-    nights.add(r.baselineNights as int);
+    nights.add(r.baselineNights);
     signals.add(KoerperSignalView(
       signal: kind,
-      state: _byName(KoerperSignalStateView.values, (r.state as Enum).name) ??
+      state: _byName(KoerperSignalStateView.values, r.state.name) ??
           KoerperSignalStateView.missing,
-      value: (r.value as num?)?.toDouble(),
-      baseline: (r.baselineMedian as num?)?.toDouble(),
-      rangeLow: (r.rangeLow as num?)?.toDouble(),
-      rangeHigh: (r.rangeHigh as num?)?.toDouble(),
-      deviation: (r.z as num?)?.toDouble(),
-      outside: r.outside as bool,
-      series: koerperSeriesFromPoints(trends[kind.name] ?? const [], date),
+      value: r.value,
+      baseline: r.baselineMedian,
+      rangeLow: r.rangeLow,
+      rangeHigh: r.rangeHigh,
+      deviation: r.z,
+      outside: r.outside,
+      series: koerperSeriesFromPoints([
+        for (final p in history.trends[r.signal]?.points ??
+            const <KoerperTrendPoint>[])
+          (p.date, p.value),
+      ], date),
     ));
   }
   return KoerperCheckViewData(
     date: date,
-    light: _byName(KoerperLightView.values, (day.light as Enum).name) ??
+    light: _byName(KoerperLightView.values, day.light.name) ??
         KoerperLightView.noData,
     signals: [
       for (final k in KoerperSignalKind.values)
@@ -218,28 +210,25 @@ KoerperCheckViewData? koerperCheckViewDataFromEngine(Object? history) {
                 signal: k, state: KoerperSignalStateView.missing)),
     ],
     reasons: [
-      for (final dynamic r in day.reasons as List)
-        if (_byName(KoerperSignalKind.values, (r.signal as Enum).name)
-            case final kind?)
+      for (final r in day.reasons)
+        if (_byName(KoerperSignalKind.values, r.signal.name) case final kind?)
           KoerperReasonView(
             signal: kind,
-            kind: _byName(KoerperReasonKindView.values, (r.kind as Enum).name) ??
+            kind: _byName(KoerperReasonKindView.values, r.kind.name) ??
                 KoerperReasonKindView.outside,
-            delta: (r.delta as num).toDouble(),
-            nights: r.nights as int,
+            delta: r.delta,
+            nights: r.nights,
           ),
     ],
     likelyCause: day.likelyCause == null
         ? null
-        : _byName(KoerperCauseView.values, (day.likelyCause as Enum).name),
+        : _byName(KoerperCauseView.values, day.likelyCause!.name),
     confounders: [
-      for (final dynamic c in day.confounders as List)
-        ?_byName(KoerperCauseView.values, (c as Enum).name),
+      for (final c in day.confounders) ?_byName(KoerperCauseView.values, c.name),
     ],
-    damped: day.damped as bool,
-    confidence:
-        _byName(KoerperConfidenceView.values, (day.confidence as Enum).name) ??
-            KoerperConfidenceView.none,
+    damped: day.damped,
+    confidence: _byName(KoerperConfidenceView.values, day.confidence.name) ??
+        KoerperConfidenceView.none,
     learningNights: koerperLearningNights(nights),
   );
 }
