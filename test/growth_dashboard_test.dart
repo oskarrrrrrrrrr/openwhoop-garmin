@@ -11,7 +11,7 @@ import 'package:openstrap_edge/ui2/activity/setup.dart';
 import 'package:openstrap_edge/ui2/screens/growth_dashboard.dart';
 import 'package:openstrap_edge/ui2/screens/nutrition_screen.dart';
 import 'support/live_guide_harness.dart';
-import 'support/guide_r2_scenes.dart' show r2OpenDb, r2Tab;
+import 'support/guide_r2_scenes.dart' show r2OpenDb, r2OpenTab, r2Tab;
 
 class _History extends GuideFakeRepo {
   final prior = dayLabelBefore(todayLabel(), 4)!;
@@ -116,8 +116,8 @@ void main() {
         expect(find.text('Training starten').hitTestable(), findsOneWidget);
         await t.binding.handlePopRoute();
         await settleLiveGuide(t);
-        await t.tap(r2Tab(4));
-        await settleLiveGuide(t);
+        // PS-04: Nutrition left the dock; open it the way the app does.
+        await r2OpenTab(t, 4);
         expect(find.byType(NutritionScreen), findsOneWidget);
         await t.runAsync(
           () async => NutritionDb.put(
