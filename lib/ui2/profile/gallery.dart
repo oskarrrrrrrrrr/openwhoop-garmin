@@ -21,6 +21,8 @@
 
 import 'dart:convert';
 import '../screens/nutrition_overview.dart';
+import '../screens/morning_briefing_card.dart';
+import '../../ai/morning_briefing.dart';
 import 'dart:math';
 
 import 'dart:io';
@@ -431,6 +433,33 @@ Map<String, Widget> componentCases() => {
       'link_row': const LinkRow('Help and guides', icon: LucideIcons.circleHelp, onTap: _noop),
       // The coach's tappable answers: a row of chips and a stack of cards, the
       // longest labels the parser lets through, so the 3.1x sweep sees them.
+      // The coach's morning briefing on Today: a model text and the rule
+      // fallback with its badge, the longest copy the card carries.
+      'morning_briefing': Column(children: [
+        MorningBriefingCard(
+          briefing: const MorningBriefing(
+            day: '2026-03-14',
+            text: 'You slept 6h 20m, short of your 8h need. Your recovery is '
+                'good (72). A moderate session is fine (strain 8–12), '
+                'bedtime 22:30.',
+            source: MorningBriefingSource.model,
+            facts: MorningFacts(date: '2026-03-14', sleepMin: 380, readiness: 72),
+            lang: 'en',
+          ),
+          onAsk: (_) {},
+        ),
+        const SizedBox(height: S.x3),
+        MorningBriefingCard(
+          briefing: const MorningBriefing(
+            day: '2026-03-14',
+            text: 'You slept 7h 30m. Go by feel today and aim for bed around 23:00.',
+            source: MorningBriefingSource.rules,
+            facts: MorningFacts(date: '2026-03-14', sleepMin: 450),
+            lang: 'en',
+          ),
+          onAsk: (_) {},
+        ),
+      ]),
       'coach_error': Column(children: [
         CoachErrorCard('Usage limit reached. Review your plan or this app’s limit in ChatGPT settings.', onModel: () {}, onSettings: () {}),
         CoachErrorCard('ChatGPT plan usage is unavailable right now. Try again later.', onSettings: () {}),

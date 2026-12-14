@@ -897,36 +897,43 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// The coach's morning briefing for "Heute". Null until today's first
-  /// Garmin sync with new data generated it (or it was read from cache).
+  /// The coach's morning briefing for "Heute": only today's, in the current
+  /// app language. Null until today's first Garmin sync with new data
+  /// generated it (or it was read from the day cache).
   MorningBriefing? get morningBriefing =>
-      _morningBriefing ?? morningBriefingService.cached();
-  MorningBriefing? _morningBriefing;
-  late final MorningBriefingService morningBriefingService =
-      MorningBriefingService(
-    complete: ({required String system, required String user}) async {
-      final config = coachConfig;
-      if (config == null || !config.configured) {
-        throw CoachException('Coach not configured.');
-      }
-      return CoachEngine.completeText(
-          config: config, system: system, user: user);
-    },
+      morningBriefingSlot.current(lang: LocaleController.displayLanguageCode);
+  late final MorningBriefingSlot morningBriefingSlot = MorningBriefingSlot(
+    MorningBriefingService(
+      complete: ({required String system, required String user}) async {
+        final config = coachConfig;
+        if (config == null || !config.configured) {
+          throw CoachException('Coach not configured.');
+        }
+        return CoachEngine.completeText(
+            config: config, system: system, user: user);
+      },
+      // The user's AI morning-briefing switch gates the cloud call exactly as
+      // it gates the scheduled briefing (reminder_plan.dart): off → rules
+      // only, no health values leave the phone.
+      modelAllowed: () async {
+        final config = coachConfig;
+        if (config == null || !config.remindersConfigured) return false;
+        return (await AiPrefs.load()).morningEnabled;
+      },
+    ),
   );
 
-  /// At most one briefing per local day, only after a sync that wrote new
-  /// days. Never throws: a model failure falls back to the rule text.
+  /// At most one model briefing per local day, only after a sync that wrote
+  /// new days. Never throws: a model failure falls back to the rule text.
   Future<void> _maybeMorningBriefing(GarminIngestResult res) async {
     try {
-      final b = await morningBriefingService.onGarminSync(
+      final b = await morningBriefingSlot.service.onGarminSync(
         newData: res.daysWritten > 0,
         facts: res.briefingFacts,
-        lang: LocaleController.displayLanguageCode == 'de' ? 'de' : 'en',
+        lang: LocaleController.displayLanguageCode,
       );
-      if (b != null && b.day != _morningBriefing?.day) {
-        _morningBriefing = b;
-        notifyListeners();
-      }
+      if (_resetting) return;
+      if (morningBriefingSlot.accept(b)) notifyListeners();
     } catch (_) {}
   }
 
@@ -1982,6 +1989,7 @@ class AppState extends ChangeNotifier {
       // read the substrate before the wipe can write its days back after it.
       await GarminIngest.clearHistory();
       lastGarminSync = null;
+      morningBriefingSlot.reset();
       lastGarminError = null;
       try {
         await GarminConnectClient.instance.signOut();

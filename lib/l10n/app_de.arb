@@ -4521,5 +4521,15 @@
   "morningBriefingRulesBadge": "Aus deinen Daten",
   "morningBriefingWhyPrompt": "Warum sagt mein Morgen-Briefing das?",
   "morningBriefingPlanPrompt": "Mach mir einen konkreten Plan für heute.",
-  "morningBriefingAskPrompt": "Lass uns über mein Morgen-Briefing sprechen."
+  "morningBriefingAskPrompt": "Lass uns über mein Morgen-Briefing sprechen.",
+  "morningBriefingDuration": "{hours} Std. {minutes} Min.",
+  "morningBriefingSlept": "Du hast {duration} geschlafen.",
+  "morningBriefingSleptShort": "Du hast {duration} geschlafen, weniger als dein Bedarf von {need}.",
+  "morningBriefingRecoveryGood": "Deine Erholung ist gut ({score}).",
+  "morningBriefingRecoveryModerate": "Deine Erholung ist mittel ({score}).",
+  "morningBriefingRecoveryLow": "Deine Erholung ist niedrig ({score}).",
+  "morningBriefingPlanByFeel": "Hör heute auf dein Gefühl und geh gegen {bedtime} ins Bett.",
+  "morningBriefingPlanRest": "Heute eher Pause oder locker bewegen (Belastung unter 8), Schlafenszeit {bedtime}.",
+  "morningBriefingPlanModerate": "Moderates Training ist ok (Belastung 8–12), Schlafenszeit {bedtime}.",
+  "morningBriefingPlanHard": "Guter Tag für hartes Training (Belastung 12–16), Schlafenszeit {bedtime}."
 }

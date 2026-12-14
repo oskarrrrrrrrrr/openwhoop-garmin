@@ -9,14 +9,17 @@
 //
 // Honesty: a fact absent from the export stays null and is never mentioned.
 // The rule fallback only states what it was given. No error screen: if the
-// model is offline / rate-limited / slow, the rule text is shown instead.
+// model is offline / rate-limited / slow, the rule text is shown instead,
+// and a later sync may still replace it with a model briefing.
 
 import 'dart:async';
 import 'dart:convert';
 
+import 'dart:ui' show Locale;
 import 'package:openstrap_analytics/garmin.dart';
 
 import '../data/day_label.dart';
+import '../l10n/app_localizations.dart';
 import '../state/prefs.dart';
 
 /// Compact, token-cheap facts for one morning. Every field nullable: absent
@@ -35,9 +38,9 @@ class MorningFacts {
   final double? tsb;
   final double? bodyBatteryMax;
 
-  /// Hook for the Körper-Check lane: a short flag ("HRV deutlich unter
-  /// Basis") when something stands out. Filled here from simple baseline
-  /// deviations until the Körper-Check provides its own signal.
+  /// Hook for the Körper-Check lane: a short, already localized hint when
+  /// something stands out. Null until the Körper-Check engine is wired in
+  /// at integration; this file never invents one.
   final String? bodyCheckFlag;
 
   const MorningFacts({
@@ -56,14 +59,12 @@ class MorningFacts {
     this.bodyCheckFlag,
   });
 
-  bool get isEmpty =>
-      sleepMin == null && readiness == null && rhr == null && rmssd == null;
+  /// Only today's facts with a measured night may claim the day: a sync at
+  /// 00:10, or after a night the watch was not worn, must not lock in a
+  /// briefing built on stale or half-finished data.
+  bool usableFor(String day) => date == day && sleepMin != null;
 
-  /// RMSSD more than 15 % below baseline, or RHR more than 5 bpm above.
-  bool get somethingStandsOut =>
-      bodyCheckFlag != null ||
-      (rmssd != null && rmssdBaseline != null && rmssd! < rmssdBaseline! * 0.85) ||
-      (rhr != null && rhrBaseline != null && rhr! > rhrBaseline! + 5);
+  bool get somethingStandsOut => bodyCheckFlag != null;
 
   /// Build from a Garmin coach export: only the latest dated rows + baselines.
   factory MorningFacts.fromCoachExport(GarminCoachExport export,
@@ -156,13 +157,20 @@ class MorningBriefing {
   final MorningFacts facts;
   final String lang;
 
+  /// When the model was last tried for this day (epoch ms). Drives the retry
+  /// cooldown after a rule fallback.
+  final int attemptedAtMs;
+
   const MorningBriefing({
     required this.day,
     required this.text,
     required this.source,
     required this.facts,
     required this.lang,
+    this.attemptedAtMs = 0,
   });
+
+  bool get isFinal => source == MorningBriefingSource.model;
 
   Map<String, Object?> toJson() => {
         'day': day,
@@ -170,6 +178,7 @@ class MorningBriefing {
         'source': source.name,
         'facts': facts.toJson(),
         'lang': lang,
+        'attempted_at_ms': attemptedAtMs,
       };
 
   static MorningBriefing? fromJson(Object? j) {
@@ -178,6 +187,7 @@ class MorningBriefing {
     if (day is! String || text is! String || facts is! Map<String, dynamic>) {
       return null;
     }
+    final at = j['attempted_at_ms'];
     return MorningBriefing(
       day: day,
       text: text,
@@ -186,13 +196,14 @@ class MorningBriefing {
           : MorningBriefingSource.rules,
       facts: MorningFacts.fromJson(facts),
       lang: j['lang'] as String? ?? 'en',
+      attemptedAtMs: at is int ? at : 0,
     );
   }
 
   /// The question the coach opens with when a chip is tapped. Carries the
   /// compact facts so the coach starts with the same context, no full history.
   String coachPrompt(String question) =>
-      '$question\n\nBriefing: $text\nDaten: ${facts.toPromptJson()}';
+      '$question\n\nBriefing: $text\nData: ${facts.toPromptJson()}';
 }
 
 /// One-shot completion: (system, user) → text. Throws when unavailable.
@@ -217,55 +228,103 @@ class PrefsBriefingKv implements BriefingKv {
   void set(String key, String value) => Prefs.setString(key, value);
 }
 
+/// The 8 app languages; anything else is briefed in English.
+String briefingLang(String code) =>
+    AppLocalizations.supportedLocales.any((l) => l.languageCode == code)
+        ? code
+        : 'en';
+
 class MorningBriefingService {
+  /// Not backed up (`kPrefsNotBackedUp`): a cache for one day.
   static const String kKey = 'ai.morning_briefing';
   static const Duration kModelTimeout = Duration(seconds: 20);
+
+  /// After a rule fallback, the model is tried again at most this often.
+  static const Duration kRetryCooldown = Duration(hours: 1);
 
   final BriefingKv kv;
   final BriefingCompleter? complete;
 
-  MorningBriefingService({this.kv = const PrefsBriefingKv(), this.complete});
+  /// Whether health values may go to the model right now (the user's AI
+  /// morning-briefing switch and a configured coach). False → rules only.
+  final Future<bool> Function()? modelAllowed;
 
-  /// The cached briefing for [day] (default today, local), or null.
-  MorningBriefing? cached({String? day}) {
+  MorningBriefingService({
+    this.kv = const PrefsBriefingKv(),
+    this.complete,
+    this.modelAllowed,
+  });
+
+  /// The cached briefing for [day] (default today, local) in [lang], or
+  /// null. A briefing in another language counts as stale.
+  MorningBriefing? cached({String? day, String? lang}) {
     final raw = kv.get(kKey);
     if (raw == null) return null;
     try {
       final b = MorningBriefing.fromJson(jsonDecode(raw));
       if (b == null || b.day != (day ?? todayLabel())) return null;
+      if (lang != null && b.lang != briefingLang(lang)) return null;
       return b;
     } catch (_) {
       return null;
     }
   }
 
+  /// Forget the cached briefing (data reset).
+  void clear() => kv.set(kKey, '');
+
   Future<MorningBriefing?>? _inFlight;
 
-  /// Called after every successful Garmin sync. Generates at most ONE
-  /// briefing per local day: a later sync returns the cached one unchanged.
-  /// [newData] false (nothing new written) → no briefing.
+  /// Called after every successful Garmin sync. At most one MODEL briefing
+  /// per local day: once one is cached, later syncs return it unchanged. A
+  /// rule fallback is shown but not final: a later sync with new data tries
+  /// the model again, at most once per [kRetryCooldown].
   Future<MorningBriefing?> onGarminSync({
     required bool newData,
     required MorningFacts? facts,
     required String lang,
     DateTime? now,
-  }) {
-    final day = todayLabel(now ?? DateTime.now());
-    final existing = cached(day: day);
-    if (existing != null) return Future.value(existing);
-    if (!newData || facts == null || facts.isEmpty) return Future.value(null);
+  }) async {
+    final t = now ?? DateTime.now();
+    final day = todayLabel(t);
+    final code = briefingLang(lang);
+    final existing = cached(day: day, lang: code);
+    if (existing != null && existing.isFinal) return existing;
+    if (!newData || facts == null || !facts.usableFor(day)) return existing;
+    if (existing != null) {
+      final since = t.millisecondsSinceEpoch - existing.attemptedAtMs;
+      if (since < kRetryCooldown.inMilliseconds) return existing;
+      if (!await _modelAllowed()) return existing;
+    }
     // Two overlapping syncs must not both generate.
-    return _inFlight ??= _generate(day, facts, lang).whenComplete(() {
+    final running = _inFlight;
+    if (running != null) return running;
+    final f = _generate(day, facts, code, t);
+    _inFlight = f;
+    try {
+      return await f;
+    } finally {
       _inFlight = null;
-    });
+    }
+  }
+
+  Future<bool> _modelAllowed() async {
+    if (complete == null) return false;
+    final gate = modelAllowed;
+    if (gate == null) return true;
+    try {
+      return await gate();
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<MorningBriefing?> _generate(
-      String day, MorningFacts facts, String lang) async {
+      String day, MorningFacts facts, String lang, DateTime now) async {
     var text = '';
     var source = MorningBriefingSource.rules;
     final c = complete;
-    if (c != null) {
+    if (c != null && await _modelAllowed()) {
       try {
         final raw = await c(
           system: morningSystemPrompt(lang),
@@ -279,57 +338,99 @@ class MorningBriefingService {
         // Offline, rate limit, missing key, timeout: fall back to rules.
       }
     }
-    if (text.isEmpty) text = ruleBriefing(facts, lang);
+    if (text.isEmpty) {
+      text = ruleBriefing(facts, lookupAppLocalizations(Locale(lang)));
+    }
     final b = MorningBriefing(
-        day: day, text: text, source: source, facts: facts, lang: lang);
-    // Re-check: never overwrite a briefing stored meanwhile.
-    final cur = cached(day: day);
-    if (cur != null) return cur;
+      day: day,
+      text: text,
+      source: source,
+      facts: facts,
+      lang: lang,
+      attemptedAtMs: now.millisecondsSinceEpoch,
+    );
+    // Never overwrite a final briefing stored meanwhile.
+    final cur = cached(day: day, lang: lang);
+    if (cur != null && cur.isFinal) return cur;
     kv.set(kKey, jsonEncode(b.toJson()));
     return b;
   }
 }
 
-String morningSystemPrompt(String lang) {
-  final de = lang == 'de';
-  return de
-      ? 'Du bist ein Gesundheits-Coach. Schreibe ein Morgen-Briefing in 3-4 '
-          'kurzen Sätzen auf Deutsch: 1) wie der Schlaf war, 2) Erholung, '
-          '3) falls body_check_flag gesetzt ist oder etwas auffällt, ein '
-          'kurzer Hinweis, 4) eine konkrete Empfehlung für heute '
-          '(Belastungsziel, Training ja/nein, Schlafenszeit). Nutze nur die '
-          'gegebenen Werte, erfinde nichts, keine Diagnosen, kein Markdown.'
-      : 'You are a health coach. Write a morning briefing in 3-4 short '
-          'sentences in English: 1) how the user slept, 2) recovery, 3) if '
-          'body_check_flag is set or something stands out, a short note, '
-          '4) one concrete recommendation for today (strain target, train '
-          'or not, bedtime). Use only the given values, invent nothing, no '
-          'diagnoses, no markdown.';
+/// What "Heute" shows: the in-memory copy from this session's sync, or the
+/// cached one, but only for today and the current language. Owned by
+/// AppState; split out so the day rollover and the reset are testable.
+class MorningBriefingSlot {
+  final MorningBriefingService service;
+  MorningBriefingSlot(this.service);
+
+  MorningBriefing? _mem;
+
+  MorningBriefing? current({required String lang, DateTime? now}) {
+    final day = todayLabel(now ?? DateTime.now());
+    final code = briefingLang(lang);
+    final b = _mem;
+    if (b != null && b.day == day && b.lang == code) return b;
+    return service.cached(day: day, lang: code);
+  }
+
+  /// Keep [b] for display. True when what is shown changed.
+  bool accept(MorningBriefing? b) {
+    if (b == null) return false;
+    final prev = _mem;
+    _mem = b;
+    return prev == null ||
+        prev.day != b.day ||
+        prev.text != b.text ||
+        prev.source != b.source;
+  }
+
+  /// Data reset: nothing left in memory or in the cache.
+  void reset() {
+    _mem = null;
+    service.clear();
+  }
 }
 
-/// Deterministic fallback from local data only. 3-4 sentences; every number
-/// comes from [f], and an absent value is simply not mentioned.
-String ruleBriefing(MorningFacts f, String lang) {
-  final de = lang == 'de';
+/// Language names for the prompt; the model answers in the app's language.
+const _langNames = {
+  'de': 'German',
+  'en': 'English',
+  'es': 'Spanish',
+  'fr': 'French',
+  'hi': 'Hindi',
+  'ru': 'Russian',
+  'th': 'Thai',
+  'zh': 'Simplified Chinese',
+};
+
+String morningSystemPrompt(String lang) {
+  final name = _langNames[lang] ?? 'English';
+  return 'You are a health coach. Write a morning briefing in 3-4 short '
+      'sentences in $name: 1) how the user slept, 2) recovery, 3) only if '
+      'body_check_flag is given, a short note about it, 4) one concrete '
+      'recommendation for today (strain target, train or not, bedtime). Use '
+      'only the given values, invent nothing, no diagnoses, no markdown.';
+}
+
+/// Deterministic fallback from local data only, in the app's language. 3-4
+/// sentences; every number comes from [f], and an absent value is simply not
+/// mentioned.
+String ruleBriefing(MorningFacts f, AppLocalizations l) {
   final out = <String>[];
 
   String hm(double min) {
-    final h = min ~/ 60, m = (min % 60).round();
-    return de ? '$h h ${m.toString().padLeft(2, '0')} min' : '${h}h ${m}m';
+    final total = min.round();
+    return l.morningBriefingDuration(total ~/ 60, total % 60);
   }
 
   final sleep = f.sleepMin;
+  final need = f.sleepNeedMin;
+  final short = sleep != null && need != null && sleep < need - 30;
   if (sleep != null) {
-    final need = f.sleepNeedMin;
-    if (need != null && sleep < need - 30) {
-      out.add(de
-          ? 'Du hast ${hm(sleep)} geschlafen, weniger als dein Bedarf von ${hm(need)}.'
-          : 'You slept ${hm(sleep)}, short of your ${hm(need)} need.');
-    } else {
-      out.add(de
-          ? 'Du hast ${hm(sleep)} geschlafen.'
-          : 'You slept ${hm(sleep)}.');
-    }
+    out.add(short
+        ? l.morningBriefingSleptShort(hm(sleep), hm(need))
+        : l.morningBriefingSlept(hm(sleep)));
   }
 
   final r = f.readiness;
@@ -337,41 +438,26 @@ String ruleBriefing(MorningFacts f, String lang) {
   if (r != null) {
     final v = r.round();
     out.add(switch (band) {
-      2 => de ? 'Deine Erholung ist gut ($v).' : 'Your recovery is good ($v).',
-      1 => de ? 'Deine Erholung ist mittel ($v).' : 'Your recovery is moderate ($v).',
-      _ => de ? 'Deine Erholung ist niedrig ($v).' : 'Your recovery is low ($v).',
+      2 => l.morningBriefingRecoveryGood(v),
+      1 => l.morningBriefingRecoveryModerate(v),
+      _ => l.morningBriefingRecoveryLow(v),
     });
   }
 
-  final stands = f.somethingStandsOut;
-  if (stands) {
-    out.add(f.bodyCheckFlag ??
-        (de
-            ? 'Puls oder HRV weichen deutlich von deiner Basis ab – achte auf deinen Körper.'
-            : 'Heart rate or HRV is well off your baseline – listen to your body.'));
-  }
+  final flag = f.bodyCheckFlag;
+  if (flag != null) out.add(flag);
 
   // Recommendation. Without readiness we still give a bedtime, but no
   // strain target we can't justify.
-  final bed = (sleep != null && f.sleepNeedMin != null && sleep < f.sleepNeedMin! - 30)
-      ? '22:30'
-      : '23:00';
+  final bed = short ? '22:30' : '23:00';
   if (band == null) {
-    out.add(de
-        ? 'Hör heute auf dein Gefühl und geh gegen $bed ins Bett.'
-        : 'Go by feel today and aim for bed around $bed.');
-  } else if (band == 0 || stands) {
-    out.add(de
-        ? 'Heute eher Pause oder locker bewegen (Belastung unter 8), Schlafenszeit $bed.'
-        : 'Rest or move easy today (strain under 8), bedtime $bed.');
+    out.add(l.morningBriefingPlanByFeel(bed));
+  } else if (band == 0 || flag != null) {
+    out.add(l.morningBriefingPlanRest(bed));
   } else if (band == 1) {
-    out.add(de
-        ? 'Moderates Training ist ok (Belastung 8–12), Schlafenszeit $bed.'
-        : 'A moderate session is fine (strain 8–12), bedtime $bed.');
+    out.add(l.morningBriefingPlanModerate(bed));
   } else {
-    out.add(de
-        ? 'Guter Tag für hartes Training (Belastung 12–16), Schlafenszeit $bed.'
-        : 'Good day to train hard (strain 12–16), bedtime $bed.');
+    out.add(l.morningBriefingPlanHard(bed));
   }
   return out.take(4).join(' ');
 }

@@ -33,6 +33,7 @@ const _dynamicReads = <String, List<String>>{
   ],
   'strength_rep_range.dart|_key(exercise|int': ['gym.rep_range.bench_press'],
   'briefing.dart|_slotKey(period|string': ['ai.briefing.morning'],
+  'morning_briefing.dart|key|string': ['ai.morning_briefing'],
   'ecg_guard_store.dart|guardKey(serial|bool': ['ecg.guard.S1'],
   'ecg_guard_store.dart|wristKey(serial|string': ['ecg.wrist.S1'],
   'ecg_guard_store.dart|maverickKey(serial|bool': ['ecg.maverick.S1'],
