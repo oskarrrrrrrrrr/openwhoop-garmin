@@ -12,6 +12,9 @@ sealed class TodayItem {
 
 enum TodayBlock implements TodayItem {
   rings('Ringe', 'Rings'),
+  // Garmin cards (Body Battery, stress, HRV status). The Körper-Check block
+  // goes directly above this one.
+  garmin('Garmin-Karten', 'Garmin cards'),
   workout('Training und Woche', 'Training and week'),
   habits('Gewohnheiten', 'Habits'),
   band('Bandübersicht', 'Wearable overview'),

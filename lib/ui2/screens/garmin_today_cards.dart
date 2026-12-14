@@ -1,0 +1,636 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+
+import '../../data/db.dart';
+import '../../l10n/app_localizations.dart';
+import '../grammar.dart';
+import '../health_icon.dart';
+import '../theme.dart';
+
+/// Persistence contract for the Garmin cards on "Heute".
+///
+/// Scalars live in `metric_series` (date, key). Keys already written by
+/// `garmin_ingest.dart` are marked (today); the rest are expected from the
+/// `ps/garmin-felder` analytics lane and are read as soon as they exist.
+/// Curves live in the day's `day_result.payload_json` under `series.<key>` as
+/// `[{t: epochSeconds, v: value}, ...]`, the shape `hrv_timeline` already uses.
+abstract final class GarminTodayKeys {
+  static const bodyBatteryMax = 'body_battery_max'; // today
+  static const bodyBatteryMin = 'body_battery_min'; // today
+  static const bodyBatteryCharged = 'body_battery_charged';
+  static const bodyBatteryDrained = 'body_battery_drained';
+  static const bodyBatteryAtWake = 'body_battery_at_wake';
+  static const bodyBatteryCurve = 'body_battery_curve'; // series
+  static const stressAvg = 'stress'; // today
+  static const stressRestSec = 'stress_rest_sec';
+  static const stressLowSec = 'stress_low_sec';
+  static const stressMediumSec = 'stress_medium_sec';
+  static const stressHighSec = 'stress_high_sec';
+  static const hrvLastNight = 'hrv_last_night';
+  static const rmssd = 'rmssd'; // today: nightly RMSSD from the same night
+  static const hrvStatus = 'hrv_status'; // poor=0, low=1, unbalanced=2, balanced=3
+  static const hrvWeeklyAvg = 'hrv_weekly_avg';
+  static const hrvBaselineLowUpper = 'hrv_baseline_low_upper';
+  static const hrvBaselineBalancedLow = 'hrv_baseline_balanced_low';
+  static const hrvBaselineBalancedUpper = 'hrv_baseline_balanced_upper';
+
+  static const scalars = [
+    bodyBatteryMax, bodyBatteryMin, bodyBatteryCharged, bodyBatteryDrained,
+    bodyBatteryAtWake, stressAvg, stressRestSec, stressLowSec,
+    stressMediumSec, stressHighSec, hrvLastNight, rmssd, hrvStatus,
+    hrvWeeklyAvg, hrvBaselineLowUpper, hrvBaselineBalancedLow,
+    hrvBaselineBalancedUpper,
+  ];
+}
+
+enum HrvStatus { poor, low, unbalanced, balanced }
+
+HrvStatus? hrvStatusOf(double? code) => switch (code?.round()) {
+      0 => HrvStatus.poor,
+      1 => HrvStatus.low,
+      2 => HrvStatus.unbalanced,
+      3 => HrvStatus.balanced,
+      _ => null,
+    };
+
+class BodyBatteryView {
+  final double? max, min, charged, drained, atWake;
+  final List<(int, double)> curve;
+  const BodyBatteryView({this.max, this.min, this.charged, this.drained,
+      this.atWake, this.curve = const []});
+
+  /// The latest reading only comes from the curve; without one the card shows
+  /// the day's peak, labelled as the peak, never as "current".
+  double? get current => curve.isEmpty ? null : curve.last.$2;
+  bool get isEmpty => max == null && min == null && charged == null &&
+      drained == null && curve.isEmpty;
+}
+
+class StressView {
+  final double? avg;
+  final int? restSec, lowSec, mediumSec, highSec;
+  const StressView({this.avg, this.restSec, this.lowSec, this.mediumSec,
+      this.highSec});
+  List<int>? get buckets {
+    final b = [restSec, lowSec, mediumSec, highSec];
+    if (b.any((v) => v == null)) return null;
+    final out = b.cast<int>();
+    return out.fold<int>(0, (a, v) => a + v) > 0 ? out : null;
+  }
+
+  bool get isEmpty => avg == null && buckets == null;
+}
+
+class HrvStatusView {
+  final double? lastNight, weeklyAvg, lowUpper, balancedLow, balancedUpper;
+  final HrvStatus? status;
+  const HrvStatusView({this.lastNight, this.weeklyAvg, this.lowUpper,
+      this.balancedLow, this.balancedUpper, this.status});
+  bool get hasBand => balancedLow != null && balancedUpper != null &&
+      balancedUpper! > balancedLow!;
+  bool get isEmpty => lastNight == null && status == null && weeklyAvg == null;
+}
+
+class GarminTodayData {
+  final BodyBatteryView bodyBattery;
+  final StressView stress;
+  final HrvStatusView hrv;
+  const GarminTodayData({
+    this.bodyBattery = const BodyBatteryView(),
+    this.stress = const StressView(),
+    this.hrv = const HrvStatusView(),
+  });
+
+  static GarminTodayData fromMaps(
+    Map<String, double?> s, {
+    Map<String, dynamic>? series,
+  }) {
+    int? sec(String k) => s[k]?.round();
+    return GarminTodayData(
+      bodyBattery: BodyBatteryView(
+        max: s[GarminTodayKeys.bodyBatteryMax],
+        min: s[GarminTodayKeys.bodyBatteryMin],
+        charged: s[GarminTodayKeys.bodyBatteryCharged],
+        drained: s[GarminTodayKeys.bodyBatteryDrained],
+        atWake: s[GarminTodayKeys.bodyBatteryAtWake],
+        curve: _points(series?[GarminTodayKeys.bodyBatteryCurve]),
+      ),
+      stress: StressView(
+        avg: s[GarminTodayKeys.stressAvg],
+        restSec: sec(GarminTodayKeys.stressRestSec),
+        lowSec: sec(GarminTodayKeys.stressLowSec),
+        mediumSec: sec(GarminTodayKeys.stressMediumSec),
+        highSec: sec(GarminTodayKeys.stressHighSec),
+      ),
+      hrv: HrvStatusView(
+        lastNight: s[GarminTodayKeys.hrvLastNight] ?? s[GarminTodayKeys.rmssd],
+        weeklyAvg: s[GarminTodayKeys.hrvWeeklyAvg],
+        lowUpper: s[GarminTodayKeys.hrvBaselineLowUpper],
+        balancedLow: s[GarminTodayKeys.hrvBaselineBalancedLow],
+        balancedUpper: s[GarminTodayKeys.hrvBaselineBalancedUpper],
+        status: hrvStatusOf(s[GarminTodayKeys.hrvStatus]),
+      ),
+    );
+  }
+
+  static List<(int, double)> _points(Object? raw) {
+    if (raw is! List) return const [];
+    final out = <(int, double)>[];
+    for (final e in raw) {
+      if (e is! Map) continue;
+      final t = e['t'], v = e['v'];
+      if (t is num && v is num && v.isFinite) out.add((t.toInt(), v.toDouble()));
+    }
+    out.sort((a, b) => a.$1.compareTo(b.$1));
+    return out;
+  }
+
+  static Future<GarminTodayData> load(String date) async {
+    final values = <String, double?>{};
+    for (final k in GarminTodayKeys.scalars) {
+      values[k] = await LocalDb.metricValueOn(date, k);
+    }
+    Map<String, dynamic>? series;
+    try {
+      final row = await LocalDb.dayResult(date);
+      final raw = row?['payload_json'];
+      final payload = raw is String ? jsonDecode(raw) : null;
+      if (payload is Map && payload['series'] is Map) {
+        series = Map<String, dynamic>.from(payload['series'] as Map);
+      }
+    } catch (_) {
+      series = null; // the curve is optional; the scalars still stand
+    }
+    return fromMaps(values, series: series);
+  }
+}
+
+String _n(double v) => v.round().toString();
+
+/// Shared frame: heading, chevron, loading / empty / failure states.
+class _GarminCard extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final Color tint;
+  final bool loading, failed, empty;
+  final String emptyText;
+  final String semantics;
+  final VoidCallback? onTap;
+  final Widget Function() body;
+  const _GarminCard({
+    required this.title,
+    required this.icon,
+    required this.tint,
+    required this.loading,
+    required this.failed,
+    required this.empty,
+    required this.emptyText,
+    required this.semantics,
+    required this.onTap,
+    required this.body,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final p = P.of(context);
+    final l = AppLocalizations.of(context);
+    final Widget content;
+    if (failed) {
+      content = Text(l?.homeLoadFailedTitle ?? 'Could not load today',
+          style: F.cap.copyWith(color: p.ink2));
+    } else if (loading) {
+      content = const Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: SizedBox.square(
+          dimension: 16,
+          child: CircularProgressIndicator.adaptive(strokeWidth: 2),
+        ),
+      );
+    } else if (empty) {
+      content = Text(emptyText, style: F.cap.copyWith(color: p.ink2));
+    } else {
+      content = body();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: S.x3),
+      child: Semantics(
+        container: true,
+        button: onTap != null,
+        label: loading || failed || empty ? null : semantics,
+        excludeSemantics: !(loading || failed || empty),
+        child: Surface(
+          elevation: 0,
+          pad: const EdgeInsets.all(S.x4),
+          onTap: onTap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              summaryHeading(
+                context,
+                Icon(icon, size: 22, color: p.on(tint)),
+                title,
+                trailing: onTap == null
+                    ? null
+                    : HealthIcon(CupertinoIcons.chevron_forward,
+                        size: 16, color: p.chevron),
+              ),
+              const SizedBox(height: S.x2),
+              content,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class BodyBatteryCard extends StatelessWidget {
+  final BodyBatteryView? data;
+  final bool loading, failed;
+  final VoidCallback? onTap;
+  const BodyBatteryCard({super.key, required this.data, this.loading = false,
+      this.failed = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final p = P.of(context);
+    final d = data ?? const BodyBatteryView();
+    final current = d.current;
+    final ringValue = current ?? d.max;
+    final ringLabel = current != null
+        ? (l?.garminBodyBatteryNow ?? 'Now')
+        : (l?.garminBodyBatteryPeak ?? 'Peak today');
+    final parts = <String>[
+      if (ringValue != null) '$ringLabel ${_n(ringValue)}',
+      if (d.charged != null)
+        '${l?.garminBodyBatteryCharged ?? 'Charged'} +${_n(d.charged!)}',
+      if (d.drained != null)
+        '${l?.garminBodyBatteryDrained ?? 'Drained'} −${_n(d.drained!)}',
+      if (current == null && d.min != null)
+        '${l?.garminBodyBatteryLow ?? 'Low'} ${_n(d.min!)}',
+    ];
+    return _GarminCard(
+      title: l?.garminBodyBatteryTitle ?? 'Body Battery',
+      icon: LucideIcons.batteryCharging,
+      tint: C.teal,
+      loading: loading && data == null,
+      failed: failed,
+      empty: d.isEmpty,
+      emptyText: l?.garminCardNoData ?? 'No Garmin data for today yet',
+      semantics:
+          '${l?.garminBodyBatteryTitle ?? 'Body Battery'}: ${parts.join(', ')}',
+      onTap: onTap,
+      body: () {
+        final stats = Wrap(
+          spacing: S.x3,
+          runSpacing: S.x1,
+          children: [
+            if (d.charged != null)
+              _Stat(l?.garminBodyBatteryCharged ?? 'Charged',
+                  '+${_n(d.charged!)}', p.on(C.green)),
+            if (d.drained != null)
+              _Stat(l?.garminBodyBatteryDrained ?? 'Drained',
+                  '−${_n(d.drained!)}', p.on(C.orange)),
+            if (current == null && d.min != null)
+              _Stat(l?.garminBodyBatteryLow ?? 'Low', _n(d.min!), p.ink2),
+          ],
+        );
+        final ring = ringValue == null
+            ? const SizedBox.shrink()
+            : _Ring(value: ringValue, label: ringLabel, color: p.on(C.teal),
+                track: p.line);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (bigText(context)) ...[
+              ring,
+              const SizedBox(height: S.x2),
+              stats,
+            ] else
+              Row(children: [
+                ring,
+                const SizedBox(width: S.x4),
+                Expanded(child: stats),
+              ]),
+            if (d.curve.length >= 2) ...[
+              const SizedBox(height: S.x3),
+              SizedBox(
+                key: const ValueKey('body-battery-curve'),
+                height: 40,
+                child: CustomPaint(
+                  painter: _CurvePainter(d.curve, p.on(C.teal)),
+                  size: Size.infinite,
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}
+
+class StressCard extends StatelessWidget {
+  final StressView? data;
+  final bool loading, failed;
+  final VoidCallback? onTap;
+  const StressCard({super.key, required this.data, this.loading = false,
+      this.failed = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final p = P.of(context);
+    final d = data ?? const StressView();
+    final buckets = d.buckets;
+    final names = [
+      l?.garminStressRest ?? 'Rest',
+      l?.garminStressLow ?? 'Low',
+      l?.garminStressMedium ?? 'Medium',
+      l?.garminStressHigh ?? 'High',
+    ];
+    final colors = [p.on(C.blue), p.on(C.green), p.on(C.orange), p.on(C.red)];
+    final total = buckets?.fold<int>(0, (a, v) => a + v) ?? 0;
+    String pct(int v) => '${(v * 100 / total).round()} %';
+    final parts = <String>[
+      if (d.avg != null) '${l?.garminStressAverage ?? 'Average'} ${_n(d.avg!)}',
+      if (buckets != null)
+        for (var i = 0; i < 4; i++) '${names[i]} ${pct(buckets[i])}',
+    ];
+    return _GarminCard(
+      title: l?.garminStressTitle ?? 'Stress',
+      icon: LucideIcons.gauge,
+      tint: C.orange,
+      loading: loading && data == null,
+      failed: failed,
+      empty: d.isEmpty,
+      emptyText: l?.garminCardNoData ?? 'No Garmin data for today yet',
+      semantics: '${l?.garminStressTitle ?? 'Stress'}: ${parts.join(', ')}',
+      onTap: onTap,
+      body: () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (d.avg != null)
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: S.x2,
+              children: [
+                Text(_n(d.avg!), style: F.t1.copyWith(color: p.ink)),
+                Text(l?.garminStressAverage ?? 'Average',
+                    style: F.cap.copyWith(color: p.ink2)),
+              ],
+            ),
+          if (buckets != null) ...[
+            const SizedBox(height: S.x2),
+            ClipRRect(
+              key: const ValueKey('stress-buckets'),
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 10,
+                child: Row(children: [
+                  for (var i = 0; i < 4; i++)
+                    if (buckets[i] > 0)
+                      Expanded(
+                        flex: buckets[i],
+                        child: ColoredBox(color: colors[i]),
+                      ),
+                ]),
+              ),
+            ),
+            const SizedBox(height: S.x2),
+            Wrap(
+              spacing: S.x3,
+              runSpacing: S.x1,
+              children: [
+                for (var i = 0; i < 4; i++)
+                  _Stat(names[i], pct(buckets[i]), colors[i]),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class HrvStatusCard extends StatelessWidget {
+  final HrvStatusView? data;
+  final bool loading, failed;
+  final VoidCallback? onTap;
+  const HrvStatusCard({super.key, required this.data, this.loading = false,
+      this.failed = false, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final p = P.of(context);
+    final d = data ?? const HrvStatusView();
+    final (statusText, statusColor) = switch (d.status) {
+      HrvStatus.balanced => (l?.garminHrvBalanced ?? 'Balanced', p.on(C.green)),
+      HrvStatus.unbalanced =>
+        (l?.garminHrvUnbalanced ?? 'Unbalanced', p.on(C.orange)),
+      HrvStatus.low => (l?.garminHrvLow ?? 'Low', p.on(C.red)),
+      HrvStatus.poor => (l?.garminHrvPoor ?? 'Poor', p.on(C.red)),
+      null => (null, p.ink2),
+    };
+    final night = l?.garminHrvLastNight ?? 'Last night';
+    final baseline = l?.garminHrvBaseline ?? 'Baseline';
+    final parts = <String>[
+      ?statusText,
+      if (d.lastNight != null) '$night ${_n(d.lastNight!)} ms',
+      if (d.hasBand)
+        '$baseline ${_n(d.balancedLow!)}–${_n(d.balancedUpper!)} ms',
+      if (d.weeklyAvg != null)
+        '${l?.garminHrvWeeklyAvg ?? '7-day average'} ${_n(d.weeklyAvg!)} ms',
+    ];
+    return _GarminCard(
+      title: l?.garminHrvTitle ?? 'HRV status',
+      icon: LucideIcons.heartPulse,
+      tint: C.purple,
+      loading: loading && data == null,
+      failed: failed,
+      empty: d.isEmpty,
+      emptyText: l?.garminCardNoData ?? 'No Garmin data for today yet',
+      semantics: '${l?.garminHrvTitle ?? 'HRV status'}: ${parts.join(', ')}',
+      onTap: onTap,
+      body: () => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.end,
+            spacing: S.x2,
+            runSpacing: S.x1,
+            children: [
+              if (statusText != null)
+                Text(statusText, style: F.head.copyWith(color: statusColor)),
+              if (d.lastNight != null)
+                Text('${_n(d.lastNight!)} ms',
+                    style: F.head.copyWith(color: p.ink)),
+              if (d.lastNight != null)
+                Text(night, style: F.cap.copyWith(color: p.ink2)),
+            ],
+          ),
+          if (d.hasBand && d.lastNight != null) ...[
+            const SizedBox(height: S.x3),
+            SizedBox(
+              key: const ValueKey('hrv-band'),
+              height: 18,
+              child: CustomPaint(
+                painter: _BandPainter(
+                  value: d.lastNight!,
+                  low: d.balancedLow!,
+                  high: d.balancedUpper!,
+                  band: p.on(C.green).withValues(alpha: 0.35),
+                  track: p.line,
+                  marker: p.ink,
+                ),
+                size: Size.infinite,
+              ),
+            ),
+            const SizedBox(height: S.x1),
+            Text('$baseline ${_n(d.balancedLow!)}–${_n(d.balancedUpper!)} ms',
+                style: F.cap.copyWith(color: p.ink2)),
+          ],
+          if (d.weeklyAvg != null) ...[
+            const SizedBox(height: S.x1),
+            Text(
+                '${l?.garminHrvWeeklyAvg ?? '7-day average'} ${_n(d.weeklyAvg!)} ms',
+                style: F.cap.copyWith(color: p.ink2)),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  final String label, value;
+  final Color color;
+  const _Stat(this.label, this.value, this.color);
+  @override
+  Widget build(BuildContext context) {
+    final p = P.of(context);
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(
+        width: 8,
+        height: 8,
+        decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+      ),
+      const SizedBox(width: 4),
+      Text('$label ', style: F.cap.copyWith(color: p.ink2)),
+      Text(value, style: F.subhead.copyWith(color: p.ink)),
+    ]);
+  }
+}
+
+class _Ring extends StatelessWidget {
+  final double value;
+  final String label;
+  final Color color, track;
+  const _Ring({required this.value, required this.label, required this.color,
+      required this.track});
+  @override
+  Widget build(BuildContext context) {
+    final p = P.of(context);
+    final size = bigText(context) ? 104.0 : 76.0;
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _RingPainter(value.clamp(0, 100) / 100, color, track),
+        child: Center(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Text(_n(value), style: F.head.copyWith(color: p.ink)),
+              Text(label, style: F.cap.copyWith(color: p.ink2)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RingPainter extends CustomPainter {
+  final double frac;
+  final Color color, track;
+  _RingPainter(this.frac, this.color, this.track);
+  @override
+  void paint(Canvas canvas, Size size) {
+    const w = 7.0;
+    final rect = (Offset.zero & size).deflate(w / 2);
+    final base = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = w
+      ..color = track;
+    canvas.drawArc(rect, 0, 2 * math.pi, false, base);
+    canvas.drawArc(rect, -math.pi / 2, 2 * math.pi * frac, false,
+        base..color = color..strokeCap = StrokeCap.round);
+  }
+
+  @override
+  bool shouldRepaint(_RingPainter o) =>
+      o.frac != frac || o.color != color || o.track != track;
+}
+
+class _CurvePainter extends CustomPainter {
+  final List<(int, double)> pts;
+  final Color color;
+  _CurvePainter(this.pts, this.color);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final t0 = pts.first.$1, t1 = pts.last.$1;
+    final span = math.max(1, t1 - t0);
+    final path = Path();
+    for (var i = 0; i < pts.length; i++) {
+      final x = (pts[i].$1 - t0) / span * size.width;
+      final y = size.height * (1 - pts[i].$2.clamp(0, 100) / 100);
+      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round
+        ..color = color,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_CurvePainter o) => o.pts != pts || o.color != color;
+}
+
+class _BandPainter extends CustomPainter {
+  final double value, low, high;
+  final Color band, track, marker;
+  _BandPainter({required this.value, required this.low, required this.high,
+      required this.band, required this.track, required this.marker});
+  @override
+  void paint(Canvas canvas, Size size) {
+    // Scale: the band sits in the middle half, with room either side so a
+    // value outside the band still lands on the track.
+    final width = high - low;
+    final lo = math.min(low - width / 2, value), hi = math.max(high + width / 2, value);
+    double x(double v) => (v - lo) / (hi - lo) * size.width;
+    final cy = size.height / 2;
+    final r = const Radius.circular(4);
+    canvas.drawRRect(
+        RRect.fromLTRBR(0, cy - 4, size.width, cy + 4, r), Paint()..color = track);
+    canvas.drawRRect(RRect.fromLTRBR(x(low), cy - 4, x(high), cy + 4, r),
+        Paint()..color = band);
+    final mx = x(value).clamp(2.0, size.width - 2);
+    canvas.drawRRect(
+        RRect.fromLTRBR(mx - 2, 0, mx + 2, size.height, const Radius.circular(2)),
+        Paint()..color = marker);
+  }
+
+  @override
+  bool shouldRepaint(_BandPainter o) =>
+      o.value != value || o.low != low || o.high != high || o.marker != marker;
+}
