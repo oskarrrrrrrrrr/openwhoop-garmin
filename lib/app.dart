@@ -40,6 +40,7 @@ import 'ui2/screens/what_changed.dart';
 import 'ui2/screens/health_screen.dart';
 import 'ui2/screens/home_screen.dart';
 import 'ui2/screens/growth_dashboard.dart';
+import 'ui2/koerper_check/koerper_check_loader.dart' show KoerperCheckToday;
 import 'ui2/screens/journal_compose.dart';
 import 'ui2/screens/log_workout.dart';
 import 'ui2/screens/detected_activities.dart';
@@ -759,13 +760,18 @@ class _ShellState extends State<AppMainShell> implements GuideShellLink {
         _selection.value = d;
       },
       builder: (c, d) => switch (d) {
-        ShellDomain.today => _bandHome ? const HomeScreen() : GrowthDashboard(
-          active: _domain == ShellDomain.today,
-          onFood: () => _go(ShellDomain.nutrition),
-          onSleep: () => _go(ShellDomain.sleep),
-          onActivity: () => _go(ShellDomain.activity),
-          onHealth: () => _go(ShellDomain.health),
-          onBand: () => openBandOverview(c),
+        // The Körper-Check is read from the stored Garmin history and
+        // re-read after every sync (insightsRevision), like the rest of Today.
+        ShellDomain.today => _bandHome ? const HomeScreen() : KoerperCheckToday(
+          builder: (_, koerperCheck) => GrowthDashboard(
+            active: _domain == ShellDomain.today,
+            koerperCheck: koerperCheck,
+            onFood: () => _go(ShellDomain.nutrition),
+            onSleep: () => _go(ShellDomain.sleep),
+            onActivity: () => _go(ShellDomain.activity),
+            onHealth: () => _go(ShellDomain.health),
+            onBand: () => openBandOverview(c),
+          ),
         ),
         ShellDomain.nutrition => const NutritionScreen(),
         ShellDomain.sleep => const SleepTab(),

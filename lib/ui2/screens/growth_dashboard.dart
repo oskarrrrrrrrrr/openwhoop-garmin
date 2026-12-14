@@ -37,8 +37,12 @@ import 'garmin_today_cards.dart';
 import '../../models/metric.dart';
 import '../../integrations/garmin_connect.dart';
 import '../../state/wearable_preferences.dart';
+import '../../ai/morning_briefing.dart' show MorningBriefing;
+import 'coach.dart' show CoachScreen, CoachSetup, coachReady;
+import 'morning_briefing_card.dart';
 import 'home_screen.dart'
     show
+        go,
         HomeData,
         openBandOverview,
         syncedThroughLine,
@@ -490,10 +494,29 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
     }
     final sections = <TodayBlock, List<Widget>>{
       TodayBlock.rings: [
+        // Top of Today: the Körper-Check, then the coach's morning briefing
+        // (the same AppState briefing and coach hand-off as the band home),
+        // then the rings.
         if (widget.koerperCheck case final kc?) ...[
           const SizedBox(height: S.x3),
           KoerperCheckCard(data: kc),
         ],
+        if (day == todayLabel())
+          if (context.select<AppState, MorningBriefing?>(
+                (s) => s.morningBriefing)
+              case final MorningBriefing b) ...[
+            const SizedBox(height: S.x3),
+            MorningBriefingCard(
+              key: const ValueKey('today-morning-briefing'),
+              briefing: b,
+              onAsk: (prompt) => go(
+                  context,
+                  coachReady(context)
+                      ? CoachScreen(
+                          initialMessage: prompt, startNewSession: true)
+                      : const CoachSetup()),
+            ),
+          ],
         const SizedBox(height: S.x3),
         // Sleep, recovery and strain, each a door into its own screen.
         // The WHOOP import is laid over the band's own figures the same way

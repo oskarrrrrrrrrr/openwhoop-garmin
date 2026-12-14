@@ -399,6 +399,10 @@ const _notComponents = {
   // Loaders: read the database and the Garmin insights file, then draw
   // FitnessAgeCard / SleepRegularityCard, which are in the gallery.
   'FitnessAgeSection', 'SleepRegularitySection',
+  // Loader: reads the cached Garmin history and runs the Körper-Check
+  // engine, then hands the verdict to a builder (KoerperCheckCard, which is
+  // in the gallery). Pumped by test/ui2/koerper_check_today_test.dart.
+  'KoerperCheckToday',
   // Full routes with DB-backed readers, editors, or a live exercise clock.
   // Full routes with file pickers, profile state, or local session edits.
   'FoodPlatePortionPage', 'PhenoAgeScreen', 'BandStressPage', 'WhoopStressScreen', 'HealthspanEntry', 'WhoopTransfer', 'WorkoutSplitEditor',
