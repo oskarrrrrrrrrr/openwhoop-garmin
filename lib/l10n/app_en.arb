@@ -19846,7 +19846,7 @@
   "sleepRegularityTitle": "Sleep regularity",
   "sleepRegularityEmpty": "Not enough nights yet. Regularity, debt, social jetlag and chronotype appear after about two weeks of synced Garmin sleep.",
   "sleepRegularitySriLabel": "Sleep Regularity Index",
-  "sleepRegularitySriHint": "0 to 100: how likely you are asleep or awake at the same clock time on consecutive days.",
+  "sleepRegularitySriHint": "Up to 100: how likely you are asleep or awake at the same clock time on consecutive days. Below 0 means less regular than chance.",
   "sleepRegularityDebtLabel": "Sleep debt, 7 days",
   "sleepRegularityDebtHint": "Sleep missing against your nightly need, summed over the last seven nights.",
   "sleepRegularityJetlagLabel": "Social jetlag",
@@ -19864,7 +19864,7 @@
   "fitnessAgeLabel": "Fitness age",
   "fitnessAgeValue": "{years} years",
   "@fitnessAgeValue": {"placeholders": {"years": {"type": "int"}}},
-  "fitnessAgeComparison": "Your age: {years}. Fitness age shifts your age by how far your VO₂max sits from the average for your age and sex.",
+  "fitnessAgeComparison": "Your age: {years}. Fitness age shifts your age by how far your VO₂max sits from the average for your age and sex. It is not a biological age.",
   "@fitnessAgeComparison": {"placeholders": {"years": {"type": "int"}}},
   "fitnessAgeVo2Label": "VO₂max",
   "fitnessAgeVo2Value": "{value} ml/kg/min",
@@ -19875,5 +19875,7 @@
   "fitnessAgeCatPoor": "Low",
   "fitnessAgeCatFair": "Average",
   "fitnessAgeCatGood": "Good",
-  "fitnessAgeCatExcellent": "Excellent"
+  "fitnessAgeCatExcellent": "Excellent",
+  "fitnessAgeUnavailableForAge": "Fitness age is not available for your age. It covers ages 18 to 110.",
+  "fitnessAgeClampedNote": "Shown at the lowest age the estimate covers, 18."
 }

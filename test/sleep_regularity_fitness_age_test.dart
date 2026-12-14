@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/screens/fitness_age_card.dart';
@@ -63,11 +64,36 @@ void main() {
       }}).isEmpty, isTrue);
     });
 
-    test('negative SRI is shown as 0', () {
+    test('negative SRI keeps its real value', () {
       final d = SleepRegularity.fromInsights({'sleep_long_term': {
         'sri': {'value': {'sri': -12.0}},
       }});
-      expect(d.sri, 0);
+      expect(d.sri, -12.0);
+    });
+
+    test('the card is Garmin-only: no insights, no card', () {
+      expect(SleepRegularity.hasGarminInsights(null), isFalse);
+      expect(SleepRegularity.hasGarminInsights({'regularity': 0.8}), isFalse);
+      expect(SleepRegularity.hasGarminInsights(_insights()), isTrue);
+    });
+
+    test('7-day debt falls back to Garmin eval need', () {
+      final evalNeed = {
+        '2026-12-14': 480.0, '2026-12-13': 450.0, '2026-12-12': 480.0,
+      };
+      final slept = {
+        '2026-12-14': 420.0, '2026-12-13': 420.0, '2026-12-12': 480.0,
+      };
+      // No cross-day need at all: eval need only.
+      expect(
+          sevenDayDebtMin(const {}, slept,
+              today: '2026-12-14', evalNeedMinByDay: evalNeed),
+          90);
+      // A cross-day need for a day wins over the eval need.
+      expect(
+          sevenDayDebtMin({'2026-12-12': 540.0}, slept,
+              today: '2026-12-14', evalNeedMinByDay: evalNeed),
+          150);
     });
 
     test('7-day debt sums shortfalls and abstains on thin data', () {
@@ -95,6 +121,32 @@ void main() {
       expect(vo2ReferenceMean(80, 'f'), 28.3);
       expect(vo2ReferenceMean(40, 'm'), closeTo(48.055, 1e-3));
       expect(vo2ReferenceMean(40, null), isNull);
+    });
+
+    test('the reference table matches analytics fitnessAge', () {
+      // At the reference mean, fitness age equals the real age. If the copy
+      // here drifts from the analytics table, this fails.
+      for (final sex in ['m', 'f']) {
+        for (final age in [18, 25, 30, 40, 47, 55, 63, 70, 80, 100]) {
+          final mean = vo2ReferenceMean(age, sex)!;
+          final fa = ana.fitnessAge(vo2max: mean, ageYears: age, sex: sex);
+          expect(fa.value!.ageYears, closeTo(age, 1e-9),
+              reason: '$sex $age');
+        }
+      }
+    });
+
+    test('out-of-range age and clamped fitness age', () {
+      final young = FitnessAgeData.compute(runs,
+          nowSec: now, ageYears: 16, sex: 'm');
+      expect(young.ageOutOfRange, isTrue);
+      expect(young.fitnessAge, isNull);
+      expect(young.category, isNull);
+      final fast = FitnessAgeData.compute([
+        for (final r in runs) (t: r.t, v: 80.0),
+      ], nowSec: now, ageYears: 22, sex: 'm');
+      expect(fast.fitnessAge, 18);
+      expect(fast.fitnessAgeClamped, isTrue);
     });
 
     test('categories around the age/sex mean', () {
@@ -139,8 +191,8 @@ void main() {
           scale: 2.0));
       expect(find.text('Schlafregelmäßigkeitsindex'), findsOneWidget);
       expect(find.text('78'), findsOneWidget);
-      expect(find.text('1 h 35 min'), findsOneWidget);
-      expect(find.text('1 h 15 min'), findsOneWidget);
+      expect(find.text('1 Std. 35 Min.'), findsOneWidget);
+      expect(find.text('1 Std. 15 Min.'), findsOneWidget);
       expect(find.text('Spät'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
@@ -160,11 +212,26 @@ void main() {
           b: Brightness.dark,
           scale: 2.0));
       expect(find.text('Fitnessalter'), findsOneWidget);
-      expect(find.text('52.0 ml/kg/min'), findsOneWidget);
+      expect(find.text('52,0 ml/kg/min'), findsOneWidget);
       expect(find.byType(Vo2CategoryBar), findsOneWidget);
-      expect(find.text('Durchschnitt'), findsOneWidget);
+      expect(find.text('Durchschnittlich'), findsOneWidget);
       expect(find.text('Verlauf der Laufschätzungen'), findsOneWidget);
       expect(t.takeException(), isNull);
+    });
+
+    testWidgets('fitness age: age out of range and clamped note', (t) async {
+      await t.pumpWidget(_host(FitnessAgeCard(
+          data: FitnessAgeData.compute(runs,
+              nowSec: now, ageYears: 16, sex: 'm'))));
+      expect(find.textContaining('für dein Alter nicht verfügbar'),
+          findsOneWidget);
+      expect(find.textContaining('Alter und Geschlecht im Profil'),
+          findsNothing);
+      await t.pumpWidget(_host(FitnessAgeCard(
+          data: FitnessAgeData.compute([
+        for (final r in runs) (t: r.t, v: 80.0),
+      ], nowSec: now, ageYears: 22, sex: 'm'))));
+      expect(find.textContaining('niedrigsten Alter'), findsOneWidget);
     });
 
     testWidgets('fitness age empty', (t) async {

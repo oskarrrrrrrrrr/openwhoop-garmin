@@ -11,7 +11,9 @@
 // CATEGORY BAR. Placed against the HUNT 3 mean for the wearer's age and sex
 // (Loe et al. 2013, the same table the analytics' fitness age uses), in steps
 // of half and one and a half population SDs (~8 mL/kg/min, per the analytics'
-// header). A display band, not a metric.
+// header). A display band, not a metric. The table is a copy of the
+// analytics' private one until analytics makes it public;
+// test/sleep_regularity_fitness_age_test.dart pins the two together.
 
 import 'dart:math' as math;
 
@@ -20,6 +22,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
 import '../../l10n/app_localizations.dart';
+import '../../l10n/decimal_text.dart' show displayFixed;
 import '../ui2.dart';
 import 'home_screen.dart' show ChartPoint, pointsOf, repoOf;
 
@@ -69,6 +72,7 @@ class FitnessAgeData {
   final List<ChartPoint> estimates; // per-run, oldest first
   final double? vo2max; // standing (median), null when abstaining
   final double? fitnessAge;
+  final bool fitnessAgeClamped;
   final int? ageYears;
   final String? sex;
   final Vo2Category? category;
@@ -77,6 +81,7 @@ class FitnessAgeData {
     this.estimates = const [],
     this.vo2max,
     this.fitnessAge,
+    this.fitnessAgeClamped = false,
     this.ageYears,
     this.sex,
     this.category,
@@ -84,6 +89,10 @@ class FitnessAgeData {
 
   bool get hasProfile =>
       ageYears != null && (sex == 'm' || sex == 'f');
+
+  /// An age the fitness-age model does not cover (analytics: 18..110).
+  bool get ageOutOfRange =>
+      ageYears != null && (ageYears! < 18 || ageYears! > 110);
 
   /// Builds the card's data from per-run estimates and the profile.
   static FitnessAgeData compute(
@@ -105,14 +114,16 @@ class FitnessAgeData {
             ageYears: ageYears,
             sex: sex,
             vo2maxConfidence: standing.confidence,
-          ).value?.ageYears;
+          ).value;
     return FitnessAgeData(
       estimates: pts,
       vo2max: vo2,
-      fitnessAge: fa,
+      fitnessAge: fa?.ageYears,
+      fitnessAgeClamped: fa?.clamped ?? false,
       ageYears: ageYears,
       sex: sex,
-      category: vo2 == null || ageYears == null
+      category: vo2 == null || ageYears == null ||
+              ageYears < 18 || ageYears > 110
           ? null
           : vo2CategoryOf(vo2, ageYears, sex),
     );
@@ -127,8 +138,12 @@ class FitnessAgeSection extends StatefulWidget {
   State<FitnessAgeSection> createState() => _FitnessAgeSectionState();
 }
 
-class _FitnessAgeSectionState extends State<FitnessAgeSection> {
+class _FitnessAgeSectionState extends State<FitnessAgeSection>
+    with RevisionReload {
   FitnessAgeData? _data;
+
+  @override
+  void reload() => _load();
 
   @override
   void initState() {
@@ -140,6 +155,7 @@ class _FitnessAgeSectionState extends State<FitnessAgeSection> {
     if (!mounted) return;
     final repo = repoOf(context);
     if (repo == null) return;
+    final token = beginRead(#fitnessAge);
     FitnessAgeData data;
     try {
       final chart = await repo.getChart('vo2max_estimate');
@@ -153,7 +169,7 @@ class _FitnessAgeSectionState extends State<FitnessAgeSection> {
     } catch (_) {
       data = const FitnessAgeData();
     }
-    if (!mounted) return;
+    if (!stillNewest(#fitnessAge, token)) return;
     setState(() => _data = data);
   }
 
@@ -178,7 +194,8 @@ class FitnessAgeCard extends StatelessWidget {
     if (d.vo2max == null) {
       child = _empty(c, l.fitnessAgeEmpty);
     } else {
-      final vo2 = d.vo2max!.toStringAsFixed(1);
+      final vo2 = displayFixed(d.vo2max!, 1,
+          locale: Localizations.localeOf(c).toString());
       child = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         if (d.fitnessAge != null && d.ageYears != null) ...[
           _headline(c, l.fitnessAgeLabel,
@@ -186,8 +203,16 @@ class FitnessAgeCard extends StatelessWidget {
           const SizedBox(height: S.x1),
           Text(l.fitnessAgeComparison(d.ageYears!),
               style: F.cap.copyWith(color: p.ink3)),
+          if (d.fitnessAgeClamped) ...[
+            const SizedBox(height: S.x1),
+            Text(l.fitnessAgeClampedNote,
+                style: F.cap.copyWith(color: p.ink3)),
+          ],
         ] else
-          Text(l.fitnessAgeNeedsProfile,
+          Text(
+              d.ageOutOfRange
+                  ? l.fitnessAgeUnavailableForAge
+                  : l.fitnessAgeNeedsProfile,
               style: F.body.copyWith(color: p.ink2)),
         Divider(color: p.line, height: S.x6),
         _headline(c, l.fitnessAgeVo2Label, l.fitnessAgeVo2Value(vo2)),
@@ -246,7 +271,8 @@ class Vo2CategoryBar extends StatelessWidget {
   final Vo2Category category;
   const Vo2CategoryBar({super.key, required this.category});
 
-  static const _colors = [C.red, C.orange, C.yellow, C.teal, C.green];
+  // No alarm red: a low fitness band is a place on a scale, not a warning.
+  static const _colors = [C.orange, C.yellow, C.teal, C.green, C.greenD];
 
   static String label(AppLocalizations l, Vo2Category c) => switch (c) {
         Vo2Category.veryPoor => l.fitnessAgeCatVeryPoor,

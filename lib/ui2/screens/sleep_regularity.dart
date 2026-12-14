@@ -7,10 +7,16 @@
 // (`GarminIngest.loadHistoryInsights()`, key `sleep_long_term`), so this card
 // only reads it; it computes nothing of its own. The analytics' own
 // `sleep_debt` is a free-night vs habitual gap over the whole history, not a
-// 7-day debt, so the 7-day figure here is summed from the stored nightly
-// `sleep_need_min` and `tst_min` series instead (both written per day by the
-// ingest). Every value abstains on its own: absent input shows "—", never a
-// default.
+// 7-day debt, so the 7-day figure here is summed per night from the stored
+// `tst_min` series against the night's need. The need is `sleep_need_min`
+// where it exists (written by the cross-day pass, only for days the app was
+// open, with no backfill), else Garmin's per-day `sleep_need_eval_min` (written
+// by the ingest for every imported day). Every value abstains on its own:
+// absent input shows "—", never a default.
+//
+// VISIBILITY. This is a Garmin card: without the stored insights (a band-only
+// user, or before the first Garmin ingest) it is not shown at all, so nobody
+// without Garmin is told to wait for Garmin sleep.
 
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -38,12 +44,14 @@ ChronotypeBand? chronotypeBandOf(String? label) {
 }
 
 /// Sum over the last 7 local days (ending [today]) of `max(0, need − slept)`
-/// in minutes, over nights that carry both. Null below [sleepDebtMinNights]
-/// such nights.
+/// in minutes, over nights that carry both. The need is [needMinByDay] for the
+/// day, else [evalNeedMinByDay] (Garmin's own per-day need). Null below
+/// [sleepDebtMinNights] such nights.
 double? sevenDayDebtMin(
   Map<String, double> needMinByDay,
   Map<String, double> sleptMinByDay, {
   required String today,
+  Map<String, double> evalNeedMinByDay = const {},
 }) {
   final base = DateTime.tryParse(today);
   if (base == null) return null;
@@ -52,7 +60,10 @@ double? sevenDayDebtMin(
   for (var i = 0; i < 7; i++) {
     // Calendar arithmetic, not 86400 s steps (DST).
     final day = dayLabelOf(DateTime(base.year, base.month, base.day - i));
-    final need = needMinByDay[day];
+    final own = needMinByDay[day];
+    final need = own != null && own.isFinite && own > 0
+        ? own
+        : evalNeedMinByDay[day];
     final slept = sleptMinByDay[day];
     if (need == null || slept == null || !need.isFinite || !slept.isFinite ||
         need <= 0 || slept < 0) {
@@ -81,6 +92,10 @@ class SleepRegularity {
       sri == null && debt7Min == null && jetlagHours == null &&
       chronotype == null;
 
+  /// Whether [insights] carry the Garmin long-term sleep block at all.
+  static bool hasGarminInsights(Map<String, dynamic>? insights) =>
+      insights?['sleep_long_term'] is Map;
+
   /// Parses the stored `sleep_long_term` block; an absent metric is `'—'`.
   static SleepRegularity fromInsights(Map<String, dynamic>? insights,
       {double? debt7Min}) {
@@ -98,8 +113,8 @@ class SleepRegularity {
 
     final sri = num0(valueOf('sri'), 'sri');
     return SleepRegularity(
-      // Phillips SRI runs −100..100; the card shows 0..100.
-      sri: sri?.clamp(0, 100).toDouble(),
+      // Phillips SRI runs −100..100; shown as is, below 0 included.
+      sri: sri,
       debt7Min: debt7Min,
       jetlagHours: num0(valueOf('social_jetlag'), 'sjl_hours'),
       chronotype:
@@ -116,8 +131,12 @@ class SleepRegularitySection extends StatefulWidget {
   State<SleepRegularitySection> createState() => _SleepRegularitySectionState();
 }
 
-class _SleepRegularitySectionState extends State<SleepRegularitySection> {
+class _SleepRegularitySectionState extends State<SleepRegularitySection>
+    with RevisionReload {
   SleepRegularity? _data;
+
+  @override
+  void reload() => _load();
 
   @override
   void initState() {
@@ -127,8 +146,13 @@ class _SleepRegularitySectionState extends State<SleepRegularitySection> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final token = beginRead(#sleepRegularity);
     final repo = repoOf(context);
     final insights = await GarminIngest.loadHistoryInsights();
+    if (!SleepRegularity.hasGarminInsights(insights)) {
+      if (stillNewest(#sleepRegularity, token)) setState(() => _data = null);
+      return;
+    }
     double? debt;
     if (repo != null) {
       try {
@@ -138,13 +162,15 @@ class _SleepRegularitySectionState extends State<SleepRegularitySection> {
                     pt.v,
             };
         final need = byDay(await repo.getChart('sleep_need_min'));
+        final evalNeed = byDay(await repo.getChart('sleep_need_eval_min'));
         final slept = byDay(await repo.getChart('tst_min'));
-        debt = sevenDayDebtMin(need, slept, today: todayLabel());
+        debt = sevenDayDebtMin(need, slept,
+            today: todayLabel(), evalNeedMinByDay: evalNeed);
       } catch (_) {
         debt = null;
       }
     }
-    if (!mounted) return;
+    if (!stillNewest(#sleepRegularity, token)) return;
     setState(() =>
         _data = SleepRegularity.fromInsights(insights, debt7Min: debt));
   }
