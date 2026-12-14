@@ -18223,5 +18223,7 @@
   "garminServerMsg": "Garmin ไม่ตอบสนอง ลองใหม่ภายหลัง",
   "garminAuthMsg": "ตรวจสอบข้อมูลเข้าสู่ระบบ Garmin และรหัสยืนยัน",
   "garminRetryMsg": "ประมวลผลข้อมูล Garmin ไม่สำเร็จ โปรดลองอีกครั้ง",
-  "coachListeningNow": "กำลังฟัง…"
+  "coachListeningNow": "กำลังฟัง…",
+  "journalTagVaccination": "การฉีดวัคซีน",
+  "checkFeedbackSavedLater": "บันทึกแล้ว จะมีผลหลังการซิงค์ครั้งถัดไป"
 }

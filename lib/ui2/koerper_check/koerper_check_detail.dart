@@ -304,9 +304,18 @@ class _CheckFeedbackState extends State<_CheckFeedback> {
     try {
       answer = await GarminIngest.checkFeedback(widget.data.date);
     } catch (_) {
-      return;
+      // Unreadable: start without a previous answer, chips still usable.
+    } finally {
+      if (mounted) setState(() => busy = false);
     }
-    if (mounted) setState(() => busy = false);
+  }
+
+  void _say(String Function(AppLocalizations l) text) {
+    if (!mounted) return;
+    final l = AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
+    ScaffoldMessenger.maybeOf(context)
+        ?.showSnackBar(SnackBar(content: Text(text(l))));
   }
 
   Future<void> _save(bool sick) async {
@@ -314,14 +323,24 @@ class _CheckFeedbackState extends State<_CheckFeedback> {
     setState(() => busy = true);
     try {
       final next = answer == sick ? null : sick;
-      await GarminIngest.recordCheckFeedback(widget.data.date, next,
-          signals: {for (final s in widget.data.signals) if (s.outside) s.signal.name});
+      try {
+        await GarminIngest.recordCheckFeedback(widget.data.date, next,
+            signals: {
+              for (final s in widget.data.signals)
+                if (s.outside) s.signal.name,
+            });
+      } catch (_) {
+        _say((l) => l.devicesRequestNotSaved);
+        return;
+      }
       answer = next;
-      await app.reprojectGarminDays();
-    } catch (_) {
-      if (mounted) {
-        final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
-        ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(l.devicesRequestNotSaved)));
+      // The answer is stored. A reprojection that cannot run now (a Garmin
+      // sync is already running, or it failed) is no failure to save: the
+      // next sync evaluates every night with the answer.
+      try {
+        await app.reprojectGarminDays();
+      } catch (_) {
+        _say((l) => l.checkFeedbackSavedLater);
       }
     } finally {
       if (mounted) setState(() => busy = false);

@@ -4716,5 +4716,7 @@
   "garminServerMsg": "Garmin 暂时无法响应，请稍后重试。",
   "garminAuthMsg": "请检查 Garmin 登录信息和验证码。",
   "garminRetryMsg": "无法处理 Garmin 数据，请重试。",
-  "coachListeningNow": "正在听…"
+  "coachListeningNow": "正在听…",
+  "journalTagVaccination": "接种疫苗",
+  "checkFeedbackSavedLater": "已保存。将在下次同步后生效。"
 }

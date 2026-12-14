@@ -4716,5 +4716,7 @@
   "garminServerMsg": "Garmin antwortet derzeit nicht. Bitte versuche es später erneut.",
   "garminAuthMsg": "Prüfe deine Garmin-Anmeldedaten und den Bestätigungscode.",
   "garminRetryMsg": "Garmin-Daten konnten nicht verarbeitet werden. Bitte erneut versuchen.",
-  "coachListeningNow": "Ich höre zu …"
+  "coachListeningNow": "Ich höre zu …",
+  "journalTagVaccination": "Impfung",
+  "checkFeedbackSavedLater": "Gespeichert. Wird nach der nächsten Synchronisierung berücksichtigt."
 }

@@ -20185,5 +20185,10 @@
   "garminServerMsg": "Garmin is unavailable. Try again later.",
   "garminAuthMsg": "Check your Garmin login and verification code.",
   "garminRetryMsg": "Could not process Garmin data. Please try again.",
-  "coachListeningNow": "Listening …"
+  "coachListeningNow": "Listening …",
+  "journalTagVaccination": "vaccination",
+  "checkFeedbackSavedLater": "Saved. Applies after the next sync.",
+  "@checkFeedbackSavedLater": {
+    "description": "Körper-Check feedback was stored, but the nights could not be recomputed right now (e.g. a Garmin sync is running)"
+  }
 }

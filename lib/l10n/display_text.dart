@@ -39,6 +39,7 @@ String localizedJournalTag(AppLocalizations? l, String tag) {
     'social' => l.journalTagSocial,
     'workout' => l.journalTagWorkout,
     'rest day' => l.journalTagRestDay,
+    'vaccination' => l.journalTagVaccination,
     _ => tag,
   };
 }

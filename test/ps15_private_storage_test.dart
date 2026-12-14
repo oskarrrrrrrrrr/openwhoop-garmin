@@ -109,6 +109,61 @@ void main() {
     expect(await GarminIngest.checkFeedback(date), isNull);
   });
 
+  test('a corrupt feedback file is moved aside and read as empty', () async {
+    PathProviderPlatform.instance = _Paths(docs.path, support.path);
+    const date = '2026-04-04';
+    final file = File(p.join(support.path, '$_insightsName.feedback'));
+    for (final bad in ['{"2026-04-04": "si', '["not", "a", "map"]']) {
+      await file.writeAsString(bad);
+      expect(await GarminIngest.checkFeedback(date), isNull);
+      expect(await file.exists(), isFalse, reason: bad);
+    }
+    final aside = support
+        .listSync()
+        .map((e) => p.basename(e.path))
+        .where((n) => n.startsWith('$_insightsName.feedback.corrupt-'));
+    expect(aside, isNotEmpty, reason: 'kept, never deleted');
+
+    // Neither the sync nor the Today card is blocked by it.
+    await file.writeAsString('{oops');
+    final res = await GarminIngest.ingestDays(_days(20),
+        profile: _profile, mergeWithLocalCache: true);
+    expect(res.daysWritten, greaterThan(0));
+    await file.writeAsString('{oops');
+    await GarminIngest.loadKoerperCheckHistory();
+    // And a new answer is stored over it.
+    await file.writeAsString('{oops');
+    await GarminIngest.recordCheckFeedback(date, true);
+    expect(await GarminIngest.checkFeedback(date), isTrue);
+  });
+
+  test('a journal tag or a feedback answer re-runs the Körper-Check memo',
+      () async {
+    PathProviderPlatform.instance = _Paths(docs.path, support.path);
+    final days = _days(30);
+    await GarminIngest.ingestDays(days,
+        profile: _profile, mergeWithLocalCache: true);
+    final first = await GarminIngest.loadKoerperCheckHistory();
+    expect(first, isNotNull);
+    expect(await GarminIngest.loadKoerperCheckHistory(), same(first),
+        reason: 'nothing changed: memo hit');
+
+    // Marked sick in the journal; the cache file is untouched.
+    await LocalDb.putJournal(days.last.date, '["sick"]', '');
+    final afterTag = await GarminIngest.loadKoerperCheckHistory();
+    expect(afterTag, isNot(same(first)));
+    expect(await GarminIngest.loadKoerperCheckHistory(), same(afterTag));
+
+    // An unrelated tag does not invalidate it.
+    await LocalDb.putJournal(days.first.date, '["sauna"]', '');
+    expect(await GarminIngest.loadKoerperCheckHistory(), same(afterTag));
+
+    // A false-alarm answer does.
+    await GarminIngest.recordCheckFeedback(days[10].date, false,
+        signals: {'hrv'});
+    expect(await GarminIngest.loadKoerperCheckHistory(), isNot(same(afterTag)));
+  });
+
   test('journal tags explain the next night and exclude the sick day', () {
     final days = _days(2);
     final nights = GarminIngest.koerperNightsOf(days, tags: {

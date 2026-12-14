@@ -550,7 +550,12 @@ class _BehaviourCatalogueState extends State<_BehaviourCatalogue>
                   de ? 'Essen und Trinken' : 'Food and drink',
                 'workout' || 'rest day' || 'sauna' || 'cold plunge' =>
                   de ? 'Training und Erholung' : 'Training and recovery',
-                'poor sleep' || 'screens late' || 'stress' || 'sick' || 'meds' =>
+                'poor sleep' ||
+                'screens late' ||
+                'stress' ||
+                'sick' ||
+                'meds' ||
+                'vaccination' =>
                   de ? 'Schlaf und Gesundheit' : 'Sleep and health',
                 'travel' || 'social' => de ? 'Alltag' : 'Daily life',
                 _ => de ? 'Weitere Einträge' : 'Other entries',

@@ -256,6 +256,7 @@ void main() {
       'social': 'Общение',
       'workout': 'Тренировка',
       'rest day': 'День отдыха',
+      'vaccination': 'Прививка',
     };
     for (final entry in expected.entries) {
       expect(localizedJournalTag(l, entry.key), entry.value, reason: entry.key);

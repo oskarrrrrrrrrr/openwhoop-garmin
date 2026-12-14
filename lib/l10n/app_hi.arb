@@ -4716,5 +4716,7 @@
   "garminServerMsg": "Garmin उपलब्ध नहीं है। बाद में प्रयास करें।",
   "garminAuthMsg": "Garmin लॉगिन और सत्यापन कोड जाँचें।",
   "garminRetryMsg": "Garmin डेटा संसाधित नहीं हुआ। फिर प्रयास करें।",
-  "coachListeningNow": "सुन रहा हूँ…"
+  "coachListeningNow": "सुन रहा हूँ…",
+  "journalTagVaccination": "टीकाकरण",
+  "checkFeedbackSavedLater": "सहेजा गया। अगले सिंक के बाद लागू होगा।"
 }

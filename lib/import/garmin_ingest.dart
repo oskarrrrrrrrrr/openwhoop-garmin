@@ -1337,15 +1337,46 @@ class GarminIngest {
 
   // Feedback stays outside the journal, exports and coach queries. It shares
   // the insights prefix so reset also removes interrupted writes.
+  //
+  // What stays out of backups and exports is ONLY the raw answers in this
+  // file ("I am sick" / "false alarm" per night). The day verdicts derived
+  // with them (the `koerper_light` series and the day's `koerper_check`
+  // with its causes) are ordinary day data and do travel with backups and
+  // exports.
   static Future<File?> _feedbackFile() async {
     final insights = await _insightsFile();
     return insights == null ? null : File('${insights.path}.feedback');
   }
 
+  /// The stored answers. A file that does not parse (a crash mid-write on an
+  /// older build, a hand edit) must not block every sync and the Today card:
+  /// it is moved aside as `.corrupt-<ms>` (kept, never deleted) and read as
+  /// empty.
   static Future<Map<String, dynamic>> _feedback() async {
     final file = await _feedbackFile();
     if (file == null || !await file.exists()) return {};
-    return jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is Map<String, dynamic>) return raw;
+      throw const FormatException('feedback is not an object');
+    } on FormatException {
+      await _quarantineFeedback(file);
+    } on TypeError {
+      await _quarantineFeedback(file);
+    }
+    return {};
+  }
+
+  static Future<void> _quarantineFeedback(File file) async {
+    debugPrint('[garmin] unreadable check feedback moved aside');
+    try {
+      await file.rename(
+        '${file.path}.corrupt-${DateTime.now().millisecondsSinceEpoch}',
+      );
+    } catch (_) {
+      // Left in place: read as empty again next time, which is still safe.
+    }
+    _koerperMemo = null;
   }
 
   /// null removes a previous answer. A second answer replaces the first.
@@ -1376,6 +1407,27 @@ class GarminIngest {
   static Future<bool?> checkFeedback(String date) async {
     final value = (await _feedback())[date];
     return value == null ? null : value == 'sick';
+  }
+
+  /// The journal tags [koerperNightsOf] reads. Only these enter the memo
+  /// fingerprint, so an unrelated tag does not re-run the engine.
+  static const Set<String> _contextTags = {'sick', 'alcohol', 'vaccination'};
+
+  /// A cheap, order-independent key of what [_checkContext] returned, for
+  /// the [loadKoerperCheckHistory] memo: a journal tag or a feedback answer
+  /// that changed changes the key, the cache file alone does not.
+  static String _contextFingerprint(
+    ({Map<String, Set<String>> tags, Map<String, Set<KoerperSignal>> alarms})
+    context,
+  ) {
+    final parts = <String>[
+      for (final e in context.tags.entries)
+        for (final t in e.value)
+          if (_contextTags.contains(t)) '${e.key}|t|$t',
+      for (final e in context.alarms.entries)
+        for (final s in e.value) '${e.key}|a|${s.name}',
+    ]..sort();
+    return parts.join(';');
   }
 
   static Future<({Map<String, Set<String>> tags,
@@ -1722,27 +1774,37 @@ class GarminIngest {
     });
   }
 
-  static ({String path, DateTime modified, int size, KoerperCheckHistory? h})?
+  static ({
+    String path,
+    DateTime modified,
+    int size,
+    String context,
+    KoerperCheckHistory? h,
+  })?
   _koerperMemo;
 
   /// The Körper-Check for Today: the cached merged Garmin history (the same
   /// days the last ingest evaluated and stored) through the engine, off the
   /// UI isolate. Trimmed to the latest verdict plus the per-signal trends,
   /// which is all the card and the detail page read. Null without a cache
-  /// or without any verdict. Re-read only when the cache file changed.
+  /// or without any verdict. Re-run only when the cache file or the check
+  /// context (journal tags such as sick or alcohol, feedback answers)
+  /// changed: the memo key carries a fingerprint of both.
   static Future<KoerperCheckHistory?> loadKoerperCheckHistory() async {
     final f = await _cacheFile();
     if (f == null || !await f.exists()) return null;
     final path = f.path;
     final stat = await f.stat();
+    final context = await _checkContext();
+    final fingerprint = _contextFingerprint(context);
     final memo = _koerperMemo;
     if (memo != null &&
         memo.path == path &&
         memo.modified == stat.modified &&
-        memo.size == stat.size) {
+        memo.size == stat.size &&
+        memo.context == fingerprint) {
       return memo.h;
     }
-    final context = await _checkContext();
     final h = await Isolate.run(() {
       final rows = jsonDecode(File(path).readAsStringSync()) as List;
       final days = [
@@ -1757,6 +1819,7 @@ class GarminIngest {
       path: path,
       modified: stat.modified,
       size: stat.size,
+      context: fingerprint,
       h: h,
     );
     return h;
