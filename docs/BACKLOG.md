@@ -140,7 +140,7 @@ Abnahmekriterien:
    - 14-Tage-Verlauf je Signal mit Baseline-Band;
    - Tipps (Belastung runter, früh schlafen, trinken);
    - Hinweis „Frühwarnsignal, keine Diagnose, kein Medizinprodukt“.
-4. Morgendliche Push-Meldung nur beim Wechsel auf Gelb oder Rot, nicht täglich.
+4. Morgendliche Push-Meldung nur beim Wechsel auf **Rot**, nicht täglich. Gelb erscheint nur in der App und ist weich formuliert („Körper unter Last, beobachten“). Grund: In der Validierung (PS-06) liegt Gelb kaum über Zufall, Rot klar darüber.
 5. Rückblick auf die eigene Garmin-Historie über ein Replay-Werkzeug: Wie oft und wann hätte die Ampel ausgelöst, und passt das zum Journal? Das Ergebnis steht im Report, nur aggregiert, ohne Rohwerte.
 6. Widget-Tests für Karte und Detailseite (de/en, große Schrift, hell/dunkel). Auf dem iPhone geprüft.
 
@@ -180,7 +180,18 @@ Abnahmekriterien:
 
    Werden sie verfehlt, werden die Schwellen begründet angepasst und erneut gemessen.
 4. Die Rohdaten liegen nur lokal (`~/data/illness-validation/`), nie im Repo, und dienen nur der Forschung.
-5. Die Ergebnisse stehen im Report. Eine Kurzfassung „So zuverlässig ist der Körper-Check“ steht in der App.
+5. Die Ergebnisse stehen im Report. Eine Kurzfassung „So zuverlässig ist der Körper-Check“ steht in der App. Sie muss ehrlich sein:
+   - echte Erkrankungen werden deutlich öfter erkannt als durch Zufall, meist aber erst um den ersten Symptomtag;
+   - getestet nur mit Puls;
+   - mit Atemfrequenz und Hauttemperatur soll es früher werden, das wird mit den eigenen Daten noch bestätigt;
+   - keine Werbeversprechen wie „weiß es vor dir“.
+6. Rückblick auf die eigene Garmin-Historie mit allen Signalen, sobald Engine und Garmin-Felder gemergt sind. Nur dort lässt sich die Rot-Regel mit zwei Signalen prüfen, denn Stanford hat nur Puls. Später wird über die Feedback-Knöpfe aus PS-10 nachkalibriert.
+
+Stand Teil 1 (gemergt in analytics fafd878, Nacharbeit auf `ps/koerper-check-validation`):
+- Rot mit Puls allein liegt deutlich über Zufall.
+- Gelb liegt kaum darüber, wenn nur frisch beginnende Warnungen zählen.
+- Der Vorlauf liegt im Median bei 0 Tagen.
+- Das Vorlaufziel ist damit mit Puls allein nicht erreicht.
 
 ### PS-07 · Trend-Bereich
 Prio P2 · Aufwand L · Abhängig von: PS-01, PS-04 · Status: offen · Bahn C
