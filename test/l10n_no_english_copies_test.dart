@@ -46,6 +46,10 @@ final _sameOnPurpose = <String>{
   'fr:investigateStressScore',
   'fr:calmBreathingMinutesSemantic',
   'fr:sleepDetailSolRange',
+  // SI unit symbols (h, min, ml/kg/min) are written the same in these
+  // languages; only the number in front changes.
+  for (final code in ['es', 'fr']) '$code:sleepRegularityHoursMinutes',
+  for (final code in ['de', 'es', 'fr']) '$code:fitnessAgeVo2Value',
 };
 
 Map<String, dynamic> _arb(String code) =>

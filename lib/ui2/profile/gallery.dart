@@ -23,6 +23,8 @@ import 'dart:convert';
 import '../screens/nutrition_overview.dart';
 import '../screens/morning_briefing_card.dart';
 import '../../ai/morning_briefing.dart';
+import '../screens/fitness_age_card.dart';
+import '../screens/sleep_regularity.dart';
 import 'dart:math';
 
 import 'dart:io';
@@ -1661,6 +1663,23 @@ Map<String, Widget> _stateCases() => {
             [...previous, latest], C.red, up: true, good: false, latest: latest,
             dayOf: (i) => _galleryDay(c, 8, i + 1));
       }),
+      // Fixed timestamps, so the trend and the standing median never depend
+      // on when the gallery is opened.
+      'fitness_age_full': FitnessAgeCard(data: FitnessAgeData.compute(const [
+        (t: 1796000000, v: 47.5), (t: 1797000000, v: 49.0),
+        (t: 1798000000, v: 50.5), (t: 1799000000, v: 52.0),
+      ], nowSec: 1800000000, ageYears: 38, sex: 'f')),
+      'fitness_age_no_profile': FitnessAgeCard(data: FitnessAgeData.compute(const [
+        (t: 1797000000, v: 49.0), (t: 1798000000, v: 50.5),
+        (t: 1799000000, v: 52.0),
+      ], nowSec: 1800000000)),
+      'fitness_age_empty': const FitnessAgeCard(data: FitnessAgeData()),
+      'vo2_category_bar': const Vo2CategoryBar(category: Vo2Category.good),
+      'sleep_regularity_full': const SleepRegularityCard(data: SleepRegularity(
+          sri: 81, debt7Min: 95, jetlagHours: 1.25,
+          chronotype: ChronotypeBand.middle)),
+      'sleep_regularity_empty':
+          const SleepRegularityCard(data: SleepRegularity()),
       'insight_no_action': const InsightCard(
         'You went to bed at the same time four nights running',
         'That is the longest stretch since May, and your resting heart rate '

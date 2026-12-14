@@ -21,6 +21,7 @@ import '../guides/help_entry.dart';
 import 'circadian_detail.dart';
 import 'long_term_rollups_screen.dart';
 import 'sleep_detail.dart';
+import 'sleep_regularity.dart';
 import 'health_comparison.dart';
 import 'wellness_screen.dart';
 
@@ -35,6 +36,7 @@ class SleepTab extends StatelessWidget {
       embedded: true,
       todayFooter: const [WellnessScreen(sleepPlanOnly: true)],
       footer: [
+        const SleepRegularitySection(),
         settingsGroup(c, l?.sleepTabMoreTitle ?? 'Alarm and body clock', [
           if (WearablePreferences.instance.source != WearableSourceMode.garmin)
           SetRow(
