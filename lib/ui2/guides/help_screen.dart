@@ -17,6 +17,8 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
+import '../../state/wearable_preferences.dart';
+import '../profile/garmin_connect_screen.dart';
 import '../../l10n/app_localizations.dart';
 import '../screens/metric_detail.dart' show detailScaffold;
 import '../ui2.dart';
@@ -66,8 +68,12 @@ class _HelpScreenState extends State<HelpScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
     final p = P.of(context);
-    final entries = widget.guides ?? kGuideCatalogue;
+    final garmin = widget.guides == null &&
+        WearablePreferences.instance.source == WearableSourceMode.garmin;
+    final entries = widget.guides ?? kGuideCatalogue
+        .where((e) => !garmin || e.guide.id != 'alarm-schedule').toList();
     final query = _query.trim().toLowerCase();
+    final showGarmin = garmin && 'garmin connect ${l.helpGarminSteps}'.toLowerCase().contains(query);
     final matches = entries.where((e) => query.isEmpty ||
         e.guide.title.of(l).toLowerCase().contains(query) ||
         _topicName(l, e.topic).toLowerCase().contains(query)).toList();
@@ -88,7 +94,18 @@ class _HelpScreenState extends State<HelpScreen> {
             child: Text(l.helpAllGuides),
           ),
         ),
-      if (groups.isEmpty)
+      if (showGarmin)
+        Surface(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(l.helpGarminSteps, style: F.body.copyWith(color: p.ink)),
+            TextButton(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => const GarminConnectScreen())),
+              child: const Text('Garmin Connect'),
+            ),
+          ]),
+        ),
+      if (groups.isEmpty && !showGarmin)
         Surface(
           key: HelpScreen.emptyKey,
           child: Text(query.isNotEmpty ? l.guideSearchEmpty : widget.topic != null && !_showAll ? l.helpTopicEmpty : l.helpEmpty, style: F.body.copyWith(color: p.ink2)),

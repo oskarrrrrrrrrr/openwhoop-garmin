@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 
 import '../../import/garmin_ingest.dart';
+import '../../l10n/app_localizations.dart';
 import '../../integrations/garmin_connect.dart';
 import '../../state/app_state.dart';
 import '../../state/wearable_preferences.dart';
@@ -67,6 +68,19 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
 
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  void _sayError(Object error) {
+    if (!mounted) return;
+    final l = AppLocalizations.of(context) ?? lookupAppLocalizations(const Locale('en'));
+    if (error is GarminAuthException) {
+      if (error.isRateLimit) return _say(l.garminWaitLimit);
+      if (error.isOffline || error.isTimeout) return _say(l.garminOfflineMsg);
+      if (error.isServerError) return _say(l.garminServerMsg);
+      if (error.isInvalidCredentials) return _say(l.garminAuthMsg);
+      if (l.localeName.startsWith('de')) return _say(error.message);
+    }
+    _say(l.garminRetryMsg);
   }
 
   void _say(String msg) {
@@ -138,7 +152,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
       if (!mounted) return;
       await _handleMfaFlow();
     } catch (e) {
-      _say(GarminAuthException.userMessage(e));
+      _sayError(e);
     } finally {
       if (mounted) {
         setState(() {
@@ -161,7 +175,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
         _say('2FA erfolgreich — Garmin verbunden!');
         return;
       } catch (e) {
-        _say(GarminAuthException.userMessage(e));
+        _sayError(e);
         if (!_garmin.awaitingMfa) return;
       }
     }
@@ -266,7 +280,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
         'Garmin-Token verbunden${meta.watchModel != null ? ' (${meta.watchModel})' : ''}.',
       );
     } catch (e) {
-      _say(GarminAuthException.userMessage(e));
+      _sayError(e);
     } finally {
       if (mounted) {
         setState(() {
@@ -312,7 +326,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
         '${res.daysWritten} Tage & ${res.workoutsWritten} Workouts synchronisiert$skippedNote$partialNote.',
       );
     } catch (e) {
-      _say(GarminAuthException.userMessage(e));
+      _sayError(e);
     } finally {
       if (mounted) {
         setState(() {
@@ -360,7 +374,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
         '(${res.yearsCovered} Jahre / ${res.monthsCovered} Monate)$corruptNote.',
       );
     } catch (e) {
-      _say(GarminAuthException.userMessage(e));
+      _sayError(e);
     } finally {
       if (mounted) {
         setState(() {
@@ -474,7 +488,7 @@ class _GarminConnectScreenState extends State<GarminConnectScreen> {
             : 'Erholungs-Skala: ${picked.labelDe} (greift ab dem nächsten Sync).',
       );
     } catch (e) {
-      _say(GarminAuthException.userMessage(e));
+      _sayError(e);
     } finally {
       if (mounted) {
         setState(() {

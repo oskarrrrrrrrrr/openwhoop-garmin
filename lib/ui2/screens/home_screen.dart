@@ -3183,6 +3183,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // diagnostics on Home makes the app read as broken.
         if (RingTrio.has(d))
           RingTrio(
+            key: const ValueKey('today-rings'),
             dashboard: widget.bandOverview,
             d: d,
             onOpen: (k) => openBandMetric(c, k, day: _day ?? todayLabel(widget.now),

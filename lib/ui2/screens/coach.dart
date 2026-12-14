@@ -848,15 +848,14 @@ class _CoachScreenState extends State<CoachScreen> {
     );
     if (!ok && mounted) {
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(
-        content: Text(_de
-            ? 'Spracheingabe nicht verfügbar. Erlaube Mikrofon und Spracherkennung in den iOS-Einstellungen.'
-            : 'Voice input unavailable. Allow microphone and speech recognition in Settings.'),
+        content: Text((AppLocalizations.of(context) ??
+            lookupAppLocalizations(const Locale('en'))).coachVoiceError),
       ));
     }
   }
 
   Widget _composer(BuildContext c, P p) {
-    final l = AppLocalizations.of(c);
+    final l = AppLocalizations.of(c) ?? lookupAppLocalizations(const Locale('en'));
     return Padding(
       padding: const EdgeInsets.fromLTRB(S.x3, S.x2, S.x3, S.x3),
       child: ListenableBuilder(
@@ -867,25 +866,25 @@ class _CoachScreenState extends State<CoachScreen> {
           return AnimatedContainer(
             duration: motion(c, Motion.base),
             curve: Curves.easeOutCubic,
-            padding: const EdgeInsets.fromLTRB(S.x4, 4, 5, 4),
+            padding: const EdgeInsets.fromLTRB(S.x4, 6, 6, 6),
             decoration: BoxDecoration(
               color: p.card,
               borderRadius: R.rXxl,
               border: Border.all(
                 color: listening ? p.on(kCoachAccent).withValues(alpha: .6) : p.line,
               ),
-              boxShadow: p.el(2),
+              boxShadow: p.el(1),
             ),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Expanded(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    padding: const EdgeInsets.symmetric(vertical: 6),
                     child: listening && !hasText
-                        ? _Waveform(voice: _voice, label: _de ? 'Ich höre zu …' : 'Listening …')
+                        ? _Waveform(voice: _voice, label: l.coachListeningNow)
                         : Semantics(
-                            label: l?.coachAskLabel ?? 'Ask the coach',
+                            label: l.coachAskLabel,
                             textField: true,
                             child: TextField(
                               onTapOutside: (_) => FocusScope.of(c).unfocus(),
@@ -906,8 +905,9 @@ class _CoachScreenState extends State<CoachScreen> {
                                 focusedBorder: InputBorder.none,
                                 disabledBorder: InputBorder.none,
                                 contentPadding: const EdgeInsets.symmetric(vertical: 6),
-                                hintText: _de ? 'Frag deinen Coach' : 'Ask your coach',
-                                hintStyle: F.body.copyWith(color: p.ink3),
+                                hintText: l.coachPromptHint,
+                                hintMaxLines: 2,
+                                hintStyle: F.body.copyWith(color: p.ink2, height: 1.35),
                               ),
                             ),
                           ),
@@ -917,8 +917,8 @@ class _CoachScreenState extends State<CoachScreen> {
                 _RoundButton(
                   icon: listening ? LucideIcons.square : LucideIcons.mic,
                   semanticLabel: listening
-                      ? (_de ? 'Aufnahme beenden' : 'Stop dictation')
-                      : (_de ? 'Spracheingabe' : 'Dictate'),
+                      ? l.coachVoiceStop
+                      : l.coachVoiceStart,
                   filled: listening,
                   color: listening ? C.red : null,
                   onTap: _busy ? null : _toggleVoice,
@@ -931,7 +931,7 @@ class _CoachScreenState extends State<CoachScreen> {
                           padding: const EdgeInsets.only(left: 4),
                           child: _RoundButton(
                             icon: _busy ? LucideIcons.loader : LucideIcons.arrowUp,
-                            semanticLabel: l?.coachSendLabel ?? 'Send',
+                            semanticLabel: l.coachSendLabel,
                             filled: true,
                             onTap: _busy || !hasText
                                 ? null
@@ -1112,15 +1112,15 @@ class _RoundButton extends StatelessWidget {
   @override
   Widget build(BuildContext c) {
     final p = P.of(c);
-    final bg = !filled ? Colors.transparent : (color ?? (onTap == null ? p.card2 : p.ink));
+    final bg = !filled ? p.card2 : (color ?? (onTap == null ? p.card2 : p.ink));
     final fg = filled ? (color != null ? p.inkOnFill : (onTap == null ? p.ink3 : p.onInk)) : p.ink2;
     return Pressable(
       semanticLabel: semanticLabel,
       onTap: onTap,
       child: AnimatedContainer(
         duration: motion(c, Motion.base),
-        width: 40,
-        height: 40,
+        width: 44,
+        height: 44,
         decoration: BoxDecoration(shape: BoxShape.circle, color: bg),
         child: Center(
           child: AnimatedSwitcher(

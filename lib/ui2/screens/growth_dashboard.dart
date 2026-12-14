@@ -525,6 +525,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         if (imported != null ? rings?.withBandReadings(imported) : rings
             case final d?)
           RingTrio(
+            key: const ValueKey('today-rings'),
             dashboard: true,
             d: d,
             onOpen: (k) => openBandMetric(context, k, data: d, day: day,

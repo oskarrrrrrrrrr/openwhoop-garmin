@@ -161,7 +161,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> with RevisionReload {
                 tab = i;
                 _exercises = false;
               }), color: C.domMove),
-              const SizedBox(height: S.x2),
+              SizedBox(
+                key: tab == 0 && snap.hasData ? const ValueKey('activity-overview-ready') : null,
+                width: double.infinity,
+                height: S.x2,
+              ),
               ...body,
               const HelpEntry(topic: GuideTopic.activity),
           ],

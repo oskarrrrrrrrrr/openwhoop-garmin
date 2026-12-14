@@ -500,10 +500,13 @@ class _CalendarState extends State<_StudioCalendar>
                   children: [
                     for (var i = 1; i <= 7; i++)
                       Expanded(
-                        child: Text(
-                          weekdayShortName(i, l),
-                          textAlign: TextAlign.center,
-                          style: F.cap.copyWith(color: p.ink2),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            weekdayShortName(i, l),
+                            maxLines: 1,
+                            style: F.cap.copyWith(color: p.ink2),
+                          ),
                         ),
                       ),
                   ],

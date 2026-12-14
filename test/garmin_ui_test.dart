@@ -13,6 +13,7 @@ import 'package:openstrap_edge/ui2/screens/home_screen.dart'
     show syncedThroughLine;
 import 'package:openstrap_edge/ui2/screens/long_term_rollups_screen.dart';
 import 'package:openstrap_edge/ui2/theme.dart';
+import 'package:openstrap_edge/ui2/guides/help_screen.dart';
 import 'package:openstrap_edge/ui2/onboarding/welcome.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -50,6 +51,13 @@ void main() {
     );
     await tester.tap(find.text('Garmin Connect'));
     expect(garmin, isTrue);
+  });
+
+  testWidgets('Garmin help offers sync instructions and hides band alarm', (tester) async {
+    await tester.pumpWidget(_wrap(const HelpScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Garmin Connect'), findsOneWidget);
+    expect(find.byKey(HelpScreen.guideRowKey('alarm-schedule')), findsNothing);
   });
 
   group('GarminConnectScreen widget tests', () {

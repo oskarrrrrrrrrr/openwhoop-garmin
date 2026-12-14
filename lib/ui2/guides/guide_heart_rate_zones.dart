@@ -11,14 +11,15 @@
 //
 // One path serves both band generations (the screens are band-independent).
 
+import 'package:flutter/foundation.dart' show ValueKey;
+
 import 'guide.dart';
 import 'guide_navigation.dart';
 import 'guide_copy.dart';
 import 'guide_labels.dart';
 import 'guide_target.dart';
 
-/// The Strain ring on the Today tab. Also step 1's anchor: the label is on no
-/// other of the three screens.
+/// Day Strain repeats the label, so anchor the step to Today's ring group.
 final _strainRing = GuideTarget.label(ScreenLabel.homeRingStrain);
 
 /// The link beside or below the "Time in zones" heading. Also step 2's anchor.
@@ -42,7 +43,7 @@ Guide get heartRateZonesGuide => Guide(
             id: 'open-strain',
             node: GuideNode.today,
             target: _strainRing,
-            anchor: _strainRing,
+            anchor: GuideTarget.key(const ValueKey('today-rings')),
             action: GuideAction.tap,
             caption: GuideCopy.hrZonesCaptionOpenStrain,
           ),
