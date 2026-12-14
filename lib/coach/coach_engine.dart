@@ -37,6 +37,7 @@ import '../integrations/weather.dart';
 import 'coach_config.dart';
 import 'coach_apple.dart';
 import 'coach_db.dart';
+import 'coach_interactive.dart';
 import 'coach_prompt.dart';
 import 'coach_responses.dart';
 
@@ -419,7 +420,12 @@ class CoachEngine {
     'line', 'area', 'multi_series', 'bar', 'bars', 'lanes', 'dual_axis',
     'hypnogram', 'zone_bar', 'stacked_zone_bar', 'gauge', 'kpi_grid',
     'heatmap', 'table',
+    ...kCoachInteractiveTypes,
   };
+
+  /// Interactive blocks held back until the turn's text is out, so the tap
+  /// targets sit under the answer they belong to, not above it.
+  final List<CoachItem> _deferredInteractive = [];
 
   /// Deletes every saved chat for every storage key. The transcripts live as
   /// files beside the database, not in it, so wiping the database leaves
@@ -799,6 +805,13 @@ class CoachEngine {
     required Future<bool> Function(ActionRequest) confirm,
   }) async {
     void emit(CoachItem it) { transcript.add(it); onItem(it); }
+    void flushInteractive() {
+      for (final it in _deferredInteractive) {
+        emit(it);
+      }
+      _deferredInteractive.clear();
+    }
+    _deferredInteractive.clear();
     emit(CoachItem.user(userText));
     _history.add({'role': 'user', 'content': userText});
 
@@ -830,6 +843,7 @@ class CoachEngine {
 
       if (toolCalls.isEmpty) {
         if (content != null && content.isNotEmpty) _emitAssistantText(content, emit);
+        flushInteractive();
         _history.add({'role': 'assistant', 'content': content ?? '', ...responseState});
         onStatus(null);
         return;
@@ -897,6 +911,7 @@ class CoachEngine {
       }
     }
     emit(CoachItem.assistant('I dug through several steps but couldn’t wrap that up — try narrowing the question.'));
+    flushInteractive();
     onStatus(null);
   }
 
@@ -1013,6 +1028,12 @@ class CoachEngine {
         CoachApi.chatCompletions => CoachChatCompletions.request(body),
       };
       if (chatgpt) body = chatGptRequest(body);
+      // The model picker's thinking-depth slider. Responses only: Chat
+      // Completions providers disagree on the field and many reject it.
+      final effort = config.reasoningEffort;
+      if (api == CoachApi.responses && effort != null && body['reasoning'] == null) {
+        body = {...body, 'reasoning': {'effort': effort}};
+      }
       // Recent Claude models reject sampling params with a 400, on Anthropic's
       // own endpoint and through any pass-through provider alike. Strip them for
       // exactly those model versions; older Claude models and every other
@@ -1191,7 +1212,16 @@ class CoachEngine {
             return 'The app cannot draw a "${args['type']}" figure. Use one of: '
                 '${_renderTypes.join(', ')}.';
           }
-          onItem(CoachItem.render(Map<String, dynamic>.from(args)));
+          final spec = Map<String, dynamic>.from(args);
+          if (kCoachInteractiveTypes.contains('${args['type']}'.toLowerCase())) {
+            final problem = coachInteractiveProblem(spec);
+            if (problem != null) return problem;
+            _deferredInteractive.add(CoachItem.render(spec));
+            return 'Shown to the user as tappable options. When they tap one, '
+                'its prompt arrives as their next message. Do not repeat the '
+                'options as text.';
+          }
+          onItem(CoachItem.render(spec));
           return 'Rendered "${args['type']}" for the user.';
 
         // actions (confirmed)
@@ -1448,7 +1478,15 @@ class CoachEngine {
         'gauge {value,min?,max?,unit?}; '
         'kpi_grid {cards:[{label,value,unit?,baseline?}]}; '
         'heatmap {weeks:[[7 numbers, Mon-Sun]],unit?} (null for a day with no data); '
-        'table {columns:[..],rows:[[..]]}. Nothing else renders. Always include a "title".',
+        'table {columns:[..],rows:[[..]]}. '
+        'INTERACTIVE (tappable, shown under your answer; a tap sends its '
+        '"prompt" as the user\'s next message): '
+        'choices {title?,options:[{label,prompt?,icon?}]} (2-5 short follow-ups or '
+        'answers to a question you ask); '
+        'cards {title?,cards:[{title,body?,value?,icon?,tone?,prompt?}]} (2-4 '
+        'options, plans or findings the user can pick or open; tone∈good|warn|bad|neutral; '
+        'icon∈sleep|heart|activity|food|recovery|strain|calendar|chart|idea|check). '
+        'Nothing else renders. Always include a "title" for figures.',
         {
           'type': {'type': 'string'},
           'title': {'type': 'string'},

@@ -41,6 +41,8 @@ import 'ai_briefing.dart';
 import '../../integrations/oauth_loopback.dart';
 import '../../integrations/openrouter.dart';
 import 'coach_figures.dart';
+import 'coach_interactive_view.dart';
+import 'coach_model_sheet.dart';
 import 'local_coach.dart';
 import 'home_screen.dart' show go, pad, repoOf;
 import 'journal_compose.dart' show OsTextField;
@@ -528,15 +530,18 @@ class _CoachScreenState extends State<CoachScreen> {
                 ),
               ),
             ),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: S.x4),
-                child: TextButton.icon(
-                  icon: const Icon(LucideIcons.fileText, size: 18),
-                  label: Text(l?.supplementMorningBriefing0da62b ?? 'Morning briefing'),
-                  onPressed: () => go(c, const AiBriefingScreen(period: BriefingPeriod.morning)),
-                ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x2, 0),
+              child: Row(
+                children: [
+                  Flexible(child: _modelPill(c, p, cfg)),
+                  const Spacer(),
+                  TextButton.icon(
+                    icon: const Icon(LucideIcons.fileText, size: 18),
+                    label: Text(l?.supplementMorningBriefing0da62b ?? 'Morning briefing'),
+                    onPressed: () => go(c, const AiBriefingScreen(period: BriefingPeriod.morning)),
+                  ),
+                ],
               ),
             ),
             Expanded(child: _body(c, p, cfg)),
@@ -567,6 +572,48 @@ class _CoachScreenState extends State<CoachScreen> {
                 ),
               ),
             if (cfg.configured && !cfg.keyUnreadable && _engine != null) _composer(c, p),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The ChatGPT-style model switcher: current model and thinking depth,
+  /// one tap away.
+  Widget _modelPill(BuildContext c, P p, CoachConfig cfg) {
+    final de = Localizations.localeOf(c).languageCode == 'de';
+    final effort = switch (cfg.supportsReasoningEffort ? cfg.reasoningEffort : null) {
+      'low' => de ? 'Schnell' : 'Fast',
+      'medium' => 'Standard',
+      'high' => de ? 'Gründlich' : 'Thorough',
+      _ => null,
+    };
+    return Pressable(
+      semanticLabel: de ? 'Modell wählen' : 'Choose model',
+      onTap: _busy || !cfg.configured
+          ? null
+          : () => showCoachModelSheet(context, onMoreSettings: _settings),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: 8),
+        decoration: BoxDecoration(
+          color: p.card,
+          borderRadius: R.rPill,
+          border: Border.all(color: p.line),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            HealthIcon(LucideIcons.sparkles, size: 15, color: p.on(kCoachAccent)),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                effort == null ? cfg.model : '${cfg.model} · $effort',
+                overflow: TextOverflow.ellipsis,
+                style: F.cap.copyWith(color: p.ink, fontWeight: FontWeight.w700),
+              ),
+            ),
+            const SizedBox(width: 4),
+            HealthIcon(LucideIcons.chevronDown, size: 15, color: p.ink3),
           ],
         ),
       ),
@@ -666,7 +713,14 @@ class _CoachScreenState extends State<CoachScreen> {
       controller: _scroll,
       padding: const EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, S.x4),
       itemCount: _items.length,
-      itemBuilder: (_, i) => _Bubble(item: _items[i], onSettings: _busy ? null : _settings),
+      itemBuilder: (_, i) => _Bubble(
+        item: _items[i],
+        onSettings: _busy ? null : _settings,
+        // Only the latest turn's options stay live; older ones are history.
+        onPick: _busy || _items.skip(i + 1).any((it) => it.kind == CoachItemKind.user)
+            ? null
+            : _send,
+      ),
     );
   }
 
@@ -740,7 +794,8 @@ class _CoachScreenState extends State<CoachScreen> {
 class _Bubble extends StatelessWidget {
   final CoachItem item;
   final VoidCallback? onSettings;
-  const _Bubble({required this.item, required this.onSettings});
+  final ValueChanged<String>? onPick;
+  const _Bubble({required this.item, required this.onSettings, this.onPick});
 
   @override
   Widget build(BuildContext c) {
@@ -779,6 +834,9 @@ class _Bubble extends StatelessWidget {
           child: CoachFigure(spec: item.chart!.toJson()),
         );
       case CoachItemKind.render:
+        if (isCoachInteractive(item.render)) {
+          return CoachInteractive(spec: item.render!, onPick: onPick);
+        }
         return Padding(
           padding: const EdgeInsets.only(bottom: S.x4),
           child: CoachFigure(spec: item.render!),

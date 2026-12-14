@@ -81,7 +81,7 @@ void main() {
         builder: (c, d) => Center(child: Text(d.label)),
       ),
     ));
-    expect(ShellDomain.values, hasLength(6));
+    expect(ShellDomain.values, hasLength(7));
     expect(ShellDomain.values[4], ShellDomain.nutrition);
     for (final d in ShellDomain.tabOrder) {
       expect(find.text(d.label), findsWidgets, reason: '${d.label} tab missing');

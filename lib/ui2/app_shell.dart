@@ -25,7 +25,9 @@ enum ShellDomain {
   ),
   health('Health', 'heart.fill', CupertinoIcons.heart_fill, C.domHealth),
   nutrition('Nutrition', 'fork.knife', LucideIcons.utensils, C.domFood),
-  statistics('Statistics', 'chart.bar.fill', CupertinoIcons.chart_bar_fill, C.domHome);
+  statistics('Statistics', 'chart.bar.fill', CupertinoIcons.chart_bar_fill, C.domHome),
+  // Appended last: indices are persisted (Prefs.shellTabV2) and used by guides.
+  coach('Coach', 'sparkles', LucideIcons.sparkles, C.blue);
 
   const ShellDomain(this.label, this.symbol, this.icon, this.accent);
 
@@ -45,6 +47,7 @@ enum ShellDomain {
           ShellDomain.health => l?.tabHealth,
           ShellDomain.statistics => Localizations.localeOf(c).languageCode == 'de' ? 'Statistiken' : 'Statistics',
           ShellDomain.nutrition => l?.nutritionTitle,
+          ShellDomain.coach => l?.coachNavTitle,
         } ??
         label;
   }
@@ -214,7 +217,8 @@ class _AppShellState extends State<AppShell> {
             ?widget.banner,
           ],
         ),
-        bottomNavigationBar: widget.compactNavigation || _current == ShellDomain.statistics
+        bottomNavigationBar: widget.compactNavigation || _current == ShellDomain.statistics ||
+            _current == ShellDomain.coach
           ? _Dock(current: _current, onTap: _select)
           : _TabBar(current: _current, onTap: _select),
       ),
@@ -351,7 +355,7 @@ class _Dock extends StatelessWidget {
   final ShellDomain current;
   final ValueChanged<ShellDomain> onTap;
   static const order = [ShellDomain.today, ShellDomain.activity,
-    ShellDomain.nutrition, ShellDomain.statistics];
+    ShellDomain.nutrition, ShellDomain.statistics, ShellDomain.coach];
 
   @override
   Widget build(BuildContext context) {

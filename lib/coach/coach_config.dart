@@ -136,6 +136,10 @@ class CoachConfig extends ChangeNotifier {
   static const _kTimeoutSeconds = 'coach_timeout_seconds';
   static const _kUseChatGpt = 'coach_use_chatgpt';
   static const _kUseApple = 'coach_use_apple';
+  static const _kReasoningEffort = 'coach_reasoning_effort';
+
+  /// The thinking depths offered by the model picker's slider, fastest first.
+  static const reasoningEfforts = ['low', 'medium', 'high'];
 
   /// A local model's first response includes Ollama/LM Studio loading the
   /// whole model into memory, which alone can pass two minutes on modest
@@ -279,6 +283,27 @@ class CoachConfig extends ChangeNotifier {
   CoachApi get api => usesChatGpt ? CoachApi.responses : _api;
   String get model => usesApple ? kAppleOnDeviceModel : _model;
 
+  String? _reasoningEffort;
+
+  /// How long a reasoning model may think (`low`/`medium`/`high`), or null
+  /// for the provider's default. Only sent on the Responses wire format.
+  String? get reasoningEffort => _reasoningEffort;
+
+  /// Whether this route can take a thinking depth at all.
+  bool get supportsReasoningEffort => !usesApple && api == CoachApi.responses;
+
+  Future<void> setReasoningEffort(String? effort) async {
+    final e = reasoningEfforts.contains(effort) ? effort : null;
+    final prefs = await SharedPreferences.getInstance();
+    if (e == null) {
+      await prefs.remove(_kReasoningEffort);
+    } else {
+      await prefs.setString(_kReasoningEffort, e);
+    }
+    _reasoningEffort = e;
+    notifyListeners();
+  }
+
   /// The saved bring-your-own route and model, untouched by the Apple switch:
   /// what the setup screen restores when Apple is switched off.
   bool get savedUsesChatGpt => _useChatGpt;
@@ -350,6 +375,8 @@ class CoachConfig extends ChangeNotifier {
       _ => CoachApi.defaultFor(_baseUrl),
     };
     _model = prefs.getString(_kModel) ?? '';
+    final effort = prefs.getString(_kReasoningEffort);
+    _reasoningEffort = reasoningEfforts.contains(effort) ? effort : null;
     _timeoutSeconds = prefs.getInt(_kTimeoutSeconds) ?? defaultTimeoutSeconds;
     final marker = prefs.getBool(_kKeyPresent); // null = undetermined
     final generation = _generation;
