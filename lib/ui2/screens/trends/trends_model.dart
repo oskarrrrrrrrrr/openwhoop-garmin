@@ -257,6 +257,11 @@ abstract interface class ChangePointSource {
 /// the jump exceeds [z] robust spreads of the pooled windows and both sides
 /// carry at least two thirds of their days. Overlapping hits collapse to the
 /// strongest. O(n · half · log half); a year is a few thousand comparisons.
+///
+/// The local spread is floored at the series' own day-to-day noise (robust
+/// spread of consecutive-day differences / √2, which a level shift barely
+/// moves). Without it a briefly quiet stretch shrinks the 28-point MAD and
+/// pure noise gets flagged as a "shift" in a few percent of years.
 List<ChangePoint> detectShifts(
   TrendMetric metric,
   List<String> labels,
@@ -265,6 +270,12 @@ List<ChangePoint> detectShifts(
   double z = 3,
 }) {
   final need = (half * 2 / 3).ceil();
+  final steps = <double>[
+    for (var j = 1; j < values.length; j++)
+      if ((values[j - 1], values[j]) case (final p?, final q?)) (q - p).abs(),
+  ]..sort();
+  final floor =
+      steps.isEmpty ? 0.0 : 1.4826 * _median(steps) / math.sqrt2;
   final hits = <(int, double, double, double)>[]; // index, score, before, after
   for (var i = half; i + half <= values.length; i++) {
     final a = [for (var j = i - half; j < i; j++) ?values[j]]..sort();
@@ -275,7 +286,7 @@ List<ChangePoint> detectShifts(
       for (final v in a) (v - ma).abs(),
       for (final v in b) (v - mb).abs(),
     ]..sort();
-    final spread = 1.4826 * _median(dev);
+    final spread = math.max(1.4826 * _median(dev), floor);
     if (spread <= 0) continue;
     final score = (mb - ma).abs() / spread;
     if (score >= z) hits.add((i, score, ma, mb));
