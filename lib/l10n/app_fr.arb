@@ -4513,5 +4513,16 @@
   "presentationCoachStatusZScores": "Comparaison avec votre plage habituelle…",
   "presentationCoachStatusHunch": "Une intuition à vérifier dans votre VFC…",
   "presentationCoachStatusThread": "On tire le fil…",
-  "settingsResetGarminWarning": "Données de l’application supprimées, mais la connexion Garmin n’a pas pu être retirée de ce téléphone. Supprimez tout à nouveau pour réessayer."
+  "settingsResetGarminWarning": "Données de l’application supprimées, mais la connexion Garmin n’a pas pu être retirée de ce téléphone. Supprimez tout à nouveau pour réessayer.",
+  "garminDetailTime": "Temps",
+  "garminDetailDistance": "Distance",
+  "garminDetailAvgPace": "Allure moy.",
+  "garminDetailGain": "Dénivelé positif",
+  "garminDetailPaceTitle": "Allure",
+  "garminDetailCadenceTitle": "Cadence",
+  "garminDetailEffectTitle": "Effet d'entraînement Garmin",
+  "garminDetailAerobic": "Aérobie",
+  "garminDetailAnaerobic": "Anaérobie",
+  "garminDetailVo2max": "VO₂max selon Garmin",
+  "garminDetailSource": "Valeurs de Garmin Connect, non mesurées par cette app."
 }

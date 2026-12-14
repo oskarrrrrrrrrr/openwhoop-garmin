@@ -2023,6 +2023,28 @@ Future<ActivityResult> _detailOf(AppState app, _PastWorkout w) async {
   } catch (_) {
     /* no route is a normal session */
   }
+  // PS Workouts — the Garmin Connect detail behind an imported workout: its
+  // name, the per-sample streams and Garmin's own training effect / VO2max.
+  // A GPS workout's route already arrived above through `workout_route`; an
+  // indoor one gets its altitude trace (if any) and Garmin's climb from here.
+  // A missing distance stays missing.
+  try {
+    final d = await LocalDb.garminActivityDetail(w.id);
+    if (d != null) {
+      out = out.copyWith(garminDetail: d);
+      if (out.elevationM.isEmpty && d.hasElevation) {
+        out = out.copyWith(elevationM: [
+          for (final s in d.samples)
+            if (s.elevationM != null && s.elevationM!.isFinite) s.elevationM!,
+        ]);
+      }
+      if (out.gainM == null && d.elevationGainM != null) {
+        out = out.copyWith(gainM: d.elevationGainM);
+      }
+    }
+  } catch (_) {
+    /* no Garmin detail is a normal session */
+  }
   return out;
 }
 

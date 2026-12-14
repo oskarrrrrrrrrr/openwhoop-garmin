@@ -4513,5 +4513,16 @@
   "presentationCoachStatusZScores": "Vergleiche mit deinem Normalbereich…",
   "presentationCoachStatusHunch": "Folge einer Ahnung durch deine HRV…",
   "presentationCoachStatusThread": "Ziehe am roten Faden…",
-  "settingsResetGarminWarning": "App-Daten gelöscht, aber die Garmin-Anmeldung konnte nicht von diesem Telefon entfernt werden. Lösche noch einmal alles, um es erneut zu versuchen."
+  "settingsResetGarminWarning": "App-Daten gelöscht, aber die Garmin-Anmeldung konnte nicht von diesem Telefon entfernt werden. Lösche noch einmal alles, um es erneut zu versuchen.",
+  "garminDetailTime": "Zeit",
+  "garminDetailDistance": "Distanz",
+  "garminDetailAvgPace": "Ø Tempo",
+  "garminDetailGain": "Anstieg",
+  "garminDetailPaceTitle": "Tempo",
+  "garminDetailCadenceTitle": "Kadenz",
+  "garminDetailEffectTitle": "Garmin-Trainingseffekt",
+  "garminDetailAerobic": "Aerob",
+  "garminDetailAnaerobic": "Anaerob",
+  "garminDetailVo2max": "VO₂max laut Garmin",
+  "garminDetailSource": "Werte aus Garmin Connect, nicht von dieser App gemessen."
 }

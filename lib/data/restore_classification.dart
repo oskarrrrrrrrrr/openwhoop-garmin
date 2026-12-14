@@ -22,6 +22,7 @@ const kRestoreClassification = <String, RestoreClass>{
   'live_coverage': RestoreClass.merge,
   'device_coverage': RestoreClass.merge,
   'workout_route': RestoreClass.merge,
+  'garmin_activity_detail': RestoreClass.merge,
   'live_workout_tally': RestoreClass.localOnly,
   'compute_jobs': RestoreClass.localOnly,
   'ecg_reading': RestoreClass.merge,

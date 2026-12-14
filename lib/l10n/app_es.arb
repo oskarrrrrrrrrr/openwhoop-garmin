@@ -4513,5 +4513,16 @@
   "presentationCoachStatusZScores": "Comparando con tu rango habitual…",
   "presentationCoachStatusHunch": "Siguiendo una corazonada en tu VFC…",
   "presentationCoachStatusThread": "Tirando del hilo…",
-  "settingsResetGarminWarning": "Datos de la app eliminados, pero no se pudo quitar el inicio de sesión de Garmin de este teléfono. Vuelve a eliminarlo todo para reintentarlo."
+  "settingsResetGarminWarning": "Datos de la app eliminados, pero no se pudo quitar el inicio de sesión de Garmin de este teléfono. Vuelve a eliminarlo todo para reintentarlo.",
+  "garminDetailTime": "Tiempo",
+  "garminDetailDistance": "Distancia",
+  "garminDetailAvgPace": "Ritmo medio",
+  "garminDetailGain": "Desnivel positivo",
+  "garminDetailPaceTitle": "Ritmo",
+  "garminDetailCadenceTitle": "Cadencia",
+  "garminDetailEffectTitle": "Efecto de entrenamiento de Garmin",
+  "garminDetailAerobic": "Aeróbico",
+  "garminDetailAnaerobic": "Anaeróbico",
+  "garminDetailVo2max": "VO₂máx de Garmin",
+  "garminDetailSource": "Valores de Garmin Connect, no medidos por esta app."
 }

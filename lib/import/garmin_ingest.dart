@@ -25,18 +25,20 @@ import 'dart:io';
 import 'dart:isolate';
 
 import 'package:archive/archive_io.dart';
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show debugPrint, visibleForTesting;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_analytics/onehz.dart'
     show IllnessState, RrSeries, Sex;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../compute/crossday_pipeline.dart' show sanitizeForJson;
 import '../compute/derivation_engine.dart'
     show DerivationEngine, kAlgoVersion, kOvernightGiveUpSec;
 import '../compute/profile.dart';
 import '../data/db.dart';
+import '../integrations/garmin_activity_detail.dart';
 import '../state/wearable_preferences.dart';
 
 class GarminCancelToken {
@@ -124,6 +126,7 @@ class GarminIngest {
     Set<String>? onlyWriteDates,
     GarminCancelToken? cancelToken,
     void Function(int written, int total)? onProgress,
+    Map<String, GarminActivityDetail> activityDetails = const {},
   }) async {
     if (cancelToken?.isCancelled == true) {
       return const GarminIngestResult(
@@ -212,6 +215,7 @@ class GarminIngest {
       if (writeFilter != null && !writeFilter.contains(ev.date)) continue;
 
       if (await LocalDb.isMeasuredDay(ev.date)) {
+        await _rememberSkippedDetails(byDate[ev.date], activityDetails);
         daysSkippedMeasured++;
         onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
         continue;
@@ -228,6 +232,7 @@ class GarminIngest {
           readinessMode: effReadinessMode,
         );
       } on MeasuredDayConflict {
+        await _rememberSkippedDetails(inp, activityDetails);
         daysSkippedMeasured++;
         onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
         continue;
@@ -239,6 +244,21 @@ class GarminIngest {
         final rawW = wi < inp.workouts.length ? inp.workouts[wi] : null;
         if (await _writeWorkout(ev.date, wi, w, rawW)) {
           workoutsWritten++;
+        }
+        final rawId = w.id ?? rawW?.id;
+        final detail = rawId == null ? null : activityDetails[rawId];
+        // Never store a detail without samples: it would mark the activity
+        // as fetched and its series would never be retried.
+        if (detail != null && detail.samples.isNotEmpty) {
+          // Best effort: a detail that fails to store never fails the day.
+          try {
+            await LocalDb.putGarminActivityDetail(
+              '$workoutIdPrefix$rawId',
+              detail,
+            );
+          } catch (e) {
+            debugPrint('[garmin] activity detail $rawId not stored: $e');
+          }
         }
       }
       onProgress?.call(daysWritten + daysSkippedMeasured, totalToProcess);
@@ -630,21 +650,64 @@ class GarminIngest {
     );
   }
 
-  /// Return existing Garmin workout IDs already stored in SQLite so live sync
-  /// skips redundant `/activity/{id}/details` network requests.
+  /// Return Garmin activity IDs whose details need no new
+  /// `/activity/{id}/details` request: a workout stored with HR zones AND a
+  /// stored detail series, or one on a locally measured day whose details
+  /// were fetched once already ([_kSkippedDetailIdsPref]). A workout synced
+  /// before schema v64, or whose detail request failed or came back empty,
+  /// has no detail row and is fetched again on the next sync.
   static Future<Set<String>> existingGarminActivityIds() async {
     final db = await LocalDb.instance;
     final rows = await db.query(
       'sessions',
       columns: ['id'],
-      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL',
+      where: 'source = ? AND id LIKE ? AND zone_min_json IS NOT NULL '
+          'AND EXISTS (SELECT 1 FROM garmin_activity_detail g '
+          'WHERE g.session_id = sessions.id)',
       whereArgs: [sourceTag, '$workoutIdPrefix%'],
     );
+    final prefs = await SharedPreferences.getInstance();
     return {
       for (final r in rows)
         if (r['id'] is String)
           (r['id'] as String).substring(workoutIdPrefix.length),
+      ...?prefs.getStringList(_kSkippedDetailIdsPref),
     };
+  }
+
+  /// Activity IDs on days a Garmin import may not overwrite (the band
+  /// measured them). Their workouts are never written, so without this list
+  /// every sync would fetch their details again. IDs only, no health data;
+  /// capped so it cannot grow for ever.
+  static const _kSkippedDetailIdsPref = 'garmin_detail_skipped_ids';
+  static const _kSkippedDetailIdsCap = 500;
+
+  static Future<void> _rememberSkippedDetails(
+    GarminDayInput? day,
+    Map<String, GarminActivityDetail> activityDetails,
+  ) async {
+    if (day == null || activityDetails.isEmpty) return;
+    final ids = [
+      for (final w in day.workouts)
+        if (w.id != null &&
+            (activityDetails[w.id!]?.samples.isNotEmpty ?? false))
+          w.id!,
+    ];
+    if (ids.isEmpty) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final known = prefs.getStringList(_kSkippedDetailIdsPref) ?? const [];
+      final merged = [
+        ...known.where((k) => !ids.contains(k)),
+        ...ids,
+      ];
+      final capped = merged.length > _kSkippedDetailIdsCap
+          ? merged.sublist(merged.length - _kSkippedDetailIdsCap)
+          : merged;
+      await prefs.setStringList(_kSkippedDetailIdsPref, capped);
+    } catch (e) {
+      debugPrint('[garmin] skipped-detail ledger not updated: $e');
+    }
   }
 
   static List<GarminTimedValue> _mergeSamples(
@@ -1101,6 +1164,10 @@ class GarminIngest {
   }
 
   static Future<void> clearHistory() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_kSkippedDetailIdsPref);
+    } catch (_) {}
     final file = await _cacheFile();
     if (file != null) {
       for (final item in [file, File('${file.path}.tmp')]) {

@@ -849,6 +849,7 @@ class AppState extends ChangeNotifier {
         profile: _profile,
         engine: _derive,
         mergeWithLocalCache: true,
+        activityDetails: fetched.activityDetails,
         onProgress: (done, total) =>
             onProgress?.call(done, total, 'Berechne Tag $done/$total'),
       );

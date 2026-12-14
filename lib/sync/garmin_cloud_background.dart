@@ -17,6 +17,7 @@ import '../compute/profile.dart';
 import '../data/local_repository.dart';
 import '../data/local_repository_impl.dart';
 import '../import/garmin_ingest.dart';
+import '../integrations/garmin_activity_detail.dart' show GarminActivityDetail;
 import '../integrations/garmin_connect.dart';
 import '../state/wearable_preferences.dart';
 import 'garmin_post_sync.dart';
@@ -109,6 +110,7 @@ class GarminCloudSync {
       try {
         final List<GarminDayInput> fetchedDays;
         Future<void> Function()? recordSuccess;
+        var activityDetails = const <String, GarminActivityDetail>{};
         final fake = debugFetchDays;
         if (fake != null) {
           fetchedDays = await fake(days).timeout(budget);
@@ -122,6 +124,7 @@ class GarminCloudSync {
               )
               .timeout(budget);
           fetchedDays = fetched.days;
+          activityDetails = fetched.activityDetails;
           recordSuccess = () => client.recordSyncSuccess(
             watchModel: fetched.meta.watchModel,
             diagnostics: fetched.diagnostics,
@@ -135,6 +138,7 @@ class GarminCloudSync {
                   profile: profile,
                   engine: engine,
                   mergeWithLocalCache: true,
+                  activityDetails: activityDetails,
                 ));
         if (res.daysWritten + res.daysSkippedMeasured > 0) {
           await recordSuccess?.call();
