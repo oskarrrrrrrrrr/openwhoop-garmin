@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/ui2/screens/trends/trends_model.dart';
+import 'package:openstrap_edge/ui2/screens/trends/trends_source.dart';
 
 /// Label [back] calendar days before [today].
 String ago(String today, int back) => dayLabelBefore(today, back)!;
@@ -525,5 +526,94 @@ void main() {
     expect(band.length, 365);
     expect(sw.elapsedMilliseconds, lessThan(1000),
         reason: 'took ${sw.elapsedMilliseconds} ms');
+  });
+
+  group('strain settles at midnight', () {
+    // Monday morning: today's strain is a partial running total.
+    const monday = '2026-12-14';
+    TrendData data() {
+      final strain = <String, double>{monday: 3.0};
+      for (var i = 1; i <= 13; i++) {
+        strain[dayLabelBefore(monday, i)!] = 10.0 + i;
+      }
+      return TrendData(monday, {'strain': strain});
+    }
+
+    test('the strain series ends at yesterday', () {
+      final s = data().series(TrendMetric.strain, 7);
+      expect(s.last, isNull);
+      expect(s[5], 11.0);
+    });
+
+    test('the 7-day average and delta leave today out', () {
+      final w = data().window(TrendMetric.strain, 7);
+      // Yesterday … six days back: 11..16, mean 13.5.
+      expect(w.current.n, 6);
+      expect(w.current.mean, closeTo(13.5, 1e-9));
+      // Previous period: 7..13 days back = 17..23.
+      expect(w.previous.n, 7);
+      expect(w.previous.mean, closeTo(20.0, 1e-9));
+      expect(w.delta, closeTo(-6.5, 1e-9));
+    });
+
+    test('this week on a Monday morning has no strain yet', () {
+      final c = data().weekCompare(TrendMetric.strain);
+      expect(c.thisWeek.n, 0);
+      expect(c.thisWeek.mean, isNull);
+      expect(c.delta, isNull);
+      // Last week (Mon 7th … Sun 13th) = 1..7 days back = 11..17.
+      expect(c.lastWeek.mean, closeTo(14.0, 1e-9));
+    });
+
+    test('other metrics keep today', () {
+      final d = TrendData(monday, {'rhr': {monday: 50.0}});
+      expect(d.series(TrendMetric.rhr, 1).single, 50.0);
+    });
+  });
+
+  group('StoredChangePoints', () {
+    test('maps the stored keys, filters the range, keeps the direction', () async {
+      final src = StoredChangePoints(read: () async => {
+        'change_points': {
+          'hrv': [
+            {'date': '2026-11-02', 'direction': -1, 'stat': 4.1},
+            {'date': '2020-01-01', 'direction': 1, 'stat': 4.0},
+          ],
+          'sleep_hours': [
+            {'date': '2026-12-01', 'direction': 1, 'stat': 3.3},
+          ],
+          'rhr': <Object>[],
+        },
+      });
+      final m = (await src.changePoints('2026-01-01', '2026-12-17'))!;
+      expect(m.keys, containsAll([TrendMetric.hrv, TrendMetric.sleep, TrendMetric.rhr]));
+      // Strain is missing from the stored map, recovery is never stored: both
+      // fall back to the local detector.
+      expect(m.containsKey(TrendMetric.strain), isFalse);
+      expect(m.containsKey(TrendMetric.recovery), isFalse);
+      expect(m[TrendMetric.hrv]!.single.day, '2026-11-02');
+      expect(m[TrendMetric.hrv]!.single.direction, -1);
+      expect(m[TrendMetric.hrv]!.single.before, isNull);
+      expect(m[TrendMetric.sleep]!.single.direction, 1);
+      expect(m[TrendMetric.rhr], isEmpty);
+    });
+
+    test('no insights or no change points is null (local fallback)', () async {
+      expect(await StoredChangePoints(read: () async => null).changePoints('a', 'z'), isNull);
+      expect(await StoredChangePoints(read: () async => {'latest_date': 'x'}).changePoints('a', 'z'), isNull);
+    });
+
+    test('levels of a dated point come from the series in display units', () {
+      // Sleep is stored in minutes and stated in hours.
+      final sleep = <String, double>{};
+      for (var i = 0; i < 28; i++) {
+        sleep[dayLabelBefore('2026-12-17', i)!] = i < 14 ? 480.0 : 420.0;
+      }
+      final d = TrendData('2026-12-17', {'tst_min': sleep});
+      final lv = d.levelsAround(TrendMetric.sleep, dayLabelBefore('2026-12-17', 13)!)!;
+      expect(lv.$1, 7.0);
+      expect(lv.$2, 8.0);
+      expect(d.levelsAround(TrendMetric.sleep, '2020-01-01'), isNull);
+    });
   });
 }

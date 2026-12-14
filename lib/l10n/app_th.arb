@@ -18025,7 +18025,7 @@
   "trendsRangeDays": "{days} วัน",
   "trendsRangeSemantics": "{days} วันล่าสุด",
   "trendsNormalRange": "ช่วงปกติของคุณ",
-  "trendsNormalRangeNote": "ค่ามัธยฐานของ 28 วันก่อนแต่ละวัน ± การกระจายแบบทนทาน แสดงเมื่อวัดได้ 14 วัน",
+  "trendsNormalRangeNote": "แถบนี้แสดงสิ่งที่ปกติสำหรับคุณในช่วง 4 สัปดาห์ก่อนหน้า",
   "trendsRhr": "อัตราการเต้นหัวใจขณะพัก",
   "trendsSleep": "การนอน",
   "trendsRecovery": "การฟื้นตัว",
@@ -18047,11 +18047,13 @@
   "trendsShiftLine": "{metric} เปลี่ยนจาก {before} เป็น {after} ตั้งแต่ {day}",
   "trendsNoShifts": "ไม่มีการเปลี่ยนระดับชัดเจนในช่วงนี้",
   "trendsEmptyTitle": "ยังไม่มีแนวโน้ม",
-  "trendsEmptyBody": "ซิงก์ Garmin หรือนำเข้าประวัติเพื่อดูแนวโน้ม",
-  "trendsEmptyAction": "เปิด Garmin Connect",
+  "trendsEmptyBody": "แนวโน้มจะแสดงที่นี่เมื่ออุปกรณ์สวมใส่ส่งข้อมูลมาไม่กี่วันหรือคุณนำเข้าประวัติแล้ว",
   "trendsLoadError": "โหลดแนวโน้มไม่ได้",
   "trendsLoadErrorBody": "ข้อมูลในเครื่องใช้ไม่ได้ในขณะนี้",
   "trendsRetry": "ลองอีกครั้ง",
   "trendsLoading": "กำลังโหลดแนวโน้ม",
-  "trendsMonthsYears": "เดือนและปี"
+  "trendsMonthsYears": "เดือนและปี",
+  "trendsStatisticsDetail": "การฝึกและโภชนาการโดยละเอียด",
+  "trendsShiftUp": "{metric} เพิ่มขึ้นตั้งแต่ {day}",
+  "trendsShiftDown": "{metric} ลดลงตั้งแต่ {day}"
 }

@@ -10400,7 +10400,7 @@
   "trendsRangeDays": "{days} дн",
   "trendsRangeSemantics": "Последние {days} дн.",
   "trendsNormalRange": "Ваш обычный диапазон",
-  "trendsNormalRangeNote": "Медиана 28 дней до каждого дня ± устойчивый разброс. Появляется, когда измерено 14 из них.",
+  "trendsNormalRangeNote": "Полоса показывает, что было для вас нормой за предыдущие 4 недели.",
   "trendsRhr": "Пульс в покое",
   "trendsSleep": "Сон",
   "trendsRecovery": "Восстановление",
@@ -10422,11 +10422,13 @@
   "trendsShiftLine": "{metric}: с {day} уровень сменился с {before} на {after}",
   "trendsNoShifts": "Явных сдвигов за период нет.",
   "trendsEmptyTitle": "Трендов пока нет",
-  "trendsEmptyBody": "Синхронизируйте Garmin или импортируйте историю, чтобы увидеть тренды.",
-  "trendsEmptyAction": "Открыть Garmin Connect",
+  "trendsEmptyBody": "Тренды появятся здесь, когда устройство передаст данные за несколько дней или вы импортируете историю.",
   "trendsLoadError": "Не удалось загрузить тренды",
   "trendsLoadErrorBody": "Локальные данные сейчас недоступны.",
   "trendsRetry": "Повторить",
   "trendsLoading": "Загрузка трендов",
-  "trendsMonthsYears": "Месяцы и годы"
+  "trendsMonthsYears": "Месяцы и годы",
+  "trendsStatisticsDetail": "Тренировки и питание подробно",
+  "trendsShiftUp": "{metric}: рост с {day}",
+  "trendsShiftDown": "{metric}: снижение с {day}"
 }

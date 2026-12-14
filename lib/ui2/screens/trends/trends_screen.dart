@@ -19,10 +19,10 @@ import '../../../data/day_label.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../l10n/decimal_text.dart';
 import '../../../l10n/display_text.dart';
-import '../../profile/garmin_connect_screen.dart';
 import '../../profile/profile.dart' show ProfileAvatar, goto;
 import '../../ui2.dart';
 import '../long_term_rollups_screen.dart';
+import '../statistics_screen.dart';
 import 'trends_model.dart';
 import 'trends_source.dart';
 
@@ -59,7 +59,7 @@ class TrendsScreen extends StatefulWidget {
 class _Loaded {
   const _Loaded(this.data, this.external, this.bands);
   final TrendData data;
-  final List<ChangePoint>? external;
+  final Map<TrendMetric, List<ChangePoint>>? external;
   final Map<String, NormalBand>? bands;
 }
 
@@ -85,18 +85,24 @@ class _View {
 
   static List<ChangePoint> _shifts(_Loaded l, int days) {
     final labels = TrendData.labels(l.data.today, days);
-    if (l.external case final ext?) {
-      final inRange = labels.toSet();
-      return [
-        for (final c in ext)
-          if (inRange.contains(c.day)) c,
-      ];
+    final inRange = labels.toSet();
+    ChangePoint levelled(ChangePoint c) {
+      if (c.before != null) return c;
+      final lv = l.data.levelsAround(c.metric, c.day);
+      return lv == null ? c : ChangePoint(c.metric, c.day, lv.$1, lv.$2);
     }
-    // A 7-day range is shorter than the two 14-day windows the test needs.
-    if (days < 30) return const [];
+
     return [
       for (final m in TrendMetric.values)
-        ...detectShifts(m, labels, l.data.series(m, days)),
+        if (l.external?[m] case final stored?)
+          ...[
+            for (final c in stored)
+              if (inRange.contains(c.day)) levelled(c),
+          ]
+        // Local fallback. A 7-day range is shorter than the two 14-day
+        // windows the test needs.
+        else if (days >= 30)
+            ...detectShifts(m, labels, l.data.series(m, days)),
     ];
   }
 }
@@ -123,16 +129,13 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
     final today = widget.today ?? todayLabel();
     final data = await widget.source.load(today);
     final from = dayLabelBefore(today, TrendData.lookbackDays) ?? today;
-    List<ChangePoint>? external;
+    Map<TrendMetric, List<ChangePoint>>? external;
     Map<String, NormalBand>? bands;
     // The optional seams must never take the screen down with them: a failed
     // feed falls back to the local computation.
     if (widget.changePoints case final s?) {
       try {
-        external = [
-          for (final m in TrendMetric.values)
-            ...await s.changePoints(m, from, today),
-        ];
+        external = await s.changePoints(from, today);
       } catch (_) {}
     }
     if (widget.hrvStatusBand case final s?) {
@@ -236,12 +239,7 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
                 l.trendsEmptyTitle,
                 l.trendsEmptyBody,
                 key: const ValueKey('trends-empty'),
-                fix: l.trendsEmptyAction,
                 icon: LucideIcons.chartLine,
-                onFix: () async {
-                  await goto(context, const GarminConnectScreen());
-                  if (mounted) reload();
-                },
               );
             }
             final v = _views[_days] ??= _View(loaded, _days);
@@ -258,7 +256,7 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
                       for (final c in v.shifts)
                         if (c.metric == m) c,
                     ],
-                    selected: _selected[m] ?? _days - 1,
+                    selected: _selected[m] ?? _lastMeasured(v.windows[m]!),
                     onSelect: (i) => setState(() => _selected[m] = i),
                   ),
                 _ScatterCard(
@@ -268,7 +266,7 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
                   onSelect: (i) => setState(() => _scatterSelected = i),
                 ),
                 _WeekCard(key: const ValueKey('trend-week'), rows: v.week),
-                if (_days >= 30 || widget.changePoints != null)
+                if (_days >= 30 || loaded.external != null)
                   _ShiftsCard(
                     key: const ValueKey('trend-shifts'),
                     shifts: v.shifts,
@@ -277,9 +275,47 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
             );
           },
         ),
+        const SizedBox(height: S.x4),
+        Wrap(
+          children: [
+            StudioLink(
+              l.trendsStatisticsDetail,
+              LucideIcons.chartColumn,
+              _openStatistics,
+              tint: C.domMove,
+              key: const ValueKey('open-statistics'),
+            ),
+          ],
+        ),
       ],
     );
   }
+
+  /// The former statistics tab (training and nutrition charts), pushed as a
+  /// page. Its Sleep/Health links leave the page before switching tabs, so the
+  /// tab change is not hidden underneath it.
+  void _openStatistics() => goto(
+    context,
+    Builder(
+      builder: (c) => StatisticsScreen(
+        onSleep: () {
+          Navigator.of(c).pop();
+          widget.onSleep?.call();
+        },
+        onHealth: () {
+          Navigator.of(c).pop();
+          widget.onHealth?.call();
+        },
+      ),
+    ),
+  );
+}
+
+/// The selected day before any tap: the last day with a value, not today —
+/// today is often still empty (strain never has one).
+int _lastMeasured(TrendWindow w) {
+  final i = w.values.lastIndexWhere((v) => v != null);
+  return i < 0 ? w.days - 1 : i;
 }
 
 // ── formatting ───────────────────────────────────────────────────────────────
@@ -782,12 +818,19 @@ class _ShiftsCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: S.x1),
                   child: Text(
-                    l.trendsShiftLine(
-                      _title(l, c.metric),
-                      _value(context, c.metric, c.before),
-                      _value(context, c.metric, c.after),
-                      _day(context, c.day),
-                    ),
+                    switch ((c.before, c.after)) {
+                      (final b?, final a?) => l.trendsShiftLine(
+                        _title(l, c.metric),
+                        _value(context, c.metric, b),
+                        _value(context, c.metric, a),
+                        _day(context, c.day),
+                      ),
+                      // A stored point whose levels the series cannot state.
+                      _ => (c.direction >= 0 ? l.trendsShiftUp : l.trendsShiftDown)(
+                        _title(l, c.metric),
+                        _day(context, c.day),
+                      ),
+                    },
                     style: F.body.copyWith(color: p.ink),
                   ),
                 ),

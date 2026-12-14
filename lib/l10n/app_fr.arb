@@ -4518,7 +4518,7 @@
   "trendsRangeDays": "{days} j",
   "trendsRangeSemantics": "{days} derniers jours",
   "trendsNormalRange": "Ta plage habituelle",
-  "trendsNormalRangeNote": "Médiane des 28 jours précédant chaque jour ± dispersion robuste. Affichée dès que 14 sont mesurés.",
+  "trendsNormalRangeNote": "La zone montre ce qui était normal pour toi sur les 4 semaines précédentes.",
   "trendsRhr": "Fréquence cardiaque au repos",
   "trendsSleep": "Sommeil",
   "trendsRecovery": "Récupération",
@@ -4540,11 +4540,13 @@
   "trendsShiftLine": "{metric} est passé de {before} à {after} à partir du {day}",
   "trendsNoShifts": "Aucune rupture nette sur cette période.",
   "trendsEmptyTitle": "Pas encore de tendances",
-  "trendsEmptyBody": "Synchronise ta Garmin ou importe ton historique pour voir les tendances.",
-  "trendsEmptyAction": "Ouvrir Garmin Connect",
+  "trendsEmptyBody": "Les tendances apparaîtront ici dès que ton appareil aura envoyé quelques jours de données ou que tu auras importé ton historique.",
   "trendsLoadError": "Impossible de charger les tendances",
   "trendsLoadErrorBody": "Les données locales sont indisponibles pour le moment.",
   "trendsRetry": "Réessayer",
   "trendsLoading": "Chargement des tendances",
-  "trendsMonthsYears": "Mois et années"
+  "trendsMonthsYears": "Mois et années",
+  "trendsStatisticsDetail": "Entraînement et nutrition en détail",
+  "trendsShiftUp": "{metric} a augmenté à partir du {day}",
+  "trendsShiftDown": "{metric} a baissé à partir du {day}"
 }

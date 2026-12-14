@@ -31,8 +31,10 @@ enum TrendMetric {
   double display(double stored) =>
       this == TrendMetric.sleep ? stored / 60.0 : stored;
 
-  /// Lower is better (resting heart rate). Decides the tone of a delta.
-  bool get lowerIsBetter => this == TrendMetric.rhr;
+  /// Strain is a running total that only settles at midnight, so today's
+  /// partial value is never averaged, compared or plotted: the strain series
+  /// ends at yesterday.
+  bool get settlesAtMidnight => this == TrendMetric.strain;
 }
 
 /// The four ranges on the switch.
@@ -71,11 +73,32 @@ class TrendData {
   /// before [today]. A day without a stored value is null, never zero.
   List<double?> series(TrendMetric metric, int days, {int back = 0}) {
     final end = back == 0 ? today : dayLabelBefore(today, back)!;
-    final m = values[metric.key] ?? const <String, double>{};
-    return [
-      for (final d in labels(end, days))
-        if (m[d] case final v? when v.isFinite) metric.display(v) else null,
-    ];
+    return [for (final d in labels(end, days)) value(metric, d)];
+  }
+
+  /// One day's display-unit value, or null when absent — and always null for
+  /// today's still-running strain ([TrendMetric.settlesAtMidnight]).
+  double? value(TrendMetric metric, String day) {
+    if (metric.settlesAtMidnight && day == today) return null;
+    final v = values[metric.key]?[day];
+    return v != null && v.isFinite ? metric.display(v) : null;
+  }
+
+  /// Median level of [metric] over the [half] days before [day] and the
+  /// [half] days from [day] on (never past today), in display units. Null
+  /// unless both sides have at least three measured days. Used to state the
+  /// levels of a change point that arrived with a date only.
+  (double, double)? levelsAround(TrendMetric metric, String day, {int half = 14}) {
+    final p = day.split('-').map(int.parse).toList();
+    double? at(int offset) {
+      final d = dayLabelOf(DateTime(p[0], p[1], p[2] + offset));
+      return d.compareTo(today) > 0 ? null : value(metric, d);
+    }
+
+    final before = [for (var i = -half; i < 0; i++) ?at(i)]..sort();
+    final after = [for (var i = 0; i < half; i++) ?at(i)]..sort();
+    if (before.length < 3 || after.length < 3) return null;
+    return (_median(before), _median(after));
   }
 
   /// One range's view of one metric: the series, its average and the delta
@@ -105,12 +128,12 @@ class TrendData {
   /// where both were measured, oldest first.
   List<StrainRecovery> strainVsRecovery(int days) {
     final ls = labels(today, days + 1);
-    final strain = values[TrendMetric.strain.key] ?? const {};
-    final rec = values[TrendMetric.recovery.key] ?? const {};
     return [
       for (var i = 0; i + 1 < ls.length; i++)
-        if ((strain[ls[i]], rec[ls[i + 1]]) case (final s?, final r?)
-            when s.isFinite && r.isFinite)
+        if ((
+          value(TrendMetric.strain, ls[i]),
+          value(TrendMetric.recovery, ls[i + 1]),
+        ) case (final s?, final r?))
           StrainRecovery(ls[i], s, r),
     ];
   }
@@ -233,20 +256,38 @@ List<NormalBand?> rollingBand(List<double?> values, int window, int minDays) {
 
 /// A level shift in one metric. Detected locally by [detectShifts], or handed
 /// in from elsewhere through [ChangePointSource].
+///
+/// Unit contract: [before] and [after] are DISPLAY units — sleep in hours,
+/// although `metric_series` stores `tst_min` in minutes (see
+/// [TrendMetric.display]). A source that only knows the date passes null
+/// levels and the direction; the screen then states the levels from the
+/// stored series ([TrendData.levelsAround]) or only the direction.
 class ChangePoint {
-  const ChangePoint(this.metric, this.day, this.before, this.after);
+  const ChangePoint(this.metric, this.day, double before, double after)
+    : before = before,
+      after = after,
+      direction = after > before ? 1 : (after < before ? -1 : 0);
+
+  const ChangePoint.dated(this.metric, this.day, this.direction)
+    : before = null,
+      after = null;
+
   final TrendMetric metric;
 
   /// The first day of the new level.
   final String day;
-  final double before, after;
+  final double? before, after;
+
+  /// +1 upward, −1 downward.
+  final int direction;
 }
 
-/// Optional richer change-point feed (e.g. a future analytics detector). When
-/// the screen is given one, it replaces the local [detectShifts] pass.
+/// Optional richer change-point feed (e.g. the analytics detector stored with
+/// a Garmin ingest). Returns the points per metric it covers between [from]
+/// and [to] inclusive; a metric missing from the map — or a null map, when the
+/// source has nothing stored — falls back to the local [detectShifts].
 abstract interface class ChangePointSource {
-  Future<List<ChangePoint>> changePoints(
-    TrendMetric metric,
+  Future<Map<TrendMetric, List<ChangePoint>>?> changePoints(
     String from,
     String to,
   );

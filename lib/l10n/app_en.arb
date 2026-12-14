@@ -19851,7 +19851,7 @@
   "@trendsRangeSemantics": {"description": "Screen-reader label of a range on the switch.", "placeholders": {"days": {"type": "int"}}},
   "trendsNormalRange": "Your normal range",
   "@trendsNormalRange": {"description": "Legend for the personal HRV normal-range band."},
-  "trendsNormalRangeNote": "Median of the 28 days before each day ± robust spread. Shown once 14 of them are measured.",
+  "trendsNormalRangeNote": "The band shows what was normal for you over the previous 4 weeks.",
   "@trendsNormalRangeNote": {"description": "Footnote explaining how the HRV normal range is built."},
   "trendsRhr": "Resting heart rate",
   "@trendsRhr": {"description": "Trend card title: resting heart rate."},
@@ -19895,10 +19895,8 @@
   "@trendsNoShifts": {"description": "No level shift was detected in the period."},
   "trendsEmptyTitle": "No trends yet",
   "@trendsEmptyTitle": {"description": "Empty state title when no trend data exists at all."},
-  "trendsEmptyBody": "Sync your Garmin or import your history to see trends.",
+  "trendsEmptyBody": "Trends appear here once your wearable has sent a few days of data or you have imported your history.",
   "@trendsEmptyBody": {"description": "Empty state body when no trend data exists at all."},
-  "trendsEmptyAction": "Open Garmin Connect",
-  "@trendsEmptyAction": {"description": "Empty state button opening Garmin Connect."},
   "trendsLoadError": "Could not load trends",
   "@trendsLoadError": {"description": "Error title when the trends could not be read."},
   "trendsLoadErrorBody": "Local data is currently unavailable.",
@@ -19908,5 +19906,11 @@
   "trendsLoading": "Loading trends",
   "@trendsLoading": {"description": "Screen-reader label of the loading indicator."},
   "trendsMonthsYears": "Months & years",
-  "@trendsMonthsYears": {"description": "Link to the months & years rollups."}
+  "@trendsMonthsYears": {"description": "Link to the months & years rollups."},
+  "trendsStatisticsDetail": "Training & nutrition in detail",
+  "@trendsStatisticsDetail": {"description": "Link at the bottom of Trends to the training and nutrition statistics page."},
+  "trendsShiftUp": "{metric} shifted up from {day}",
+  "@trendsShiftUp": {"description": "A stored level shift upward whose levels cannot be stated.", "placeholders": {"metric": {"type": "String"}, "day": {"type": "String"}}},
+  "trendsShiftDown": "{metric} shifted down from {day}",
+  "@trendsShiftDown": {"description": "A stored level shift downward whose levels cannot be stated.", "placeholders": {"metric": {"type": "String"}, "day": {"type": "String"}}}
 }

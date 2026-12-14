@@ -4518,7 +4518,7 @@
   "trendsRangeDays": "{days} 天",
   "trendsRangeSemantics": "最近 {days} 天",
   "trendsNormalRange": "你的正常范围",
-  "trendsNormalRangeNote": "每天之前 28 天的中位数 ± 稳健离散度。测得 14 天后显示。",
+  "trendsNormalRangeNote": "色带显示过去 4 周里对你来说的正常水平。",
   "trendsRhr": "静息心率",
   "trendsSleep": "睡眠",
   "trendsRecovery": "恢复",
@@ -4540,11 +4540,13 @@
   "trendsShiftLine": "{metric} 自 {day} 起从 {before} 变为 {after}",
   "trendsNoShifts": "此期间没有明显的水平变化。",
   "trendsEmptyTitle": "还没有趋势",
-  "trendsEmptyBody": "同步你的 Garmin 或导入历史记录以查看趋势。",
-  "trendsEmptyAction": "打开 Garmin Connect",
+  "trendsEmptyBody": "当你的穿戴设备传来几天的数据或你导入历史记录后，趋势会显示在这里。",
   "trendsLoadError": "无法加载趋势",
   "trendsLoadErrorBody": "本地数据当前不可用。",
   "trendsRetry": "重试",
   "trendsLoading": "正在加载趋势",
-  "trendsMonthsYears": "月与年"
+  "trendsMonthsYears": "月与年",
+  "trendsStatisticsDetail": "训练与营养详情",
+  "trendsShiftUp": "{metric} 自 {day} 起上升",
+  "trendsShiftDown": "{metric} 自 {day} 起下降"
 }

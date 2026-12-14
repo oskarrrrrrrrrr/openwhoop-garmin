@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/ui2/screens/statistics_screen.dart';
 import 'package:openstrap_edge/ui2/screens/trends/trends_model.dart';
 import 'package:openstrap_edge/ui2/screens/trends/trends_screen.dart';
 import 'package:openstrap_edge/ui2/screens/trends/trends_source.dart';
@@ -39,11 +40,21 @@ Map<String, Map<String, double>> _history(int days) {
   return out;
 }
 
-class _Shifts implements ChangePointSource {
-  @override
-  Future<List<ChangePoint>> changePoints(TrendMetric m, String from, String to) async =>
-      m == TrendMetric.rhr ? [ChangePoint(m, dayLabelBefore(_today, 3)!, 50, 56)] : const [];
-}
+/// What a Garmin ingest stores: dates and directions, no levels.
+Map<String, dynamic> _insights() => {
+  'latest_date': _today,
+  'change_points': {
+    'rhr': [
+      {'date': dayLabelBefore(_today, 3), 'direction': 1, 'stat': 5.2},
+    ],
+    // Far outside every range: never listed.
+    'hrv': [
+      {'date': '2019-05-01', 'direction': -1, 'stat': 4.0},
+    ],
+    'sleep_hours': <Object>[],
+    'strain': <Object>[],
+  },
+};
 
 Widget _app(
   Widget child, {
@@ -126,10 +137,10 @@ void main() {
     await t.pumpWidget(_app(TrendsScreen(today: _today, source: src)));
     await t.pumpAndSettle();
     expect(_k('trends-30'), findsOneWidget);
-    await t.tap(find.text('365 T'));
+    await t.tap(find.text('365 Tage'));
     await t.pumpAndSettle();
     expect(_k('trends-365'), findsOneWidget);
-    await t.tap(find.text('7 T'));
+    await t.tap(find.text('7 Tage'));
     await t.pumpAndSettle();
     expect(_k('trends-7'), findsOneWidget);
     expect(src.loads, 1);
@@ -140,6 +151,8 @@ void main() {
     await t.pumpAndSettle();
     expect(_k('trends-empty'), findsOneWidget);
     expect(find.text('Noch keine Trends'), findsOneWidget);
+    // Source-neutral: a band-only user is not sent to Garmin Connect.
+    expect(find.textContaining('Garmin'), findsNothing);
   });
 
   testWidgets('a failed read offers a retry that reloads', (t) async {
@@ -176,11 +189,51 @@ void main() {
       today: _today,
       initialDays: 7,
       source: _Fake(_history(800)),
-      changePoints: _Shifts(),
+      changePoints: StoredChangePoints(read: () async => _insights()),
     )));
     await t.pumpAndSettle();
     await _scrollTo(t, 'trend-shifts');
-    expect(find.textContaining('Ruhepuls hat sich ab'), findsOneWidget);
+    // Levels come from the stored series around the stored date.
+    expect(find.textContaining(RegExp(r'Ruhepuls hat sich ab .* von \d+ bpm auf \d+ bpm')), findsOneWidget);
+    expect(find.textContaining('HRV'), findsWidgets);
+    expect(find.textContaining('HRV hat sich'), findsNothing);
+  });
+
+  testWidgets('no stored insights keep the local detector and hide the 7-day shift card', (t) async {
+    await t.pumpWidget(_app(TrendsScreen(
+      today: _today,
+      initialDays: 7,
+      source: _Fake(_history(800)),
+      changePoints: StoredChangePoints(read: () async => null),
+    )));
+    await t.pumpAndSettle();
+    await _scrollTo(t, 'trend-week');
+    expect(_k('trend-shifts'), findsNothing);
+  });
+
+  testWidgets('the selected day defaults to the last day with a value', (t) async {
+    await t.pumpWidget(_app(TrendsScreen(today: _today, initialDays: 7, source: _Fake(_history(800)))));
+    await t.pumpAndSettle();
+    await _scrollTo(t, 'trend-strain');
+    final c = t.element(_k('trend-strain'));
+    final yesterday = MaterialLocalizations.of(c).formatShortDate(DateTime(2026, 12, 16));
+    final reading = t.widget<ChartFrame>(
+      find.descendant(of: _k('trend-strain'), matching: find.byType(ChartFrame)),
+    ).selectedReading!;
+    // Today's strain is still running, so yesterday is the last value.
+    expect(reading, startsWith(yesterday));
+    expect(reading, isNot(contains('—')));
+  });
+
+  testWidgets('training and nutrition statistics stay reachable', (t) async {
+    await t.pumpWidget(_app(TrendsScreen(today: _today, source: _Fake(_history(60)))));
+    await t.pumpAndSettle();
+    await _scrollTo(t, 'open-statistics');
+    expect(find.text('Training & Ernährung im Detail'), findsOneWidget);
+    await t.tap(_k('open-statistics'));
+    await t.pump();
+    await t.pump(Motion.slow);
+    expect(find.byType(StatisticsScreen), findsOneWidget);
   });
 
   testWidgets('dark mode, large text and reduced motion lay out cleanly', (t) async {

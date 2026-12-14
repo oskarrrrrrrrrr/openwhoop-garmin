@@ -4518,7 +4518,7 @@
   "trendsRangeDays": "{days} दि",
   "trendsRangeSemantics": "पिछले {days} दिन",
   "trendsNormalRange": "आपकी सामान्य सीमा",
-  "trendsNormalRangeNote": "हर दिन से पहले के 28 दिनों का माध्यिका ± मज़बूत फैलाव। 14 दिन मापे जाने पर दिखता है।",
+  "trendsNormalRangeNote": "यह पट्टी दिखाती है कि पिछले 4 हफ़्तों में आपके लिए क्या सामान्य था।",
   "trendsRhr": "आराम की हृदय गति",
   "trendsSleep": "नींद",
   "trendsRecovery": "रिकवरी",
@@ -4540,11 +4540,13 @@
   "trendsShiftLine": "{day} से {metric} {before} से {after} पर गया",
   "trendsNoShifts": "इस अवधि में कोई स्पष्ट बदलाव नहीं।",
   "trendsEmptyTitle": "अभी कोई रुझान नहीं",
-  "trendsEmptyBody": "रुझान देखने के लिए अपना Garmin सिंक करें या इतिहास आयात करें।",
-  "trendsEmptyAction": "Garmin Connect खोलें",
+  "trendsEmptyBody": "जब आपका वियरेबल कुछ दिनों का डेटा भेज देगा या आप अपना इतिहास आयात कर लेंगे, तब रुझान यहाँ दिखेंगे।",
   "trendsLoadError": "रुझान लोड नहीं हो सके",
   "trendsLoadErrorBody": "स्थानीय डेटा अभी उपलब्ध नहीं है।",
   "trendsRetry": "फिर से कोशिश करें",
   "trendsLoading": "रुझान लोड हो रहे हैं",
-  "trendsMonthsYears": "महीने और साल"
+  "trendsMonthsYears": "महीने और साल",
+  "trendsStatisticsDetail": "प्रशिक्षण और पोषण विस्तार से",
+  "trendsShiftUp": "{day} से {metric} बढ़ा",
+  "trendsShiftDown": "{day} से {metric} घटा"
 }
