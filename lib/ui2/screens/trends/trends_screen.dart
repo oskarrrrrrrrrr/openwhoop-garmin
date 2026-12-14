@@ -12,7 +12,7 @@ import 'dart:math' as math;
 import 'dart:ui' show PointMode;
 
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show MaterialLocalizations;
+import 'package:flutter/material.dart' show MaterialLocalizations, Scaffold;
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../../../data/day_label.dart';
@@ -66,9 +66,7 @@ class _Loaded {
 /// One range's aggregates, computed once per range per load.
 class _View {
   _View(_Loaded l, this.days)
-    : windows = {
-        for (final m in TrendMetric.values) m: l.data.window(m, days),
-      },
+    : windows = {for (final m in TrendMetric.values) m: l.data.window(m, days)},
       scatter = l.data.strainVsRecovery(days),
       week = [for (final m in TrendMetric.values) l.data.weekCompare(m)],
       hrvBand = l.bands == null
@@ -94,15 +92,14 @@ class _View {
 
     return [
       for (final m in TrendMetric.values)
-        if (l.external?[m] case final stored?)
-          ...[
-            for (final c in stored)
-              if (inRange.contains(c.day)) levelled(c),
-          ]
+        if (l.external?[m] case final stored?) ...[
+          for (final c in stored)
+            if (inRange.contains(c.day)) levelled(c),
+        ]
         // Local fallback. A 7-day range is shorter than the two 14-day
         // windows the test needs.
         else if (days >= 30)
-            ...detectShifts(m, labels, l.data.series(m, days)),
+          ...detectShifts(m, labels, l.data.series(m, days)),
     ];
   }
 }
@@ -292,20 +289,25 @@ class _TrendsScreenState extends State<TrendsScreen> with RevisionReload {
   }
 
   /// The former statistics tab (training and nutrition charts), pushed as a
-  /// page. Its Sleep/Health links leave the page before switching tabs, so the
-  /// tab change is not hidden underneath it.
+  /// page. As a tab it sat inside the shell's Scaffold; pushed, it needs its
+  /// own, or its period menu has no Material to draw on. Its Sleep/Health
+  /// links leave the page before switching tabs, so the tab change is not
+  /// hidden underneath it.
   void _openStatistics() => goto(
     context,
     Builder(
-      builder: (c) => StatisticsScreen(
-        onSleep: () {
-          Navigator.of(c).pop();
-          widget.onSleep?.call();
-        },
-        onHealth: () {
-          Navigator.of(c).pop();
-          widget.onHealth?.call();
-        },
+      builder: (c) => Scaffold(
+        backgroundColor: P.of(c).bg,
+        body: StatisticsScreen(
+          onSleep: () {
+            Navigator.of(c).pop();
+            widget.onSleep?.call();
+          },
+          onHealth: () {
+            Navigator.of(c).pop();
+            widget.onHealth?.call();
+          },
+        ),
       ),
     ),
   );
@@ -398,14 +400,11 @@ class _TrendCard extends StatelessWidget {
     final sel = selected.clamp(0, last);
     final present = values.whereType<double>();
     final bands = band ?? const <NormalBand?>[];
-    final axis = AxisSpec.of(
-      [
-        ...present,
-        for (final b in bands)
-          if (b != null) ...[b.lo, b.hi],
-      ],
-      format: m.decimals > 0 ? axisFixedOrInt : axisInt,
-    );
+    final axis = AxisSpec.of([
+      ...present,
+      for (final b in bands)
+        if (b != null) ...[b.lo, b.hi],
+    ], format: m.decimals > 0 ? axisFixedOrInt : axisInt);
     final dataAxis = present.isEmpty ? null : axis;
     int slot(double x) => (x * last).round().clamp(0, last);
     String reading(int i) {
@@ -600,10 +599,9 @@ class _ScatterCard extends StatelessWidget {
         ? AxisSpec.of([for (final q in points) q.recovery])
         : null;
     final xAxis = enough
-        ? AxisSpec.of(
-            [for (final q in points) q.strain],
-            format: axisFixedOrInt,
-          )
+        ? AxisSpec.of([
+            for (final q in points) q.strain,
+          ], format: axisFixedOrInt)
         : null;
     final int sel = (selected ?? n - 1).clamp(0, math.max(0, n - 1)).toInt();
     String reading(int i) {
@@ -817,22 +815,20 @@ class _ShiftsCard extends StatelessWidget {
               for (final c in newest)
                 Padding(
                   padding: const EdgeInsets.only(top: S.x1),
-                  child: Text(
-                    switch ((c.before, c.after)) {
-                      (final b?, final a?) => l.trendsShiftLine(
+                  child: Text(switch ((c.before, c.after)) {
+                    (final b?, final a?) => l.trendsShiftLine(
+                      _title(l, c.metric),
+                      _value(context, c.metric, b),
+                      _value(context, c.metric, a),
+                      _day(context, c.day),
+                    ),
+                    // A stored point whose levels the series cannot state.
+                    _ =>
+                      (c.direction >= 0 ? l.trendsShiftUp : l.trendsShiftDown)(
                         _title(l, c.metric),
-                        _value(context, c.metric, b),
-                        _value(context, c.metric, a),
                         _day(context, c.day),
                       ),
-                      // A stored point whose levels the series cannot state.
-                      _ => (c.direction >= 0 ? l.trendsShiftUp : l.trendsShiftDown)(
-                        _title(l, c.metric),
-                        _day(context, c.day),
-                      ),
-                    },
-                    style: F.body.copyWith(color: p.ink),
-                  ),
+                  }, style: F.body.copyWith(color: p.ink)),
                 ),
           ],
         ),
