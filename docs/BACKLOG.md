@@ -25,8 +25,8 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 
 | ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
 |---|---|---|---|---|---|---|---|
-| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | offen | – | – |
-| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | offen | – | – |
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | in Arbeit | analytics-Worktree (PS-01a), danach App (PS-01b) | – |
+| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | in Arbeit | App-Checkout | – |
 | PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | offen | – | – |
 | PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | offen | – | – |
 | PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | offen | – | – |
