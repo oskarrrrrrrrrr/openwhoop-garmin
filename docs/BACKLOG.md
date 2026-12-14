@@ -1,174 +1,264 @@
 # Backlog „Produkt-Sprung“
 
-Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight` (GitHub-Issues sind deaktiviert).
+Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues sind deaktiviert.
 
 **Regeln**
-- Den Status ändert nur der Orchestrator. Subagenten lesen diese Datei, schreiben aber nicht hinein.
+- Nur der Orchestrator ändert den Status. Subagenten lesen diese Datei, schreiben aber nicht hinein.
 - Jede Subagent-Aufgabe nennt ihre ID. Commits beginnen mit der ID, z. B. `PS-01: …`.
-- Hier stehen keine persönlichen Gesundheitswerte und keine Zugangsdaten, nur Funktionen und Kriterien.
+- Keine persönlichen Gesundheitswerte und keine Zugangsdaten in diese Datei, nur Funktionen und Kriterien.
 - `main` bleibt in beiden Repos unberührt. Kein Push, kein Deploy.
 - Status: `offen` · `in Arbeit` · `Review` · `fertig`.
-- Vor jedem Merge auf `feat/garmin-overnight` gilt: Diff gelesen, `dart test` (analytics-garmin) und `flutter test` laufen, `flutter analyze` ohne neue Befunde, unabhängiges Review, neue Funktionen haben Tests.
-- Nach jeder Welle: Build auf dem iPhone, Screenshots, Coach-Modell zurück auf `gpt-6.2-sol`, Kurzmeldung.
+- Vor jedem Merge auf `feat/garmin-overnight`:
+  - Diff gelesen;
+  - `dart test` (analytics-garmin) und `flutter test` gelaufen;
+  - `flutter analyze` ohne neue Befunde;
+  - unabhängiges Review;
+  - neue Funktionen haben Tests.
+- Nach jeder Prio-Stufe:
+  - Build auf dem iPhone, Screenshots;
+  - Coach-Modell zurück auf `gpt-6.2-sol`;
+  - Kurzmeldung mit Backlog-Übersicht.
+
+**Reihenfolge:** zuerst nach Abhängigkeiten, dann nach Nutzen pro Aufwand. P0 ist das Fundament, P1 der Kern (danach parallel), P2 bringt Tiefe, P3 ist Bonus.
 
 ## Übersicht
 
-| ID | Titel | Welle / Prio | Status | Branch / Worktree | Commit |
-|---|---|---|---|---|---|
-| PS-01 | Körper-Check (Krankheits-Frühwarnung) | Leuchtturm · höchste | offen | – | – |
-| PS-02 | Berechnete Werte persistieren + Rollup-Fix | Welle 1 | offen | – | – |
-| PS-03 | Navigation: beschriftetes Dock, Schlaf/Gesundheit, Trends | Welle 1 | offen | – | – |
-| PS-04 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | Welle 1 | offen | – | – |
-| PS-05 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | Welle 1 | offen | – | – |
-| PS-06 | Trend-Bereich | Welle 2 | offen | – | – |
-| PS-07 | Workout-Details | Welle 2 | offen | – | – |
-| PS-08 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | Welle 2 | offen | – | – |
-| PS-09 | Morgen-Briefing vom Coach | Welle 3 | offen | – | – |
-| PS-10 | Fitness-Alter und VO₂max-Karte | Welle 3 | offen | – | – |
-| PS-11 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | Welle 3 | offen | – | – |
-| PS-12 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | Kosmetik · niedrig | offen | – | – |
+| ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
+|---|---|---|---|---|---|---|---|
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | offen | – | – |
+| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | offen | – | – |
+| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | offen | – | – |
+| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | offen | – | – |
+| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | offen | – | – |
+| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | offen | – | – |
+| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | offen | – | – |
+| PS-08 | Workout-Details | P2 | M | – | offen | – | – |
+| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | offen | – | – |
+| PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
+| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | offen | – | – |
+| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | offen | – | – |
+| PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | offen | – | – |
+| PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | offen | – | – |
+
+## Bahnen für parallele Subagenten
+
+PS-01 und PS-02 laufen zuerst. Sie berühren getrennte Dateien und können deshalb parallel laufen. Danach:
+
+| Bahn | Abfolge | Hauptbereiche |
+|---|---|---|
+| A | PS-03 → PS-06 → PS-10 | `analytics-garmin` (Körper-Check-Engine, Tool), Körper-Check-UI, Push |
+| B | PS-04 → PS-14 | `lib/ui2/app_shell.dart`, Navigation, Coach-Leiste |
+| C | PS-05 → PS-07 | Karten auf „Heute“, Trend-Bereich |
+| D | PS-08 | Garmin-Aktivitätsdetails, Workout-Ansicht |
+| E | PS-09, sobald PS-03 steht | Briefing, `ai_briefing.dart`, Coach-Export |
+
+Lückenfüller: PS-11 und PS-12. PS-13 kommt zum Schluss, wenn P1 und P2 stehen.
 
 ---
 
-## PS-01 · Körper-Check (Krankheits-Frühwarnung)
-Welle: Leuchtturm, höchste Priorität · Status: offen
+## P0 · Fundament
 
-Eine Ampel, die früh erkennt, dass der Körper gegen etwas kämpft. Logik in `analytics-garmin`, UI in der App.
+### PS-01 · Garmin-Felder vollständig einlesen, Eval-Ausgaben persistieren, Rollup-Fix
+Prio P0 · Aufwand L · Abhängig von: – · Status: offen
 
-Signale, jeweils mit Wirkrichtung und Gewicht:
-- Atemfrequenz im Schlaf: steigt, Gewicht hoch.
-- Ruhe- bzw. Schlafpuls: steigt, Gewicht hoch.
-- Hauttemperatur-Abweichung: steigt, Gewicht hoch, falls die Uhr sie misst.
-- HRV-Nachtschnitt: fällt, Gewicht mittel.
-- SpO₂: fällt, Gewicht niedrig, nur zur Bestätigung.
-- Body Battery (Aufladung) und Stress im Schlaf dienen nur als Stütze.
-
-Baseline: Median und MAD über 28 Tage. Die letzten 2 Tage und als krank markierte Tage fallen heraus. Ab 14 Nächten aktiv, davor zeigt der Check „lernt dich kennen“.
-
-Urteil:
-- Grün: höchstens 1 Signal leicht außerhalb.
-- Gelb: 2 Signale außerhalb, oder ein langsamer Anstieg über ≥3 Nächte (CUSUM), oder Atemfrequenz bzw. Temperatur allein über ca. 2,5 MAD.
-- Rot: ≥3 Signale außerhalb, oder 2 starke Signale in 2 Nächten hintereinander.
-
-Störfaktoren dämpfen oder erklären die Warnung: hohe Vortagesbelastung, Alkohol/Krankheit/Impfung laut Journal, Zeitzonenwechsel, späte Schlafenszeit.
-
-Lernen über die Knöpfe „Ich bin krank“ und „Fehlalarm“, nur lokal.
+Körper-Check, Karten, Trends und Briefing hängen davon ab.
 
 Abnahmekriterien:
-1. Die Logik liegt in `analytics-garmin` und ist per Unit-Tests abgesichert: Baseline-Ausschlüsse, Lernphase, alle Ampelregeln, Wirkrichtung, Störfaktor-Erklärung und Feedback-Anpassung.
-2. Validierung vor dem App-Einbau:
-   - Stanford-Datensatz (Pulsteil): Trefferquote, Vorlauf vor Symptomen, Fehlalarme pro Person und Monat.
-   - Welltory (HRV-Teil).
-   - Rückblick auf die eigene Garmin-Historie.
+1. **Vollständiges Einlesen** in `analytics-garmin/lib/src/garmin/models.dart`. Jedes Feld kommt Ende-zu-Ende bis in die Speicherung der App und ist dort lesbar:
+   - HRV-Summary: `status`, `weeklyAvg`, Baseline (Normalbereich) und `lastNightAvg`;
+   - Atemfrequenz im Schlaf, Hauttemperatur-Abweichung und SpO₂ im Schlaf;
+   - Teil-Scores des Garmin-Schlaf-Scores;
+   - Stress im Schlaf und Stress-Buckets;
+   - Body Battery geladen und verbraucht;
+   - Intensitätsminuten und Stockwerke.
+2. **Eval persistieren:** `garmin_ingest` speichert aus `evaluateGarminHistory` zusätzlich `illness`, `anomaly`, `tempIllness`, `percentiles`, `sleepNeed`, `sleepPerformance`, `strainTarget`, `changePoints` und `sleepLongTerm`.
+3. **Rollup-Fix:** `loadPeriodRollups` zählt `illnessRedDays` und `anomalyFlaggedDays` echt, statt sie fest auf 0 zu setzen.
+4. Die Tagesverläufe für Stress und Body Battery werden nachgeladen, soweit die API sie liefert. Teilfehler blockieren den Sync nicht.
+5. Tests:
+   - Parser-Tests mit anonymisierten Fixtures;
+   - Persistenz und Idempotenz (ein erneuter Sync dupliziert nichts und löscht nichts);
+   - Rollups;
+   - `dart test` und `flutter test` grün für alle betroffenen Dateien.
 
-   Zielwerte: höchstens 1 Fehlalarm pro 2 Monate und Person, Vorlauf ≥1 Tag bei einem relevanten Anteil. Die Ergebnisse stehen im Report. Rohdaten liegen nur lokal, nie im Repo.
-3. Karte „Körper-Check“ auf „Heute“:
-   - Ampel und ein Satz mit Begründung, welches Signal wie stark abweicht und seit wie vielen Nächten.
+### PS-02 · Widgets und Push „Erholung bereit“ nach Garmin-Sync
+Prio P0 · Aufwand S · Abhängig von: – · Status: offen
+
+Vertrauensbug: Heute ruft `syncGarmin` nur `bumpInsights()` auf.
+
+Abnahmekriterien:
+1. Nach einem Garmin-Sync laufen `WidgetService.refresh` und `_maybeNotifyRecoveryReady` im reinen Garmin-Modus. Das gilt vorne wie im Hintergrund (BGTask).
+2. Keine doppelten Meldungen pro Tag. Ruhezeiten und Benachrichtigungs-Einstellungen werden respektiert.
+3. Tests decken Vordergrund und Hintergrund ab, ebenso den Fall „keine neue Nacht, also keine Meldung“.
+
+## P1 · Kern
+
+### PS-03 · Körper-Check v1
+Prio P1 · Aufwand L · Abhängig von: PS-01 · Status: offen · Bahn A
+
+Ampel nach dem Vorbild von WHOOP, aber mit kombiniertem Urteil und Verlaufserkennung über mehrere Nächte. Die Logik liegt in `analytics-garmin`, die UI in der App.
+
+Signale (Wirkrichtung, Gewicht):
+
+| Signal | Wirkrichtung | Gewicht |
+|---|---|---|
+| Atemfrequenz im Schlaf | steigt | hoch |
+| Ruhe- bzw. Schlafpuls | steigt | hoch |
+| Hauttemperatur-Abweichung | steigt | hoch, falls gemessen |
+| HRV-Nachtschnitt | fällt | mittel |
+| SpO₂ | fällt | niedrig, nur bestätigend |
+
+Body Battery (Aufladung) und Stress im Schlaf dienen nur als Stütze.
+
+**Baseline:**
+- Median und MAD über 28 Tage, ohne die letzten 2 Tage und ohne als krank markierte Tage;
+- ab 14 Nächten aktiv, vorher „lernt dich kennen“.
+
+**Urteil:**
+- **Grün:** höchstens 1 Signal leicht außerhalb.
+- **Gelb:** eine dieser Bedingungen:
+  - 2 Signale außerhalb;
+  - ein langsamer Anstieg über ≥3 Nächte (CUSUM);
+  - Atemfrequenz oder Temperatur allein über ca. 2,5 MAD.
+- **Rot:** ≥3 Signale außerhalb, oder 2 starke Signale in 2 Nächten hintereinander.
+
+Die bestehenden Werte `illness`, `anomaly` und `tempIllness` fließen als Bestätigung ein.
+
+Abnahmekriterien:
+1. Die Engine liegt in `analytics-garmin` und ist per Unit-Tests abgesichert:
+   - Wirkrichtung;
+   - Baseline-Ausschlüsse;
+   - Lernphase;
+   - jede Ampelregel inklusive CUSUM-Anstieg;
+   - fehlende Signale (z. B. Uhr ohne Hauttemperatur).
+2. Karte „Körper-Check“ auf „Heute“:
+   - große Ampel und ein Satz mit Begründung (welche Signale, wie stark, seit wie vielen Nächten);
    - 5 Signalzeilen mit Punkt und typischem Bereich.
-4. Detailseite:
-   - 14-Tage-Verlauf je Signal mit Baseline-Band.
-   - Tipps und Feedback-Knöpfe.
-   - Abschnitt „So zuverlässig ist der Körper-Check“.
+3. Detailseite:
+   - 14-Tage-Verlauf je Signal mit Baseline-Band;
+   - Tipps (Belastung runter, früh schlafen, trinken);
    - Hinweis „Frühwarnsignal, keine Diagnose, kein Medizinprodukt“.
-5. Morgendliche Push-Meldung nur beim Wechsel auf Gelb oder Rot, nicht täglich.
+4. Morgendliche Push-Meldung nur beim Wechsel auf Gelb oder Rot, nicht täglich.
+5. Rückblick auf die eigene Garmin-Historie über ein Replay-Werkzeug: Wie oft und wann hätte die Ampel ausgelöst, und passt das zum Journal? Das Ergebnis steht im Report, nur aggregiert, ohne Rohwerte.
 6. Widget-Tests für Karte und Detailseite (de/en, große Schrift, hell/dunkel). Auf dem iPhone geprüft.
 
-## PS-02 · Berechnete Werte persistieren + Rollup-Fix
-Welle 1 · Status: offen
+### PS-04 · Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich
+Prio P1 · Aufwand M · Abhängig von: – · Status: offen · Bahn B
 
 Abnahmekriterien:
-1. `garmin_ingest` speichert aus `evaluateGarminHistory` zusätzlich: `illness`, `anomaly`, `tempIllness`, `percentiles`, `sleepNeed`, `sleepPerformance`, `strainTarget`, `changePoints` und `sleepLongTerm`.
-2. `loadPeriodRollups` zählt `illnessRedDays` und `anomalyFlaggedDays` echt, statt fest 0 einzutragen.
-3. Atemfrequenz, Hauttemperatur-Abweichung, SpO₂ und Ruhepuls sind nachweislich gespeichert und lesbar.
-4. Tests für Persistenz, Idempotenz (erneuter Sync dupliziert nichts) und Rollups.
+1. Das Dock zeigt Icons mit Beschriftung. Die Markierung stimmt für jeden Bereich: Schlaf und Gesundheit markieren nicht mehr fälschlich „Statistik“.
+2. Schlaf und Gesundheit sind direkt erreichbar. „Statistik“ heißt jetzt „Trends“ und ist der Ort für PS-07.
+3. Wird das Dock zu voll, wird das begründet entschieden und im Report dokumentiert.
+4. Große Schrift, VoiceOver-Beschriftungen und „Bewegung reduzieren“ funktionieren. Guide- und Navigationstests sind angepasst und grün.
 
-## PS-03 · Navigation
-Welle 1 · Status: offen
-
-Abnahmekriterien:
-1. Das Dock zeigt Icons mit Beschriftung. Die Markierung stimmt für jeden Bereich, und Schlaf markiert nicht mehr fälschlich „Statistik“.
-2. Schlaf und Gesundheit sind direkt erreichbar.
-3. Statistik geht im Bereich „Trends“ auf. Wird das Dock zu voll, wird das begründet entschieden und dokumentiert.
-4. Große Schrift und VoiceOver-Beschriftungen funktionieren. Guide- und Navigationstests sind angepasst.
-
-## PS-04 · Garmin-Karten auf „Heute“
-Welle 1 · Status: offen
+### PS-05 · Garmin-Karten auf „Heute“
+Prio P1 · Aufwand M · Abhängig von: PS-01 · Status: offen · Bahn C
 
 Abnahmekriterien:
-1. Karte Body Battery mit Tagesverlauf, Laden und Verbrauch.
-2. Karte Stress, inklusive der Stress-Buckets.
-3. HRV-Status (Balanced/Unbalanced) mit Wochenschnitt und Normalbereich.
-4. Fehlende Felder werden in `models.dart` eingelesen: Stockwerke, Intensitätsminuten, Stress-Buckets, HRV-Summary. Tagesverläufe werden nachgeladen, wo sinnvoll.
-5. Leer- und Ladezustände sind sauber. Widget-Tests vorhanden.
+1. Body Battery: Tagesverlauf, geladen und verbraucht.
+2. Stress: Tagesmittel, Stress-Buckets und Stress im Schlaf.
+3. HRV-Status (Balanced/Unbalanced/Low) mit Wochenschnitt und Normalbereich.
+4. Intensitätsminuten und Stockwerke dort, wo sie sinnvoll sind.
+5. Leer- und Ladezustände sind sauber, Design-Tokens werden genutzt. Widget-Tests liegen vor (große Schrift, hell/dunkel).
 
-## PS-05 · Widgets und Push „Erholung bereit“ nach Garmin-Sync
-Welle 1 · Status: offen
+## P2 · Tiefe
+
+### PS-06 · Körper-Check-Validierung
+Prio P2 · Aufwand M · Abhängig von: PS-03 · Status: offen · Bahn A
 
 Abnahmekriterien:
-1. Nach einem Garmin-Sync (vorne und im Hintergrund) laufen `WidgetService.refresh` und `_maybeNotifyRecoveryReady` auch im reinen Garmin-Modus.
-2. Keine doppelten Meldungen. Ruhezeiten und Einstellungen werden respektiert.
-3. Tests decken beide Wege ab.
+1. **Stanford-Datensatz** (Mishra et al. 2020, Fitbit-Puls, Schritte und Schlaf, mit Symptombeginn) validiert den Pulsteil über ein Replay-Werkzeug in `analytics-garmin/tool/`. Gemessen werden:
+   - Trefferquote;
+   - Vorlauf in Tagen vor den Symptomen;
+   - Fehlalarme pro Person und Monat.
+2. **Welltory** (`Welltory/hrv-covid19`) validiert den HRV-Teil.
+3. Zielwerte:
+   - höchstens 1 Fehlalarm pro 2 Monate und Person;
+   - Vorlauf ≥1 Tag bei einem relevanten Anteil der Fälle.
 
-## PS-06 · Trend-Bereich
-Welle 2 · Status: offen
+   Werden sie verfehlt, werden die Schwellen begründet angepasst und erneut gemessen.
+4. Die Rohdaten liegen nur lokal (`~/data/illness-validation/`), nie im Repo, und dienen nur der Forschung.
+5. Die Ergebnisse stehen im Report. Eine Kurzfassung „So zuverlässig ist der Körper-Check“ steht in der App.
+
+### PS-07 · Trend-Bereich
+Prio P2 · Aufwand L · Abhängig von: PS-01, PS-04 · Status: offen · Bahn C
 
 Abnahmekriterien:
 1. Zeiträume 7, 30, 90 und 365 Tage.
-2. HRV mit Band des Normalbereichs. Erholung gegen Belastung.
+2. HRV mit Band des Normalbereichs, dazu Erholung gegen Belastung.
 3. Vergleich mit der Vorwoche.
 4. Trendbrüche aus `changePoints` sind im Diagramm markiert.
-5. Ersetzt bzw. erweitert die bisherige Statistik. Widget-Tests vorhanden.
+5. Der Bereich ersetzt bzw. erweitert die bisherige Statistik. Widget-Tests sind vorhanden.
 
-## PS-07 · Workout-Details
-Welle 2 · Status: offen
+### PS-08 · Workout-Details
+Prio P2 · Aufwand M · Abhängig von: – · Status: offen · Bahn D
 
 Abnahmekriterien:
 1. Aus `/activity/{id}/details`: Route (Karte mit `flutter_map`), Tempo, Höhenprofil, Kadenz und Splits.
 2. Aus der Aktivitätsliste: `activityName`, Trainingseffekt und `vO2MaxValue`.
-3. Speicherung idempotent, vorhandene HR-Daten bleiben erhalten.
+3. Die Speicherung ist idempotent, vorhandene HR-Daten bleiben erhalten.
 4. Tests für Parser und Detailansicht.
 
-## PS-08 · Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores
-Welle 2 · Status: offen
+### PS-09 · Morgen-Briefing vom Coach
+Prio P2 · Aufwand M · Abhängig von: PS-01, PS-03 · Status: offen · Bahn E
 
 Abnahmekriterien:
-1. Aus `sleepLongTerm`: Regelmäßigkeitsindex (SRI), Schlafschuld, sozialer Jetlag und Chronotyp, verständlich erklärt.
-2. Die Teil-Scores des Garmin-Schlaf-Scores werden eingelesen und angezeigt.
-3. Tests vorhanden.
-
-## PS-09 · Morgen-Briefing vom Coach
-Welle 3 · Status: offen
-
-Abnahmekriterien:
-1. Läuft automatisch nach dem Morgen-Sync und nutzt `exportGarminHistoryForCoach`.
-2. Kompakte Karte auf „Heute“ mit Ampel, Erholung und Tagesempfehlung. Ein Tipp öffnet den Coach mit den Details.
-3. Ohne eingerichteten Coach gibt es einen sauberen Hinweis statt eines Fehlers.
+1. Läuft automatisch nach dem Morgen-Sync und nutzt `exportGarminHistoryForCoach`. Bindet die bestehende `ai_briefing.dart` an.
+2. Kompakte Karte auf „Heute“ mit Ampel, Erholung und Tagesempfehlung. Ein Tipp öffnet den Coach mit Details.
+3. Ohne eingerichteten Coach erscheint ein sauberer Hinweis statt eines Fehlers. Ein Limit wird wie in der Coach-Limit-Karte behandelt.
 4. Tests vorhanden.
 
-## PS-10 · Fitness-Alter und VO₂max-Karte
-Welle 3 · Status: offen
+## P3 · Bonus
+
+### PS-10 · Körper-Check v2
+Prio P3 · Aufwand M · Abhängig von: PS-03, PS-06 · Status: offen · Bahn A
+
+Abnahmekriterien:
+1. **Störfaktoren** dämpfen oder erklären eine Warnung:
+   - hohe Belastung am Vortag;
+   - Alkohol, Krankheit oder Impfung laut Journal;
+   - Zeitzonenwechsel;
+   - späte Schlafenszeit.
+
+   Beispiel: „Puls erhöht, wahrscheinlich wegen des harten Trainings gestern“.
+2. **Lernen:** Die Knöpfe „Ich bin krank“ und „Fehlalarm“ wirken nur lokal. Krank markierte Tage fallen aus der Baseline. Ein Fehlalarm verschiebt die Schwelle pro Signal behutsam und begrenzt.
+3. Unit-Tests für Störfaktoren und Feedback-Anpassung.
+
+### PS-11 · Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores
+Prio P3 · Aufwand S · Abhängig von: PS-01 · Status: offen · Lückenfüller
+
+Abnahmekriterien:
+1. Aus `sleepLongTerm` werden verständlich erklärt: Regelmäßigkeitsindex (SRI), Schlafschuld, sozialer Jetlag und Chronotyp.
+2. Die Teil-Scores des Garmin-Schlaf-Scores werden angezeigt.
+3. Tests vorhanden.
+
+### PS-12 · Fitness-Alter und VO₂max-Karte
+Prio P3 · Aufwand S · Abhängig von: PS-01 · Status: offen · Lückenfüller
 
 Abnahmekriterien:
 1. `fitnessAge` aus `vo2max_standing.dart` zusammen mit dem VO₂max-Wert von Garmin.
-2. Karte mit Einordnung und Verlauf, ehrlicher Hinweis zur Messgenauigkeit.
+2. Karte mit Einordnung und Verlauf sowie ehrlichem Hinweis zur Messgenauigkeit.
 3. Tests vorhanden.
 
-## PS-11 · Feinschliff
-Welle 3 · Status: offen
+### PS-13 · Feinschliff
+Prio P3 · Aufwand M · Abhängig von: P1, P2 · Status: offen
 
 Abnahmekriterien:
-1. Inline-Texte `de ? … : …` in den angefassten Garmin-, Coach-, Trend- und Ampel-Dateien laufen über l10n-Schlüssel.
+1. In den angefassten Garmin-, Coach-, Trend- und Ampel-Dateien laufen die Inline-Texte `de ? … : …` über l10n-Schlüssel.
 2. Sync-Fehlermeldungen sind übersetzt.
-3. Für Garmin gibt es Anleitungen statt der Armband-Anleitungen.
+3. Für Garmin gibt es eigene Anleitungen statt der Armband-Anleitungen.
 4. Leer- und Ladezustände sind sauber. Design-Tokens, „Bewegung reduzieren“ und große Schrift sind durchgängig berücksichtigt.
 
-## PS-12 · Coach-Leiste „Frag deinen Coach“
-Kosmetik, niedrige Priorität, erst nach PS-01 bis PS-08 · Status: offen
+### PS-14 · Coach-Leiste „Frag deinen Coach“
+Prio P3 · Aufwand S · Abhängig von: PS-04 · Status: offen · Bahn B
 
 Design-Subagent auf Codex `gpt-6.3-astra` (high). Ist er im Limit, übernimmt Opus 5.5 high.
 
 Abnahmekriterien:
-1. Geprüft werden Symmetrie, Abstände, Höhe, die Ausrichtung von Icon, Text und Mikrofon, Radius und Schatten sowie der Übergang zum Dock.
+1. Geprüft wird:
+   - Symmetrie, Abstände und Höhe;
+   - Ausrichtung von Icon, Text und Mikrofon;
+   - Radius und Schatten;
+   - Übergang zum Dock.
 2. Mutige Varianten werden vorgeschlagen, die beste wird im eigenen Worktree umgesetzt.
 3. Widget- und Golden-Tests sind grün.
-4. Vorher-/Nachher-Screenshots vom iPhone in hell und dunkel, mit großer Schrift.
+4. Vorher- und Nachher-Screenshots vom iPhone in hell und dunkel, mit großer Schrift.
