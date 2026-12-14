@@ -12,11 +12,16 @@
 // WidgetService.push, and the push shares one once-per-day guard (prefs key +
 // NotificationCenter's dedupe claim) with the band's path, so the second
 // source landing the same morning does not present it again.
+//
+// The Körper-Check red push (PS-03) hangs off the same hook: after the
+// recovery push, the newest stored light is compared with the night before
+// (koerper_alert.dart). Red only, once per night, never a permission prompt.
 
 import 'package:flutter/foundation.dart';
 
 import '../data/local_repository.dart';
 import '../import/garmin_ingest.dart' show GarminIngestResult;
+import '../state/koerper_alert.dart';
 import '../state/recovery_ready.dart';
 import '../widget/widget_service.dart';
 
@@ -30,12 +35,18 @@ class GarminPostSync {
   @visibleForTesting
   static Future<bool> Function() notifyRecoveryReady = () =>
       maybeNotifyRecoveryReady();
+  @visibleForTesting
+  static Future<bool> Function() notifyKoerperRed = _koerperNoPrompt;
 
   @visibleForTesting
   static void resetForTest() {
     refreshWidget = WidgetService.refresh;
     notifyRecoveryReady = _notifyNoPrompt;
+    notifyKoerperRed = _koerperNoPrompt;
   }
+
+  static Future<bool> _koerperNoPrompt() =>
+      maybeNotifyKoerperRed(allowPermissionPrompt: false);
 
   // Never prompts for permission: a Garmin sync runs inside the connect flow
   // or in a background wake, neither a moment to ask.
@@ -49,8 +60,9 @@ class GarminPostSync {
       !res.cancelled && (res.daysWritten > 0 || res.workoutsWritten > 0);
 
   /// Widget refresh, then the recovery push (its own guard decides whether a
-  /// night is settled and not yet announced). [notify] false skips the push:
-  /// a re-projection after a Settings change is not a new night. Never throws.
+  /// night is settled and not yet announced), then the Körper-Check red push.
+  /// [notify] false skips both pushes: a re-projection after a Settings
+  /// change is not a new night. Never throws.
   static Future<void> afterSync(
     GarminIngestResult res, {
     required LocalRepository? repo,
@@ -67,6 +79,11 @@ class GarminPostSync {
       await notifyRecoveryReady();
     } catch (e) {
       debugPrint('[garmin-post] recovery push failed: $e');
+    }
+    try {
+      await notifyKoerperRed();
+    } catch (e) {
+      debugPrint('[garmin-post] koerper-check push failed: $e');
     }
   }
 }

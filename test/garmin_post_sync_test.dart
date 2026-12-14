@@ -9,12 +9,17 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:openstrap_edge/data/day_label.dart';
+import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/import/garmin_ingest.dart'
     show GarminIngestResult;
 import 'package:openstrap_edge/notify/notification_center.dart';
 import 'package:openstrap_edge/state/app_state.dart';
+import 'package:openstrap_edge/state/koerper_alert.dart';
 import 'package:openstrap_edge/sync/garmin_post_sync.dart';
+import 'package:openstrap_edge/ui2/koerper_check/koerper_check_view_data.dart'
+    show koerperPushKey;
 
 import 'support/app_state_derive_harness.dart';
 
@@ -48,24 +53,48 @@ Future<void> _putGarminToday({
   );
 }
 
+/// A night's stored Körper-Check light, as GarminIngest writes it
+/// (green 0, yellow 1, red 2, learning -2, no data -1).
+Future<void> _putLight(String date, double v) async {
+  final db = await LocalDb.instance;
+  await db.delete('metric_series',
+      where: 'date = ? AND key = ?', whereArgs: [date, 'koerper_light']);
+  await db.insert(
+      'metric_series', {'date': date, 'key': 'koerper_light', 'value': v});
+}
+
+String _daysAgo(int n, [DateTime? from]) {
+  final t = from ?? DateTime.now();
+  return dayLabelOf(DateTime(t.year, t.month, t.day - n));
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   setUpAll(() => deriveDbSetUp(_db));
   tearDownAll(() => deriveDbTearDown(_db));
-  setUp(deriveDbReset);
+  setUp(() async {
+    await deriveDbReset();
+    await (await LocalDb.instance).delete('metric_series');
+  });
   tearDown(GarminPostSync.resetForTest);
 
   group('hook wiring (fake widget + fake push)', () {
     late List<LocalRepository?> widgetRefreshes;
     late int pushChecks;
+    late int koerperChecks;
     setUp(() {
       widgetRefreshes = [];
       pushChecks = 0;
+      koerperChecks = 0;
       GarminPostSync.refreshWidget = (repo) async => widgetRefreshes.add(repo);
       GarminPostSync.notifyRecoveryReady = () async {
         pushChecks++;
         return true;
+      };
+      GarminPostSync.notifyKoerperRed = () async {
+        koerperChecks++;
+        return false;
       };
     });
 
@@ -76,6 +105,7 @@ void main() {
         await GarminPostSync.afterSync(_res(days: 3), repo: repo);
         expect(widgetRefreshes, [same(repo)]);
         expect(pushChecks, 1);
+        expect(koerperChecks, 1, reason: 'the Körper-Check push is checked');
       },
     );
 
@@ -89,6 +119,7 @@ void main() {
       await GarminPostSync.afterSync(_res(cancelled: true), repo: null);
       expect(widgetRefreshes, isEmpty);
       expect(pushChecks, 0);
+      expect(koerperChecks, 0);
     });
 
     test('a re-projection (readiness mode changed) refreshes the widget, '
@@ -96,12 +127,20 @@ void main() {
       await GarminPostSync.afterSync(_res(), repo: null, notify: false);
       expect(widgetRefreshes, hasLength(1));
       expect(pushChecks, 0);
+      expect(koerperChecks, 0);
     });
 
     test('a failing widget refresh does not stop the push or throw', () async {
       GarminPostSync.refreshWidget = (_) async => throw StateError('no group');
       await GarminPostSync.afterSync(_res(), repo: null);
       expect(pushChecks, 1);
+    });
+
+    test('a failing recovery push does not stop the Körper-Check push',
+        () async {
+      GarminPostSync.notifyRecoveryReady = () async => throw StateError('x');
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperChecks, 1);
     });
   });
 
@@ -186,6 +225,102 @@ void main() {
       await GarminPostSync.afterSync(_res(), repo: null);
       await Future<void>.delayed(const Duration(milliseconds: 100));
       expect(sink.shown, hasLength(1));
+    });
+  });
+
+  group('Körper-Check red push (real store, fake OS sink)', () {
+    late RecoverySink sink;
+    setUp(() {
+      sink = RecoverySink();
+      addTearDown(sink.restore);
+      GarminPostSync.refreshWidget = (_) async {};
+      GarminPostSync.notifyRecoveryReady = () async => false;
+    });
+
+    List<String> koerperShown() =>
+        [for (final k in sink.shown) if (k.startsWith('koerper_check_red:')) k];
+
+    test('a night that turns red fires once, without a permission prompt',
+        () async {
+      final prompts = <bool>[];
+      NotificationCenter.instance.presentSink =
+          (e, {bool allowPermissionPrompt = true}) async {
+            prompts.add(allowPermissionPrompt);
+            sink.shown.add(e.dedupeKey);
+            return true;
+          };
+      await _putLight(_daysAgo(1), 0);
+      await _putLight(_daysAgo(0), 2);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperShown(), [koerperPushKey(_daysAgo(0))]);
+      expect(prompts, [false]);
+    });
+
+    test('a re-sync of the same night does not fire again', () async {
+      await _putLight(_daysAgo(1), 0);
+      await _putLight(_daysAgo(0), 2);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      await GarminPostSync.afterSync(_res(days: 2), repo: null);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperShown(), hasLength(1));
+    });
+
+    test('yellow never fires', () async {
+      await _putLight(_daysAgo(1), 0);
+      await _putLight(_daysAgo(0), 1);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperShown(), isEmpty);
+    });
+
+    test('red after red stays silent; learning and no data never fire',
+        () async {
+      await _putLight(_daysAgo(2), 2);
+      await _putLight(_daysAgo(1), -1); // a night without measurements
+      await _putLight(_daysAgo(0), 2);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperShown(), isEmpty, reason: 'still red, no new change');
+
+      await (await LocalDb.instance).delete('metric_series');
+      await _putLight(_daysAgo(0), -2);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      await _putLight(_daysAgo(0), -1);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperShown(), isEmpty);
+    });
+
+    test('green → red → yellow → red on different days fires twice', () async {
+      final today = DateTime.now();
+      final nights = [(3, 0.0), (2, 2.0), (1, 1.0), (0, 2.0)];
+      for (final (ago, light) in nights) {
+        final date = _daysAgo(ago, today);
+        await _putLight(date, light);
+        final morning = DateTime.parse(date).add(const Duration(hours: 8));
+        // Each morning is synced twice, as a re-sync would.
+        for (var i = 0; i < 2; i++) {
+          await maybeNotifyKoerperRed(now: morning);
+        }
+      }
+      expect(koerperShown(), [
+        koerperPushKey(_daysAgo(2, today)),
+        koerperPushKey(_daysAgo(0, today)),
+      ]);
+    });
+
+    test('an old red night (an imported export) is never announced',
+        () async {
+      await _putLight(_daysAgo(11), 0);
+      await _putLight(_daysAgo(10), 2);
+      await GarminPostSync.afterSync(_res(), repo: null);
+      expect(koerperShown(), isEmpty);
+    });
+
+    test('the stored encoding maps back to the light', () {
+      expect(koerperLightFromStored(-2)?.name, 'learning');
+      expect(koerperLightFromStored(-1)?.name, 'noData');
+      expect(koerperLightFromStored(0)?.name, 'green');
+      expect(koerperLightFromStored(1)?.name, 'yellow');
+      expect(koerperLightFromStored(2)?.name, 'red');
+      expect(koerperLightFromStored(7), isNull);
     });
   });
 }

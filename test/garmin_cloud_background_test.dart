@@ -61,6 +61,7 @@ void main() {
   group('backgroundIfDue hands a pull to GarminPostSync', () {
     late int widgetRefreshes;
     late int pushChecks;
+    late int koerperChecks;
     late int fetches;
     late bool due;
     final repo = _Repo();
@@ -77,6 +78,7 @@ void main() {
       SharedPreferences.setMockInitialValues({});
       widgetRefreshes = 0;
       pushChecks = 0;
+      koerperChecks = 0;
       fetches = 0;
       due = true;
       GarminPostSync.refreshWidget = (r) async {
@@ -86,6 +88,10 @@ void main() {
       GarminPostSync.notifyRecoveryReady = () async {
         pushChecks++;
         return true;
+      };
+      GarminPostSync.notifyKoerperRed = () async {
+        koerperChecks++;
+        return false;
       };
       GarminCloudSync.repoFor = (_) => repo;
       GarminCloudSync.debugDue = () async => due;
@@ -115,6 +121,8 @@ void main() {
         expect(res?.daysWritten, 2);
         expect(widgetRefreshes, 1);
         expect(pushChecks, 1);
+        expect(koerperChecks, 1,
+            reason: 'a background wake checks the Körper-Check red push too');
       },
     );
 
@@ -124,6 +132,7 @@ void main() {
       expect(fetches, 0);
       expect(widgetRefreshes, 0);
       expect(pushChecks, 0);
+      expect(koerperChecks, 0);
     });
 
     test('lock held by the foreground: skipped, no post-sync', () async {
