@@ -86,6 +86,8 @@ import '../profile/wearable_numbers.dart'
 import '../ui2.dart';
 import '../guides/help_entry.dart';
 import 'ai_briefing.dart' show AiBriefingScreen;
+import 'morning_briefing_card.dart';
+import '../../ai/morning_briefing.dart' show MorningBriefing;
 import 'coach.dart';
 import 'detected_activities.dart';
 import 'day_timeline.dart' show DayTimelineScreen;
@@ -3261,6 +3263,21 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         if (alarmArmOfContext(c) case final (DateTime?, AlarmArmState) a) ...[
           const SizedBox(height: S.x3),
           alarmDoor(c, a.$1, a.$2),
+        ],
+      // The coach's morning briefing: once per day after the first Garmin
+      // sync with new data. Absent until then: no card, no placeholder.
+      if (isToday)
+        if (c.select<AppState, MorningBriefing?>((s) => s.morningBriefing)
+            case final MorningBriefing b) ...[
+          const SizedBox(height: S.x4),
+          MorningBriefingCard(
+            briefing: b,
+            onAsk: (prompt) => go(
+                c,
+                coachReady(c)
+                    ? CoachScreen(initialMessage: prompt, startNewSession: true)
+                    : const CoachSetup()),
+          ),
         ],
       // The coach, set up or not, on every ordinary or bare today.
       if (isToday) ...[

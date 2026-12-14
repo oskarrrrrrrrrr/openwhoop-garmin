@@ -12,6 +12,7 @@ import '../coach/coach_config.dart' show CoachConfig;
 
 const Map<String, String> kPrefsNotBackedUp = {
   'install_device_id': 'identifies this install; a restore must not clone it',
+  'ai.morning_briefing': 'a cache for one day; the next sync writes a fresh one',
   'paired_remote_id': 'BLE address bonded to this phone; pair again',
   'gym.status.v1': 'temporary training pause and reason stay local',
   'cycle.pregnancy_start_day': 'declared reproductive state stays on this device',

@@ -96,6 +96,7 @@ const _mustStay = {
   'cycle.pregnancy_start_day',
   'device_alerts.low_armed',
   'install_device_id', 'paired_remote_id', 'paired_serial', 'paired_generation',
+  'ai.morning_briefing', // a cache for one day; the next sync writes a fresh one
   'paired_worn_on', 'ble.ask_add_pending',
   'consent_telemetry', 'consent_health_data', 'consent_chosen',
   'coach_api_key_present', 'coach_chatgpt_present', 'coach_chatgpt_client_id',
@@ -138,6 +139,7 @@ const _dynamicExamples = {
 // Empty lists are delegating writers, audited at their owning call sites.
 const _indirectKeys = <String, List<String>>{
   'lib/ai/briefing.dart:_slotKey(b.period)': ['ai.briefing.morning'],
+  'lib/ai/morning_briefing.dart:key': ['ai.morning_briefing'],
   'lib/ecg/ecg_guard_store.dart:guardKey(serial)': ['ecg.guard.MG123'],
   'lib/ecg/ecg_guard_store.dart:wristKey(serial)': ['ecg.wrist.MG123'],
   'lib/ecg/ecg_guard_store.dart:maverickKey(serial)': ['ecg.maverick.MG123'],
