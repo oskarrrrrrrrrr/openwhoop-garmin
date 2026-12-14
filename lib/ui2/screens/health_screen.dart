@@ -40,6 +40,7 @@ import 'ecg.dart' show EcgEntryCard, pairedIsMaverickOf;
 import 'findings_log.dart';
 import 'slot_scrub.dart';
 import 'home_screen.dart';
+import 'fitness_age_card.dart';
 import 'night_dashboard.dart' show nightHrv;
 import 'investigate.dart';
 import 'metric_detail.dart';
@@ -988,6 +989,7 @@ class _HealthScreenState extends State<HealthScreen> with RevisionReload {
           () => showHealthHistory(c),
           semanticLabel: Localizations.localeOf(c).languageCode == 'de' ? '4 Wochen im Blick, Langzeitgesundheit' : 'Four weeks, long-term health'),
       ),
+      const FitnessAgeSection(),
       // OBSERVATIONS — the illness watch, wrapped, plus a door to the other
       // three detectors.
       //

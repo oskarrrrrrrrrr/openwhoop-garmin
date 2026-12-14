@@ -1,0 +1,322 @@
+// Fitness age and VO2max card on the Health tab.
+//
+// DATA ROUTE. No Garmin VO2max is stored by the app today (the Garmin ingest
+// does not read one), so the input is the app's own per-run submax estimate,
+// `sessions.vo2max_estimate`, read through `getChart('vo2max_estimate')`. The
+// standing VO2max and the fitness age are the analytics' `vo2maxStanding` and
+// `fitnessAge` (clinical/vo2max_standing.dart); both abstain on thin input
+// (fewer than three runs in 90 days, or no age/sex in the profile) and so
+// does this card.
+//
+// CATEGORY BAR. Placed against the HUNT 3 mean for the wearer's age and sex
+// (Loe et al. 2013, the same table the analytics' fitness age uses), in steps
+// of half and one and a half population SDs (~8 mL/kg/min, per the analytics'
+// header). A display band, not a metric.
+
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:openstrap_analytics/onehz.dart' as ana;
+
+import '../../l10n/app_localizations.dart';
+import '../ui2.dart';
+import 'home_screen.dart' show ChartPoint, pointsOf, repoOf;
+
+enum Vo2Category { veryPoor, poor, fair, good, excellent }
+
+const List<double> _normAges = [24.5, 34.5, 44.5, 54.5, 64.5, 74.5];
+const List<double> _normMen = [54.4, 49.1, 47.2, 42.6, 39.2, 35.3];
+const List<double> _normWomen = [43.0, 40.0, 38.4, 34.4, 31.1, 28.3];
+const double vo2PopulationSd = 8.0;
+
+/// HUNT 3 mean VO2max for [age] and [sex] (`'m'`/`'f'`), linear between decade
+/// midpoints and flat outside. Null for an unknown sex.
+double? vo2ReferenceMean(int age, String? sex) {
+  final norm = switch (sex) { 'm' => _normMen, 'f' => _normWomen, _ => null };
+  if (norm == null) return null;
+  final a = age.toDouble();
+  if (a <= _normAges.first) return norm.first;
+  if (a >= _normAges.last) return norm.last;
+  for (var i = 0; i < norm.length - 1; i++) {
+    if (a <= _normAges[i + 1]) {
+      final t = (a - _normAges[i]) / (_normAges[i + 1] - _normAges[i]);
+      return norm[i] + t * (norm[i + 1] - norm[i]);
+    }
+  }
+  return norm.last;
+}
+
+/// Category boundaries (4 cut points, ascending) for [age] and [sex].
+List<double>? vo2CategoryCuts(int age, String? sex) {
+  final m = vo2ReferenceMean(age, sex);
+  if (m == null) return null;
+  const s = vo2PopulationSd;
+  return [m - 1.5 * s, m - 0.5 * s, m + 0.5 * s, m + 1.5 * s];
+}
+
+Vo2Category? vo2CategoryOf(double vo2max, int age, String? sex) {
+  final cuts = vo2CategoryCuts(age, sex);
+  if (cuts == null || !vo2max.isFinite || vo2max <= 0) return null;
+  var i = 0;
+  while (i < cuts.length && vo2max >= cuts[i]) {
+    i++;
+  }
+  return Vo2Category.values[i];
+}
+
+class FitnessAgeData {
+  final List<ChartPoint> estimates; // per-run, oldest first
+  final double? vo2max; // standing (median), null when abstaining
+  final double? fitnessAge;
+  final int? ageYears;
+  final String? sex;
+  final Vo2Category? category;
+
+  const FitnessAgeData({
+    this.estimates = const [],
+    this.vo2max,
+    this.fitnessAge,
+    this.ageYears,
+    this.sex,
+    this.category,
+  });
+
+  bool get hasProfile =>
+      ageYears != null && (sex == 'm' || sex == 'f');
+
+  /// Builds the card's data from per-run estimates and the profile.
+  static FitnessAgeData compute(
+    List<ChartPoint> estimates, {
+    required int nowSec,
+    int? ageYears,
+    String? sex,
+  }) {
+    final pts = [...estimates]..sort((a, b) => a.t.compareTo(b.t));
+    final standing = ana.vo2maxStanding(
+      [for (final p in pts) (tsSec: p.t, vo2max: p.v)],
+      nowSec: nowSec,
+    );
+    final vo2 = standing.value?.vo2max;
+    final fa = vo2 == null
+        ? null
+        : ana.fitnessAge(
+            vo2max: vo2,
+            ageYears: ageYears,
+            sex: sex,
+            vo2maxConfidence: standing.confidence,
+          ).value?.ageYears;
+    return FitnessAgeData(
+      estimates: pts,
+      vo2max: vo2,
+      fitnessAge: fa,
+      ageYears: ageYears,
+      sex: sex,
+      category: vo2 == null || ageYears == null
+          ? null
+          : vo2CategoryOf(vo2, ageYears, sex),
+    );
+  }
+}
+
+/// Loads the estimates and the profile, then draws the card.
+class FitnessAgeSection extends StatefulWidget {
+  const FitnessAgeSection({super.key});
+
+  @override
+  State<FitnessAgeSection> createState() => _FitnessAgeSectionState();
+}
+
+class _FitnessAgeSectionState extends State<FitnessAgeSection> {
+  FitnessAgeData? _data;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    final repo = repoOf(context);
+    if (repo == null) return;
+    FitnessAgeData data;
+    try {
+      final chart = await repo.getChart('vo2max_estimate');
+      final profile = await repo.getProfile();
+      data = FitnessAgeData.compute(
+        pointsOf(chart),
+        nowSec: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+        ageYears: (profile['age'] as num?)?.round(),
+        sex: (profile['sex'] as String?)?.toLowerCase(),
+      );
+    } catch (_) {
+      data = const FitnessAgeData();
+    }
+    if (!mounted) return;
+    setState(() => _data = data);
+  }
+
+  @override
+  Widget build(BuildContext c) {
+    final d = _data;
+    if (d == null) return const SizedBox.shrink();
+    return FitnessAgeCard(data: d);
+  }
+}
+
+class FitnessAgeCard extends StatelessWidget {
+  final FitnessAgeData data;
+  const FitnessAgeCard({super.key, required this.data});
+
+  @override
+  Widget build(BuildContext c) {
+    final l = AppLocalizations.of(c)!;
+    final p = P.of(c);
+    final d = data;
+    final Widget child;
+    if (d.vo2max == null) {
+      child = _empty(c, l.fitnessAgeEmpty);
+    } else {
+      final vo2 = d.vo2max!.toStringAsFixed(1);
+      child = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (d.fitnessAge != null && d.ageYears != null) ...[
+          _headline(c, l.fitnessAgeLabel,
+              l.fitnessAgeValue(d.fitnessAge!.round())),
+          const SizedBox(height: S.x1),
+          Text(l.fitnessAgeComparison(d.ageYears!),
+              style: F.cap.copyWith(color: p.ink3)),
+        ] else
+          Text(l.fitnessAgeNeedsProfile,
+              style: F.body.copyWith(color: p.ink2)),
+        Divider(color: p.line, height: S.x6),
+        _headline(c, l.fitnessAgeVo2Label, l.fitnessAgeVo2Value(vo2)),
+        const SizedBox(height: S.x1),
+        Text(l.fitnessAgeVo2Hint, style: F.cap.copyWith(color: p.ink3)),
+        if (d.category != null) ...[
+          const SizedBox(height: S.x3),
+          Vo2CategoryBar(category: d.category!),
+        ],
+        if (d.estimates.length >= 2) ...[
+          const SizedBox(height: S.x4),
+          Text(l.fitnessAgeTrendLabel, style: F.cap.copyWith(color: p.ink2)),
+          const SizedBox(height: S.x2),
+          Semantics(
+            label: l.fitnessAgeTrendLabel,
+            child: SizedBox(
+              height: S.x12,
+              child: CustomPaint(
+                painter: _TrendPainter(
+                    [for (final e in d.estimates) e.v], C.domHealth, p.track),
+                size: Size.infinite,
+              ),
+            ),
+          ),
+        ],
+      ]);
+    }
+    return Section(l.fitnessAgeTitle, Surface(child: child));
+  }
+
+  Widget _empty(BuildContext c, String text) {
+    final p = P.of(c);
+    return Row(children: [
+      Icon(LucideIcons.activity, color: p.ink3, size: S.x6),
+      const SizedBox(width: S.x3),
+      Expanded(child: Text(text, style: F.body.copyWith(color: p.ink2))),
+    ]);
+  }
+
+  Widget _headline(BuildContext c, String label, String value) {
+    final p = P.of(c);
+    return Wrap(
+      alignment: WrapAlignment.spaceBetween,
+      crossAxisAlignment: WrapCrossAlignment.end,
+      spacing: S.x2,
+      children: [
+        Text(label, style: F.subhead.copyWith(color: p.ink)),
+        Text(value, style: F.n24.copyWith(color: p.ink)),
+      ],
+    );
+  }
+}
+
+/// Five segments, the wearer's segment filled and labelled.
+class Vo2CategoryBar extends StatelessWidget {
+  final Vo2Category category;
+  const Vo2CategoryBar({super.key, required this.category});
+
+  static const _colors = [C.red, C.orange, C.yellow, C.teal, C.green];
+
+  static String label(AppLocalizations l, Vo2Category c) => switch (c) {
+        Vo2Category.veryPoor => l.fitnessAgeCatVeryPoor,
+        Vo2Category.poor => l.fitnessAgeCatPoor,
+        Vo2Category.fair => l.fitnessAgeCatFair,
+        Vo2Category.good => l.fitnessAgeCatGood,
+        Vo2Category.excellent => l.fitnessAgeCatExcellent,
+      };
+
+  @override
+  Widget build(BuildContext c) {
+    final l = AppLocalizations.of(c)!;
+    final p = P.of(c);
+    final idx = category.index;
+    return Semantics(
+      label: label(l, category),
+      excludeSemantics: true,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          for (var i = 0; i < _colors.length; i++) ...[
+            if (i > 0) const SizedBox(width: S.x1),
+            Expanded(
+              child: Container(
+                height: S.x2,
+                decoration: BoxDecoration(
+                  color: i == idx ? _colors[i] : p.track,
+                  borderRadius: R.rPill,
+                ),
+              ),
+            ),
+          ],
+        ]),
+        const SizedBox(height: S.x1),
+        Text(label(l, category),
+            style: F.cap.copyWith(
+                color: p.ink2, fontWeight: FontWeight.w600)),
+      ]),
+    );
+  }
+}
+
+class _TrendPainter extends CustomPainter {
+  final List<double> values;
+  final Color color;
+  final Color track;
+  _TrendPainter(this.values, this.color, this.track);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (values.length < 2) return;
+    final lo = values.reduce(math.min);
+    final hi = values.reduce(math.max);
+    final span = math.max(hi - lo, 1.0);
+    final line = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round;
+    canvas.drawLine(Offset(0, size.height), Offset(size.width, size.height),
+        Paint()..color = track);
+    final path = Path();
+    for (var i = 0; i < values.length; i++) {
+      final x = size.width * i / (values.length - 1);
+      final y = size.height - 4 - (size.height - 8) * (values[i] - lo) / span;
+      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    }
+    canvas.drawPath(path, line);
+  }
+
+  @override
+  bool shouldRepaint(_TrendPainter old) =>
+      old.values != values || old.color != color || old.track != track;
+}
