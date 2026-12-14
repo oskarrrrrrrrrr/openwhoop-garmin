@@ -108,6 +108,7 @@ void main() {
       'illness_state',
       'anomaly_flag',
       'temp_illness_flag',
+      'koerper_light',
       'sleep_need_eval_min',
       'sleep_performance_pct',
       'resp_rate',
@@ -145,9 +146,72 @@ void main() {
         'sleep_need',
         'sleep_performance',
         'strain_target',
+        'koerper_check',
       ]),
     );
     expect((evalBlock['illness'] as Map)['date'], days.last.date);
+  });
+
+  test('the Körper-Check verdict is stored per day, as series and payload',
+      () async {
+    final days = _history();
+    await GarminIngest.ingestDays(days, profile: _profile);
+    final expected = {
+      for (final d in koerperCheckSeries(GarminIngest.koerperNightsOf(days)))
+        d.date: d,
+    };
+
+    final db = await LocalDb.instance;
+    for (final day in days) {
+      final verdict = expected[day.date]!;
+      final series = await _series(day.date);
+      expect(series['koerper_light'],
+          GarminIngest.koerperLightValue(verdict.light),
+          reason: 'koerper_light on ${day.date}');
+      final row = await db.rawQuery(
+        'SELECT payload_json FROM day_result WHERE day_id = ?',
+        [day.date],
+      );
+      final payload = jsonDecode(row.single['payload_json'] as String)
+          as Map<String, dynamic>;
+      final kc = (payload['garmin_eval'] as Map)['koerper_check'] as Map;
+      expect(kc['date'], day.date);
+      expect(kc['light'], verdict.light.name);
+      expect(kc['raw_light'], verdict.rawLight.name);
+      expect(kc['damped'], verdict.damped);
+      expect((kc['signals'] as List), hasLength(KoerperSignal.values.length));
+    }
+    // The first nights only learn; the synthetic cold ends red.
+    expect((await _series(days.first.date))['koerper_light'], -2.0);
+    expect((await _series(days[30].date))['koerper_light'], 0.0);
+    expect((await _series(days.last.date))['koerper_light'], 2.0);
+  });
+
+  test('the briefing flag follows the stored Körper-Check light', () async {
+    final days = _history();
+    final res = await GarminIngest.ingestDays(days, profile: _profile);
+    expect(res.briefingFacts?.date, days.last.date);
+    expect(res.briefingFacts?.bodyCheckFlag, 'red');
+
+    final calm = days.sublist(0, 31);
+    final calmRes = await GarminIngest.ingestDays(calm, profile: _profile);
+    expect(calmRes.briefingFacts?.bodyCheckFlag, isNull,
+        reason: 'green never stands out');
+  });
+
+  test('Today reads the Körper-Check from the merged history cache', () async {
+    expect(await GarminIngest.loadKoerperCheckHistory(), isNull);
+    final days = _history();
+    await GarminIngest.ingestDays(days, profile: _profile,
+        mergeWithLocalCache: true);
+    final h = await GarminIngest.loadKoerperCheckHistory();
+    expect(h, isNotNull);
+    expect(h!.latest!.date, days.last.date);
+    expect(h.latest!.light, KoerperLight.red);
+    expect((await _series(days.last.date))['koerper_light'],
+        GarminIngest.koerperLightValue(h.latest!.light),
+        reason: 'Today and storage agree');
+    expect(h.trends[KoerperSignal.restingHr]!.points, hasLength(14));
   });
 
   test('history-wide sleep and trend breaks are kept, and a reset drops them',
@@ -212,17 +276,27 @@ void main() {
     expect(GarminIngest.tempFlagValue('normal'), 0.0);
     expect(GarminIngest.tempFlagValue('elevated'), 1.0);
     expect(GarminIngest.tempFlagValue('lutealConfound'), -1.0);
+    expect(GarminIngest.koerperLightValue(KoerperLight.learning), -2.0);
+    expect(GarminIngest.koerperLightValue(KoerperLight.noData), -1.0);
+    expect(GarminIngest.koerperLightValue(KoerperLight.green), 0.0);
+    expect(GarminIngest.koerperLightValue(KoerperLight.yellow), 1.0);
+    expect(GarminIngest.koerperLightValue(KoerperLight.red), 2.0);
+    expect(GarminIngest.garminEvalSeriesKeys, contains('koerper_light'));
   });
 
-  test('rollups count red illness days and flagged anomalies per period',
+  test('rollups count red Körper-Check days and flagged anomalies per period',
       () async {
     final db = await LocalDb.instance;
     Future<void> put(String date, String key, double v) =>
         db.insert('metric_series', {'date': date, 'key': key, 'value': v});
-    await put('2025-12-31', 'illness_state', 2);
-    await put('2026-01-05', 'illness_state', 2);
-    await put('2026-01-06', 'illness_state', 1); // yellow is not red
-    await put('2026-01-07', 'illness_state', 0);
+    await put('2025-12-31', 'koerper_light', 2);
+    await put('2026-01-05', 'koerper_light', 2);
+    await put('2026-01-06', 'koerper_light', 1); // yellow is not red
+    await put('2026-01-07', 'koerper_light', 0);
+    await put('2026-01-08', 'koerper_light', -2); // learning
+    await put('2026-01-09', 'koerper_light', -1); // no data
+    // One source for the verdict: the old illness_state is only an input.
+    await put('2026-01-10', 'illness_state', 2);
     await put('2026-02-03', 'anomaly_flag', 1);
     await put('2026-02-04', 'anomaly_flag', 0);
     await put('2026-02-05', 'rhr', 50); // no evaluation at all

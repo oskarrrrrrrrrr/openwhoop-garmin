@@ -207,13 +207,29 @@ class GarminIngest {
           : allDays;
       final export =
           exportGarminHistoryForCoach(rawDays: tail, report: report);
-      final facts = MorningFacts.fromCoachExport(export,
-          date: allDays.last.date);
-      return (report: report, latestSnap: latestSnap, facts: facts);
+      // Körper-Check (PS-03) over the whole merged history: one verdict per
+      // night. The stored light is the single source for the rollups, the
+      // red push and the briefing.
+      final koerper = koerperCheckSeries(koerperNightsOf(allDays));
+      final koerperByDate = {for (final k in koerper) k.date: k};
+      final facts = MorningFacts.fromCoachExport(
+        export,
+        date: allDays.last.date,
+        bodyCheckFlag: MorningFacts.bodyCheckFlagFor(
+          koerperByDate[allDays.last.date]?.light.name,
+        ),
+      );
+      return (
+        report: report,
+        latestSnap: latestSnap,
+        facts: facts,
+        koerper: koerperByDate,
+      );
     });
 
     final report = computed.report;
     final latestSnap = computed.latestSnap;
+    final koerperByDate = computed.koerper;
     final byDate = {for (final d in allDays) d.date: d};
 
     var daysWritten = 0;
@@ -246,6 +262,7 @@ class GarminIngest {
           latestSnapshot: isLatest ? latestSnap : null,
           finalized: ev.date != todayStr,
           readinessMode: effReadinessMode,
+          koerper: koerperByDate[ev.date],
         );
       } on MeasuredDayConflict {
         await _rememberSkippedDetails(inp, activityDetails);
@@ -544,7 +561,7 @@ class GarminIngest {
       SELECT date, key, value FROM metric_series
       WHERE key IN (
         'rhr', 'rmssd', 'resp_rate', 'readiness', 'strain', 'trimp',
-        'tst_min', 'efficiency', 'ctl', 'steps', 'illness_state',
+        'tst_min', 'efficiency', 'ctl', 'steps', 'koerper_light',
         'anomaly_flag'
       )
       ORDER BY date ASC
@@ -627,9 +644,11 @@ class GarminIngest {
 
     for (final d in dates) {
       final m = byDate[d]!;
-      // Garmin-evaluated days only (see illnessStateValue): band days carry
-      // no illness_state row, so they never count here.
-      if ((m['illness_state'] ?? 0) >= 2) illnessRedDays++;
+      // One source for the verdict (PS-03): the stored Körper-Check light,
+      // red = 2 (see koerperLightValue). Learning/no-data nights are
+      // negative and band days carry no row, so neither counts here.
+      // `illness_state` stays an engine input, not a verdict.
+      if ((m['koerper_light'] ?? 0) >= 2) illnessRedDays++;
       if ((m['anomaly_flag'] ?? 0) >= 1) anomalyFlaggedDays++;
       if (m['rmssd'] != null) hrvs.add(m['rmssd']!);
       if (m['rhr'] != null) rhrs.add(m['rhr']!);
@@ -819,6 +838,7 @@ class GarminIngest {
     required GarminIntradaySnapshot? latestSnapshot,
     required bool finalized,
     required GarminReadinessMode readinessMode,
+    KoerperCheckDay? koerper,
   }) async {
     final rhr = eval.nightly.rhr;
     final rmssd = eval.nightly.rmssd;
@@ -970,6 +990,10 @@ class GarminIngest {
       putSeries('temp_illness_flag', tempFlagValue(eval.tempIllness.flag.name));
       putSeries('temp_illness_z', eval.tempIllness.z);
     }
+    // The Körper-Check light, only for a night the engine gave a verdict.
+    if (koerper != null) {
+      putSeries('koerper_light', koerperLightValue(koerper.light));
+    }
     final needSec = eval.sleepNeed.value?.needSec;
     // Not `sleep_need_min`: the cross-day pass owns that key.
     putSeries('sleep_need_eval_min', needSec == null ? null : needSec / 60.0);
@@ -1045,6 +1069,7 @@ class GarminIngest {
         'sleep_need': eval.sleepNeed.toJson((v) => v.toJson()),
         'sleep_performance': eval.sleepPerformance.toJson((v) => v.toJson()),
         'strain_target': eval.strainTarget.toJson((v) => v.toJson()),
+        'koerper_check': ?koerper?.toJson(),
       }, <String>[]),
       'series': {
         'hr_curve': hrCurve,
@@ -1086,6 +1111,7 @@ class GarminIngest {
     'anomaly_distance',
     'temp_illness_flag',
     'temp_illness_z',
+    'koerper_light',
     'sleep_need_eval_min',
     'sleep_performance_pct',
     'strain_target_min',
@@ -1100,6 +1126,27 @@ class GarminIngest {
     IllnessState.yellow => 1.0,
     IllnessState.red => 2.0,
   };
+
+  /// Stored `koerper_light`: learning -2, noData -1, green 0, yellow 1,
+  /// red 2. Explicit, so a reordered engine enum cannot shift what a stored
+  /// row means, and `>= 1` / `>= 2` never count a night without a verdict.
+  static double koerperLightValue(KoerperLight light) => switch (light) {
+    KoerperLight.learning => -2.0,
+    KoerperLight.noData => -1.0,
+    KoerperLight.green => 0.0,
+    KoerperLight.yellow => 1.0,
+    KoerperLight.red => 2.0,
+  };
+
+  /// Körper-Check nights for [days]. Garmin's day summary carries no
+  /// overnight Body Battery charge or sleep-only stress, so those support
+  /// signals stay empty (see [KoerperNight.fromGarminDay]).
+  ///
+  /// The luteal-phase temperature flag (`temp_illness_flag = -1`) is not
+  /// passed: the engine has no confounder for it yet (no `KoerperCause`).
+  static List<KoerperNight> koerperNightsOf(List<GarminDayInput> days) => [
+    for (final d in days) KoerperNight.fromGarminDay(d),
+  ];
 
   /// Stored `temp_illness_flag`: normal 0, elevated 1. A rise the luteal
   /// phase explains is -1, so a `>= 1` check never counts it as a warning.
@@ -1284,6 +1331,45 @@ class GarminIngest {
         for (final row in rows) _dayFromCacheJson(row as Map<String, dynamic>),
       ];
     });
+  }
+
+  static ({String path, DateTime modified, int size, KoerperCheckHistory? h})?
+  _koerperMemo;
+
+  /// The Körper-Check for Today: the cached merged Garmin history (the same
+  /// days the last ingest evaluated and stored) through the engine, off the
+  /// UI isolate. Trimmed to the latest verdict plus the per-signal trends,
+  /// which is all the card and the detail page read. Null without a cache
+  /// or without any verdict. Re-read only when the cache file changed.
+  static Future<KoerperCheckHistory?> loadKoerperCheckHistory() async {
+    final f = await _cacheFile();
+    if (f == null || !await f.exists()) return null;
+    final path = f.path;
+    final stat = await f.stat();
+    final memo = _koerperMemo;
+    if (memo != null &&
+        memo.path == path &&
+        memo.modified == stat.modified &&
+        memo.size == stat.size) {
+      return memo.h;
+    }
+    final h = await Isolate.run(() {
+      final rows = jsonDecode(File(path).readAsStringSync()) as List;
+      final days = [
+        for (final row in rows) _dayFromCacheJson(row as Map<String, dynamic>),
+      ];
+      final full = koerperCheckHistory(koerperNightsOf(days));
+      final latest = full.latest;
+      if (latest == null) return null;
+      return KoerperCheckHistory(days: [latest], trends: full.trends);
+    });
+    _koerperMemo = (
+      path: path,
+      modified: stat.modified,
+      size: stat.size,
+      h: h,
+    );
+    return h;
   }
 
   static Future<void> _saveCachedDays(List<GarminDayInput> days) async {
