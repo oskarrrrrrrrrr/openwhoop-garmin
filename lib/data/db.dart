@@ -71,6 +71,7 @@ import 'nutrition_store.dart';
 import 'observation.dart';
 import 'series_codec.dart';
 import 'substrate_archive.dart';
+import '../integrations/garmin_activity_detail.dart' show GarminActivityDetail;
 
 part 'db_input_revisions.dart';
 part 'db_session_ceiling_revisions.dart';
@@ -16704,6 +16705,14 @@ class LocalDb {
       whereArgs: [sessionId],
       orderBy: 'seq ASC',
     );
+  }
+
+  /// Garmin activity detail (series + list fields) for a `sessions.id`, or
+  /// null when none is stored. STUB: persistence lands with schema v64.
+  static Future<GarminActivityDetail?> garminActivityDetail(
+    String sessionId,
+  ) async {
+    return null;
   }
 
   /// True when a session has any recorded route points (cheap existence check).
