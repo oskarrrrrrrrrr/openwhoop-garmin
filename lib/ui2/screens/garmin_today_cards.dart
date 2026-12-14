@@ -8,7 +8,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import '../../data/db.dart';
 import '../../l10n/app_localizations.dart';
 import '../grammar.dart';
-import '../health_icon.dart';
 import '../theme.dart';
 
 /// Persistence contract for the Garmin cards on "Heute".
