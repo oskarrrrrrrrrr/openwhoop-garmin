@@ -241,7 +241,9 @@ void main() {
       markTestSkipped('committed golden is UTC; run this test with TZ=UTC');
       return;
     }
-    expect(kAlgoVersion, 141, reason: 'ED-2b repins analytics; transfer remains exact');
+    // v142–v144 repinned analytics (analytics-garmin); checked with TZ=UTC:
+    // the transfer still matches the committed golden byte for byte.
+    expect(kAlgoVersion, 144, reason: 'ED-2b repins analytics; transfer remains exact');
     final fixture = _fixture();
     final baseline = substrateFromDecodedPage(fixture.frames, fixture.rr);
     final transferred = Substrate.fromTransfer(baseline.toJson());

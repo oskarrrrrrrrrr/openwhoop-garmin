@@ -272,3 +272,14 @@ Funde dabei:
   - Alle roten sind schon bekannt. Neu ist nur `app_state_sync_open_session`, der flaky ist und einzeln grün läuft.
   - Garmin-, Körper-Check- und Versionstests: 340/340. `flutter analyze` ohne Fehler und ohne Warnungen.
 - analytics: 3327 grün, 7 übersprungen. MCP 72/72.
+
+### Nachtrag: WHOOP-Goldens (15.12.)
+- `whoop_freeze_golden_test` und `ed2a_substrate_transfer_test` laufen nur mit `TZ=UTC`, `Asia/Kolkata` bzw. `America/New_York`. Auf dem Mac (Berlin) werden sie übersprungen. Deshalb fehlten sie in den lokalen Fehlerlisten, auf der VM/CI sind sie rot.
+- `ed2a`: Nur der Versions-Guard war rot (erwartete 141). Mit `TZ=UTC` ist die Übertragung weiter byteidentisch zur Golden. Der Guard ist auf 144 angepasst, die Golden bleibt unverändert.
+- **`whoop_freeze_golden` (gen4/gen5, alle drei Zonen): Entscheidung von Oskar nötig.**
+  - Die Golden ist **nicht** neu erzeugt; laut Test und README nur mit Freigabe des Owners.
+  - Gegenprobe mit `kAlgoVersion` 141, lokal und nicht committet: Außer dem Versionsstempel bewegt sich eine echte WHOOP-Zahl, zuerst `clinical.rmssd_nocturnal`.
+  - Ursache sind nicht 143/144 (die ändern nur Garmin-Code), sondern die Upstream-onehz-Änderungen, die mit dem Repin auf `01da3a2` (v142) kamen: Schlaf-Stager, Wake-Gate, RSA bei niedriger Herzfrequenz, VO₂max, Perf-Umbauten (u. a. #115, #123, #126, #127).
+  - Optionen:
+    - a) Freigeben und die drei Zonen mit `GENERATE_GOLDEN=1` neu erzeugen, wenn die Upstream-Änderungen gewollt sind.
+    - b) Den onehz-Stand im Fork auf den bisherigen App-Pin `7022509` zurückhalten.
