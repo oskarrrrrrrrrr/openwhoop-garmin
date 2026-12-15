@@ -857,9 +857,16 @@ void main() {
       expect(find.byIcon(LucideIcons.sparkles), findsOneWidget);
       expect(find.text('Set up the coach'),
           findsOneWidget);
-      // Profile is the avatar every tab carries, not a gear on Home.
+      // Profile is the avatar every tab carries, not a gear on Home. The
+      // avatar itself draws the gear glyph ("Profile and settings"), so the
+      // one gear on the screen must be the avatar's and no other.
       expect(find.byType(ProfileAvatar), findsOneWidget);
-      expect(find.byIcon(LucideIcons.settings), findsNothing);
+      expect(find.byIcon(LucideIcons.settings), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(ProfileAvatar),
+              matching: find.byIcon(LucideIcons.settings)),
+          findsOneWidget);
     });
 
     testWidgets('a configured coach: the chip asks it', (t) async {
@@ -1168,7 +1175,7 @@ void main() {
       // Not an empty card, not a placeholder, not "we need more data". The
       // section is absent, because a model prediction nobody asked for is not
       // owed an apology.
-      expect(find.text('Today, predicted'), findsNothing);
+      expect(findShown('Today, predicted'), findsNothing);
       expect(find.textContaining('flattest stretch'), findsNothing);
     });
 
@@ -1184,7 +1191,7 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Today, predicted'), findsOneWidget);
+      expect(findShown('Today, predicted'), findsOneWidget);
       expect(find.textContaining('flattest stretch lands in'), findsOneWidget);
       // No score, and the chart says why there is no axis to read one off.
       expect(find.textContaining('No scale — the shape is the whole output'),
