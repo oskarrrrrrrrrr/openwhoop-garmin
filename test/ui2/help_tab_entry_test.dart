@@ -3,6 +3,8 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/state/wearable_preferences.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:openstrap_edge/ui2/guides/help_screen.dart';
 import 'package:openstrap_edge/ui2/guides/help_entry.dart';
 import 'package:openstrap_edge/ui2/grammar.dart' show Surface;
@@ -18,11 +20,23 @@ const _ids = {
   GuideTopic.health: <String>[],
 };
 void main() {
+  // The tab lists below are the band (WHOOP) catalogue; Garmin mode hides
+  // the alarm guide on purpose (garmin_ui_test covers that side). Set once
+  // outside the widget clock: a prefs write inside a testWidgets teardown
+  // never completes under fake async.
+  late WearableSourceMode previous;
   setUpAll(() async {
     sqfliteFfiInit();
     await r2OpenDb('help_tab_entry_test.db');
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues(const {});
+    previous = WearablePreferences.instance.source;
+    await WearablePreferences.instance.setSource(WearableSourceMode.whoop);
   });
-  tearDownAll(LocalDb.close);
+  tearDownAll(() async {
+    await WearablePreferences.instance.setSource(previous);
+    await LocalDb.close();
+  });
   for (final topic in GuideTopic.values) {
     // why: each production tab needs a reachable, stable footer that opens its own guides, with a way to all eight.
     testWidgets('${topic.name} bottom opens its guides and All guides', (

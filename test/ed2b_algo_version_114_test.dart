@@ -6,9 +6,10 @@ import 'package:openstrap_edge/compute/derivation_engine.dart';
 void main() {
   // WHY: finalized days need a new version when the analytics pin changes outputs.
   test('ED-2b adoption and workout rest repin name their output changes', () {
-    expect(kAlgoVersion, 141);
-    // The Edge estimates are on-demand only. Stored WHOOP results stay frozen.
-    expect(kAnalyticsPin, '70225090ea33bbf1a9b23086ab601c12fc386996');
+    expect(kAlgoVersion, 142);
+    // v142: repinned to analytics-garmin @ 01da3a2 (Garmin fork); the bump
+    // re-derives stored days instead of serving them as the old analytics'.
+    expect(kAnalyticsPin, '01da3a2fefbfd2b61abc11249ca6ba5619aaee7b');
     final src = File('lib/compute/derivation_engine.dart').readAsStringSync();
     final at = src.indexOf('// 121 → 122');
     expect(at, isNonNegative);
