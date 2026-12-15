@@ -6,7 +6,11 @@ import 'package:openstrap_edge/ui2/guides/guide_catalogue.dart'; import 'package
 import 'package:openstrap_edge/ui2/guides/guide_navigation.dart'; import 'package:openstrap_edge/ui2/guides/guide_run.dart';
 import 'package:openstrap_edge/ui2/guides/guide_step_card.dart'; import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart';
 import '../support/guide_r2_manifest.dart'; import '../support/guide_r2_scenes.dart'; import '../support/live_guide_harness.dart';
-LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideOverlay)); void main() { setUpAll(() => r2OpenDb('guide_r3_routing.db')); tearDownAll(LocalDb.close);
+LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideOverlay));
+/// History's own Workouts/Exercises mode switch (lib/ui2/screens/workout_screen.dart `_history`).
+const _historyMode = ValueKey('training-history-mode');
+/// Activity's navigation sub-tabs (For you / Activities / History): every SubTabs on the page except History's mode switch.
+final _activityTabs = find.byWidgetPredicate((w) => w is SubTabs && w.key != _historyMode); void main() { setUpAll(() => r2OpenDb('guide_r3_routing.db')); tearDownAll(LocalDb.close);
   // WHY: the tree has to be used by the shipped steps, not only policy tests.
   // # catches: incomplete migration that silently falls back to anchor matching.
   test('A: every shipped step is attached to a declared navigation node', () { for (final entry in kGuideCatalogue) {
@@ -25,7 +29,10 @@ LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideO
       expect(GuideNavigation.location(app.runner.routes.page!), GuideNode.activityHistory); expect(app.runner.activeRun!.currentStep!.id, 'log-past');
       // History reveals its target at the bottom of a lazy page. Scroll back to the navigation row before choosing another sub-tab, as a user does.
       final pageScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
-      t.state<ScrollableState>(pageScroll).position.jumpTo(0); await settleLiveGuide(t, frames: 18); final tabs = find.byType(SubTabs); final subTabs = t.widget<SubTabs>(tabs);
+      t.state<ScrollableState>(pageScroll).position.jumpTo(0); await settleLiveGuide(t, frames: 18);
+      // History carries its own Workouts/Exercises SubTabs below the navigation row; the route back is the navigation row.
+      expect(find.byKey(_historyMode), findsOneWidget, reason: 'positive control: History shows its own mode tabs');
+      final tabs = _activityTabs; final subTabs = t.widget<SubTabs>(tabs);
       final activities = find.descendant(of: tabs, matching: find.widgetWithText(Pressable, subTabs.items[1])).first;
       await t.tapAt(t.getRect(activities).intersect(t.getRect(tabs)).center); await settleLiveGuide(t, frames: 18); expect(app.runner.activeRun!.state, isA<GuideOffPath>());
       final history = find.descendant(of: tabs, matching: find.widgetWithText(Pressable, subTabs.items[2]));
@@ -80,7 +87,12 @@ LiveGuideOverlayState _overlay(WidgetTester t) => t.state(find.byType(LiveGuideO
   // # catches: a walk that selects the tab and stops, leaving a second press to the user.
   testWidgets('R2: one Back to the guide press from Today reaches Activity > Overview with History parked', (t) async {
     final app = await pumpLiveGuideApp(t); try { await app.runner.start(r2Guide('start-workout'), band: null);
-      await settleLiveGuide(t, frames: 18); expect(app.runner.activeRun!.currentStep!.id, 'start-card'); final tabs = find.byType(SubTabs);
+      await settleLiveGuide(t, frames: 18); expect(app.runner.activeRun!.currentStep!.id, 'start-card');
+      // The guide reveals the below-the-fold Start card, which scrolls the sub-tabs out of the lazy page. Scroll back up, as a user does.
+      final pageScroll = find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first;
+      expect(t.state<ScrollableState>(pageScroll).position.pixels, greaterThan(0), reason: 'positive control: the reveal scrolled the page');
+      t.state<ScrollableState>(pageScroll).position.jumpTo(0); await settleLiveGuide(t, frames: 18);
+      expect(app.runner.activeRun!.currentStep!.id, 'start-card', reason: 'scrolling the page is not leaving the step'); final tabs = _activityTabs;
       final items = t.widget<SubTabs>(tabs).items; final history = find.descendant(of: tabs, matching: find.widgetWithText(Pressable, items[2])).first;
       await t.tapAt(t.getRect(history).intersect(t.getRect(tabs)).center); await settleLiveGuide(t, frames: 18);
       expect(GuideNavigation.location(app.runner.routes.page!), GuideNode.activityHistory);
