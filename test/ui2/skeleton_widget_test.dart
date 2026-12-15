@@ -8,7 +8,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart'; import 'package:flutter/rendering.dart'; import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/guides/guide_target.dart'; import 'package:openstrap_edge/ui2/skeleton/skeleton.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
-import '../support/skeleton_fixture.dart'; import '../support/guide_text.dart';
+import '../support/skeleton_fixture.dart'; import '../support/shown_text.dart'; import '../support/guide_text.dart';
 // Ahem by name: the theme's own family would fall back to a system font, and the
 // pixel and size oracles below need glyphs that are exact font-size squares.
 const _ahem = TextStyle(fontFamily: 'Ahem', fontSize: 10, height: 1, letterSpacing: 0); const _shot = ValueKey('shot');
@@ -104,7 +104,7 @@ void main() { group('SkeletonBar / SkeletonBlock', () { testWidgets('take exactl
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: const [
               Padding(padding: EdgeInsets.all(8), child: Text('loose line here', style: _ahem)),
               Section('Heading', SizedBox(height: 10), action: 'Act'), ]), ); await t.pumpWidget(app(0)); await t.pump(); final lines = [
-        for (final s in ['loose line here', 'Heading', 'Act']) _local(t, find.text(s)), ]; const white = [255, 255, 255, 255];
+        for (final s in ['loose line here', 'Heading', 'Act']) _local(t, findShown(s)), ]; const white = [255, 255, 255, 255];
       final before = [for (final r in lines) await _pixels(t, r)]; final masks = [
         for (final px in before) [for (var i = 0; i < px.length; i++) if (!_same(px[i], white)) i], ];
       // positive control: each text really has foreground pixels at progress 0,
