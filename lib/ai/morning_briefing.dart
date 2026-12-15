@@ -110,14 +110,18 @@ class MorningFacts {
       return null;
     }
 
-    final prevDates = dates.where((d) => d.compareTo(day) < 0).toList();
-    final prev = prevDates.isEmpty ? null : prevDates.last;
+    // Yesterday means the calendar day before, not "the last earlier date
+    // with any row": a gap would hand last week's strain over as yesterday's.
+    final prev = day.isEmpty ? null : dayLabelBefore(day, 1);
     return MorningFacts(
       date: day,
       sleepMin: m('tst_min'),
       sleepNeedMin: m('garmin_sleep_need_min'),
       sleepScore: m('garmin_sleep_score'),
-      readiness: m('readiness') ?? m('garmin_training_readiness'),
+      // OpenStrap's own readiness only. Garmin Training Readiness is a
+      // different score on a different scale; serving it as "recovery" while
+      // the ring shows "—" is a substituted metric (AGENTS.md §3.3, §4.10).
+      readiness: m('readiness'),
       rhr: m('rhr'),
       rhrBaseline: base('rhr'),
       rmssd: m('rmssd'),

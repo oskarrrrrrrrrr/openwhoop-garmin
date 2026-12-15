@@ -5,6 +5,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_edge/ai/morning_briefing.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/ui2/screens/morning_briefing_card.dart';
@@ -44,8 +45,53 @@ const _facts = MorningFacts(
 
 AppLocalizations _l(String code) => lookupAppLocalizations(Locale(code));
 
+GarminCoachExport _export(List<(String, String, double)> rows) =>
+    GarminCoachExport(
+      metrics: [
+        for (final (date, key, value) in rows)
+          CoachMetricRow(date: date, key: key, value: value),
+      ],
+      series: const [],
+      hypnogram: const [],
+      sessions: const [],
+      baselines: const [],
+    );
+
 void main() {
   final morning = DateTime(2026, 12, 14, 7, 30);
+
+  group('fromCoachExport never substitutes a metric (review P1-2, P2-19)', () {
+    test('Garmin Training Readiness is not served as OpenStrap readiness', () {
+      final f = MorningFacts.fromCoachExport(_export([
+        ('2026-12-14', 'garmin_training_readiness', 78),
+        ('2026-12-14', 'tst_min', 420),
+      ]));
+      expect(f.readiness, isNull);
+      expect(jsonDecode(f.toPromptJson()), isNot(contains('readiness')));
+    });
+
+    test('own readiness still comes through', () {
+      final f = MorningFacts.fromCoachExport(_export([
+        ('2026-12-14', 'readiness', 64),
+        ('2026-12-14', 'garmin_training_readiness', 78),
+      ]));
+      expect(f.readiness, 64);
+    });
+
+    test('strain_yesterday is the calendar day before, never an older day', () {
+      final gap = MorningFacts.fromCoachExport(_export([
+        ('2026-12-10', 'strain', 15.2),
+        ('2026-12-14', 'tst_min', 420),
+      ]));
+      expect(gap.strainYesterday, isNull);
+      final yesterday = MorningFacts.fromCoachExport(_export([
+        ('2026-12-10', 'strain', 15.2),
+        ('2026-12-13', 'strain', 9.4),
+        ('2026-12-14', 'tst_min', 420),
+      ]));
+      expect(yesterday.strainYesterday, 9.4);
+    });
+  });
 
   MorningBriefingService svc(_FakeCoach coach,
           {_MemKv? kv, Future<bool> Function()? allowed}) =>
