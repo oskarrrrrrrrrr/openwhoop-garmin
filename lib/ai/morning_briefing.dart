@@ -292,7 +292,14 @@ class MorningBriefingService {
     final raw = kv.get(kKey);
     if (raw == null) return null;
     try {
-      final b = MorningBriefing.fromJson(jsonDecode(raw));
+      // Same stored text → the SAME object. Home selects the briefing off
+      // AppState on every notify; a fresh decode each time is a new object
+      // with no `==`, so every notify rebuilt Today (review P2-18).
+      final b = raw == _decodedRaw
+          ? _decoded
+          : MorningBriefing.fromJson(jsonDecode(raw));
+      _decodedRaw = raw;
+      _decoded = b;
       if (b == null || b.day != (day ?? todayLabel())) return null;
       if (lang != null && b.lang != briefingLang(lang)) return null;
       return b;
@@ -300,6 +307,9 @@ class MorningBriefingService {
       return null;
     }
   }
+
+  String? _decodedRaw;
+  MorningBriefing? _decoded;
 
   /// Forget the cached briefing (data reset).
   void clear() => kv.set(kKey, '');

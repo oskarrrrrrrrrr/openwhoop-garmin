@@ -79,6 +79,23 @@ void main() {
     expect(kv.m[MorningBriefingService.kKey], isEmpty);
   });
 
+  test('the slot serves the same cached object while the cache is unchanged (review P2-18)',
+      () async {
+    final kv = _MemKv();
+    final writer = MorningBriefingService(
+        kv: kv, complete: ({required system, required user}) async => 'Text.');
+    await writer.onGarminSync(
+        newData: true, facts: _facts, lang: 'de', now: morning);
+    // A fresh slot (new session): nothing in memory, only the cache.
+    final slot = MorningBriefingSlot(MorningBriefingService(kv: kv));
+    final a = slot.current(lang: 'de', now: morning);
+    final b = slot.current(lang: 'de', now: morning);
+    expect(a, isNotNull);
+    expect(identical(a, b), isTrue);
+    kv.set(MorningBriefingService.kKey, '');
+    expect(slot.current(lang: 'de', now: morning), isNull);
+  });
+
   group('fromCoachExport never substitutes a metric (review P1-2, P2-19)', () {
     test('Garmin Training Readiness is not served as OpenStrap readiness', () {
       final f = MorningFacts.fromCoachExport(_export([
