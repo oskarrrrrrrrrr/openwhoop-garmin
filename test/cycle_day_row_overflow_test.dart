@@ -15,6 +15,7 @@ import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/screens/cycle_screen.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Repo extends LocalRepository {
   _Repo({this.median});
@@ -61,6 +62,11 @@ Future<void> _pump(WidgetTester t, {num? median, double scale = 1}) async {
 }
 
 void main() {
+  // CycleTab asks SharedPreferences for a pregnancy start before the cycle
+  // read. Unmocked, that is real platform I/O which never completes inside
+  // the widget test's fake clock, so the loading spinner turned forever.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   for (final scale in const [1.0, 3.1]) {
     testWidgets('no median yet, ${scale}x text', (t) async {
       // The pump is the assertion: a RenderFlex overflow fails it.

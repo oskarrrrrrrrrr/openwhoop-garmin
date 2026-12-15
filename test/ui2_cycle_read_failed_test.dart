@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/screens/cycle_screen.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 Widget _frame(Widget child) => MaterialApp(
   debugShowCheckedModeBanner: false,
@@ -17,6 +18,11 @@ Widget _frame(Widget child) => MaterialApp(
 );
 
 void main() {
+  // CycleTab asks SharedPreferences for a pregnancy start before the cycle
+  // read. Unmocked, that is real platform I/O which never completes inside
+  // the widget test's fake clock, so the loading spinner turned forever.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('a failed read shows a retry card, not the opt-in card', (
     tester,
   ) async {
