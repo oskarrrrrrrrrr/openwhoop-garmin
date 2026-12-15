@@ -1668,7 +1668,12 @@ class GarminConnectClient extends ChangeNotifier {
       );
       return res is Map<String, dynamic> ? res : null;
     } on GarminAuthException catch (e) {
-      if (e is _SessionEnded || e.statusCode == 401 || e.statusCode == 403) {
+      // A 429 aborts like on every other endpoint: the next requests would
+      // only run into the same limit.
+      if (e is _SessionEnded ||
+          e.statusCode == 401 ||
+          e.statusCode == 403 ||
+          e.isRateLimit) {
         rethrow;
       }
       final code = e.isTimeout

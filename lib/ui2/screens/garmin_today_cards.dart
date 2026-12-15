@@ -773,8 +773,11 @@ class _CurvePainter extends CustomPainter implements GuidePlot {
     final band = Paint()..color = stressColor;
     final w = BodyBatteryView.bucketSec / span * size.width;
     for (final (t, v) in stress) {
-      final left = x(t);
-      final right = math.min(size.width, left + math.max(1.0, w));
+      // The last bucket sits at the right edge; pull it back so it stays
+      // visible instead of collapsing to zero width.
+      final bar = math.max(1.0, w);
+      final left = math.min(x(t), size.width - bar);
+      final right = math.min(size.width, left + bar);
       final h = math.max(1.0, bandHeight * v.clamp(0, 100) / 100);
       canvas.drawRect(Rect.fromLTRB(left, bottom - h, right, bottom), band);
     }

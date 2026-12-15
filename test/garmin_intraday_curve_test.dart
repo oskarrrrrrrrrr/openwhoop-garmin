@@ -122,11 +122,10 @@ void main() {
           isEmpty);
     });
 
-    test('a failed, rate-limited or missing response fails neither the day '
-        'nor the sync', () async {
+    test('a failed or missing response fails neither the day nor the sync',
+        () async {
       for (final answer in <Future<http.Response> Function()>[
         () async => http.Response('Internal Server Error', 500),
-        () async => http.Response('', 429),
         () async => http.Response('', 404),
         () async => http.Response('not json', 200),
         () async => throw TimeoutException('slow'),
@@ -140,6 +139,18 @@ void main() {
         expect(res.days.every((d) => d.intraday == null), isTrue);
         expect(res.days.every((d) => d.steps == 9000), isTrue);
       }
+    });
+
+    test('a 429 aborts the fetch like on every other endpoint', () async {
+      final client = GarminConnectClient.forTest(
+        _garmin([], (_) async => http.Response('', 429)),
+        initialTokens: _tokens,
+      );
+      await expectLater(
+        client.fetchRecentDays(days: 3),
+        throwsA(isA<GarminAuthException>()
+            .having((e) => e.isRateLimit, 'isRateLimit', isTrue)),
+      );
     });
 
     test('a payload for another calendar day is not attached', () async {
