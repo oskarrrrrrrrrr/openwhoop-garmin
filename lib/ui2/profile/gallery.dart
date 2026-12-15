@@ -181,6 +181,27 @@ const _koerperDamped = KoerperCheckViewData(
   confidence: KoerperConfidenceView.medium,
   learningNights: 28,
 );
+const _koerperGreen = KoerperCheckViewData(
+  date: '2026-12-14',
+  light: KoerperLightView.green,
+  signals: [
+    KoerperSignalView(
+        signal: KoerperSignalKind.respRate, state: KoerperSignalStateView.evaluated,
+        value: 14.2, baseline: 14.3, rangeLow: 13.6, rangeHigh: 15.1, deviation: -.2),
+    KoerperSignalView(
+        signal: KoerperSignalKind.restingHr, state: KoerperSignalStateView.evaluated,
+        value: 51, baseline: 52, rangeLow: 48, rangeHigh: 56, deviation: -.4),
+    KoerperSignalView(
+        signal: KoerperSignalKind.skinTemp, state: KoerperSignalStateView.evaluated,
+        value: .1, baseline: 0, rangeLow: -.3, rangeHigh: .3, deviation: .5),
+    KoerperSignalView(
+        signal: KoerperSignalKind.hrv, state: KoerperSignalStateView.evaluated,
+        value: 57, baseline: 55, rangeLow: 42, rangeHigh: 68, deviation: -.3),
+    KoerperSignalView(signal: KoerperSignalKind.spo2, state: KoerperSignalStateView.missing),
+  ],
+  confidence: KoerperConfidenceView.high,
+  learningNights: 28,
+);
 const _koerperLearning = KoerperCheckViewData(
   date: '2026-12-14',
   light: KoerperLightView.learning,
@@ -305,12 +326,15 @@ Map<String, Widget> componentCases() => {
       // swept: they are the two components a regression would be noticed in
       // last and cost the most.
       'health_icon': const HealthIcon(LucideIcons.heartPulse, size: 32, color: C.domHealth),
-      // Körper-Check: a red night (two strong signals, two nights), a damped
-      // yellow (time-zone change), the learning state, and the detail route at
-      // a fixed height because it is a Scaffold.
-      'koerper_check_card': const KoerperCheckCard(data: _koerperRed),
-      'koerper_check_card_damped': const KoerperCheckCard(data: _koerperDamped),
-      'koerper_check_card_learning': const KoerperCheckCard(data: _koerperLearning),
+      // Körper-Check: the compact row for a red night (two strong signals,
+      // two nights), a green night, a damped yellow (time-zone change) and the
+      // learning state; the red night expanded; and the detail route at a
+      // fixed height because it is a Scaffold.
+      'koerper_check_card': const KoerperCheckCard(data: _koerperRed, initiallyExpanded: false),
+      'koerper_check_card_green': const KoerperCheckCard(data: _koerperGreen, initiallyExpanded: false),
+      'koerper_check_card_damped': const KoerperCheckCard(data: _koerperDamped, initiallyExpanded: false),
+      'koerper_check_card_learning': const KoerperCheckCard(data: _koerperLearning, initiallyExpanded: false),
+      'koerper_check_card_expanded': const KoerperCheckCard(data: _koerperRed, initiallyExpanded: true),
       'koerper_traffic_light': const Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
         KoerperTrafficLight(light: KoerperLightView.learning),
         KoerperTrafficLight(light: KoerperLightView.green),

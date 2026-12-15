@@ -403,6 +403,10 @@ const _notComponents = {
   // engine, then hands the verdict to a builder (KoerperCheckCard, which is
   // in the gallery). Pumped by test/ui2/koerper_check_today_test.dart.
   'KoerperCheckToday',
+  // "Ich bin krank" / "Fehlalarm" for one night: reads and writes the Garmin
+  // feedback store and reprojects through AppState. Mounted by the expanded
+  // KoerperCheckCard and the detail page when an AppState is present.
+  'KoerperCheckFeedback',
   // Full routes with DB-backed readers, editors, or a live exercise clock.
   // Full routes with file pickers, profile state, or local session edits.
   'FoodPlatePortionPage', 'PhenoAgeScreen', 'BandStressPage', 'WhoopStressScreen', 'HealthspanEntry', 'WhoopTransfer', 'WorkoutSplitEditor',

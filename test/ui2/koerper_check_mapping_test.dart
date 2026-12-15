@@ -224,9 +224,12 @@ void main() {
 
     testWidgets('damped yellow names the cause and dims the lamp', (t) async {
       final d = koerperCheckViewDataFromEngine(_fakeHistory())!;
-      await t.pumpWidget(host(KoerperCheckCard(data: d)));
-      expect(find.text('gedämpft: Zeitzonenwechsel'), findsOneWidget);
-      expect(find.byKey(const ValueKey('koerper-light-yellow-damped')), findsOneWidget);
+      // Collapsed: the damped cause is on the second line, the dot is dimmed.
+      await t.pumpWidget(host(KoerperCheckCard(data: d, initiallyExpanded: false)));
+      expect(find.textContaining('gedämpft: Zeitzonenwechsel'), findsOneWidget);
+      expect(find.byKey(const ValueKey('koerper-dot-yellow-damped')), findsOneWidget);
+      // Expanded: the short disclaimer under the signals.
+      await t.pumpWidget(host(KoerperCheckCard(key: const ValueKey('open'), data: d, initiallyExpanded: true)));
       expect(find.text('Frühwarnsignal, keine Diagnose'), findsOneWidget);
       expect(t.takeException(), isNull);
     });
@@ -238,9 +241,10 @@ void main() {
         signals: [],
         likelyCause: KoerperCauseView.alcohol,
       );
-      await t.pumpWidget(host(const KoerperCheckCard(data: d)));
-      expect(find.byKey(const ValueKey('koerper-damped')), findsNothing);
-      expect(find.byKey(const ValueKey('koerper-light-yellow')), findsOneWidget);
+      await t.pumpWidget(host(const KoerperCheckCard(data: d, initiallyExpanded: false)));
+      expect(find.textContaining('gedämpft'), findsNothing);
+      expect(find.textContaining('wahrscheinlich wegen: Alkohol'), findsOneWidget);
+      expect(find.byKey(const ValueKey('koerper-dot-yellow')), findsOneWidget);
     });
   });
 }
