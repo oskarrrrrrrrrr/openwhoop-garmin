@@ -23,6 +23,8 @@ import 'package:openstrap_edge/ui2/screens/metric_detail.dart';
 import 'package:openstrap_edge/ui2/screens/workout_screen.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/shown_text.dart';
+
 Widget harness(Widget child, {double scale = 1, String locale = 'ru'}) =>
     MaterialApp(
       locale: Locale(locale),
@@ -387,10 +389,22 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Синусовый ритм'), findsOneWidget);
           expect(find.textContaining('Это не диагноз'), findsOneWidget);
-          final explanation = find.text(ru.ecgWaveformLabel);
+          // Section draws its title upper-cased and speaks the written one.
+          final explanation = findShown(ru.ecgWaveformLabel);
           expect(explanation, findsOneWidget);
           expect(
-            tester.renderObject<RenderParagraph>(explanation).maxLines,
+            tester.widget<Text>(explanation).data,
+            ru.ecgWaveformLabel.toUpperCase(),
+          );
+          expect(
+            tester
+                .renderObject<RenderParagraph>(
+                  find.descendant(
+                    of: explanation,
+                    matching: find.byType(RichText),
+                  ),
+                )
+                .maxLines,
             isNull,
           );
           expect(find.text('98 уд/мин'), findsOneWidget);
