@@ -31,6 +31,8 @@ import '../../l10n/app_localizations.dart';
 import '../../l10n/decimal_text.dart';
 import '../../state/app_state.dart';
 import '../../state/wearable_preferences.dart';
+import '../../import/garmin_night_gaps.dart'
+    show GarminNightGaps, NightGapState;
 import '../profile/garmin_connect_screen.dart';
 import '../../state/clock_format.dart' show formatClock;
 import '../../state/locale_controller.dart';
@@ -960,6 +962,27 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
         // those says so and leaves the stepper above it, so it is a day you
         // walk off rather than a dead end.
         if (!rejected && WearablePreferences.instance.source == WearableSourceMode.garmin &&
+            _userWindowEmpty(d.night, l) == null &&
+            GarminNightGaps.stateFor(_day ?? d.day) != null)
+          // PS-18: a worn day whose night Garmin has not sent: either the
+          // sync is still fetching it, or it gave up after several tries.
+          switch (GarminNightGaps.stateFor(_day ?? d.day)!) {
+            NightGapState.retrying => StatusCard(
+              l?.garminNightGapRetryingTitle ?? 'Night not at Garmin yet',
+              l?.garminNightGapRetryingBody ??
+                  'Your watch recorded the day, but the night has not '
+                      'reached Garmin yet. The app tries again on its own.',
+              icon: LucideIcons.refreshCw,
+            ),
+            NightGapState.exhausted => StatusCard(
+              l?.garminNightGapExhaustedTitle ?? 'No night data from Garmin',
+              l?.garminNightGapExhaustedBody ??
+                  'Garmin sent no night for this day, even after several '
+                      'tries.',
+              icon: LucideIcons.moon,
+            ),
+          }
+        else if (!rejected && WearablePreferences.instance.source == WearableSourceMode.garmin &&
             _userWindowEmpty(d.night, l) == null)
           StatusCard(
             Localizations.localeOf(c).languageCode == 'de' ? 'Keine Schlafdaten von Garmin' : 'No Garmin sleep data',

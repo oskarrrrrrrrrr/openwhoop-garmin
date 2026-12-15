@@ -10636,5 +10636,11 @@
   "garminRetryMsg": "Не удалось обработать данные Garmin. Попробуйте ещё раз.",
   "coachListeningNow": "Слушаю…",
   "journalTagVaccination": "Прививка",
-  "checkFeedbackSavedLater": "Сохранено. Учтём после следующей синхронизации."
+  "checkFeedbackSavedLater": "Сохранено. Учтём после следующей синхронизации.",
+  "garminNightGapRetryingTitle": "Ночь ещё не в Garmin",
+  "garminNightGapRetryingBody": "Часы записали день, но ночь ещё не дошла до Garmin. Приложение само попробует снова.",
+  "garminNightGapExhaustedTitle": "Нет данных о ночи от Garmin",
+  "garminNightGapExhaustedBody": "Garmin не прислал ночь за этот день даже после нескольких попыток.",
+  "homeNightGapRetrying": "Ночь ещё не в Garmin, повторная попытка позже.",
+  "homeNightGapExhausted": "Нет данных о ночи от Garmin."
 }

@@ -4718,5 +4718,11 @@
   "garminRetryMsg": "无法处理 Garmin 数据，请重试。",
   "coachListeningNow": "正在听…",
   "journalTagVaccination": "接种疫苗",
-  "checkFeedbackSavedLater": "已保存。将在下次同步后生效。"
+  "checkFeedbackSavedLater": "已保存。将在下次同步后生效。",
+  "garminNightGapRetryingTitle": "夜间数据尚未到达 Garmin",
+  "garminNightGapRetryingBody": "手表记录了白天的数据，但夜间数据尚未到达 Garmin。应用会自动重试。",
+  "garminNightGapExhaustedTitle": "Garmin 没有夜间数据",
+  "garminNightGapExhaustedBody": "多次尝试后，Garmin 仍未提供这一天的夜间数据。",
+  "homeNightGapRetrying": "夜间数据尚未到达 Garmin，稍后重试。",
+  "homeNightGapExhausted": "Garmin 没有夜间数据。"
 }

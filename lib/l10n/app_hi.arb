@@ -4718,5 +4718,11 @@
   "garminRetryMsg": "Garmin डेटा संसाधित नहीं हुआ। फिर प्रयास करें।",
   "coachListeningNow": "सुन रहा हूँ…",
   "journalTagVaccination": "टीकाकरण",
-  "checkFeedbackSavedLater": "सहेजा गया। अगले सिंक के बाद लागू होगा।"
+  "checkFeedbackSavedLater": "सहेजा गया। अगले सिंक के बाद लागू होगा।",
+  "garminNightGapRetryingTitle": "रात अभी Garmin तक नहीं पहुँची",
+  "garminNightGapRetryingBody": "आपकी घड़ी ने दिन रिकॉर्ड किया, लेकिन रात अभी Garmin तक नहीं पहुँची है। ऐप अपने आप फिर से कोशिश करता है।",
+  "garminNightGapExhaustedTitle": "Garmin से रात का डेटा नहीं मिला",
+  "garminNightGapExhaustedBody": "कई कोशिशों के बाद भी Garmin ने इस दिन की रात नहीं भेजी।",
+  "homeNightGapRetrying": "रात अभी Garmin तक नहीं पहुँची, फिर से कोशिश होगी।",
+  "homeNightGapExhausted": "Garmin से रात का डेटा नहीं मिला।"
 }

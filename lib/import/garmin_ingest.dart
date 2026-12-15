@@ -41,6 +41,7 @@ import '../compute/profile.dart';
 import '../data/db.dart';
 import '../data/private_files.dart';
 import '../integrations/garmin_activity_detail.dart';
+import 'garmin_night_gaps.dart';
 import '../state/wearable_preferences.dart';
 import '../sync/reset_gate.dart';
 import '../ai/morning_briefing.dart' show MorningFacts;
@@ -1589,7 +1590,8 @@ class GarminIngest {
   };
 
   /// Deletes the day cache (in Application Support AND any copy still in
-  /// Documents from before PS-15), its temp files and the insights. Runs
+  /// Documents from before PS-15), its temp files, the insights and the
+  /// missing-night retry memory (PS-18). Runs
   /// under [_withFileLock]: a cache or insights write that started first
   /// finishes first and is deleted here; one that comes after sees the reset
   /// generation moved and writes nothing (see [ingestDays]).
@@ -1601,13 +1603,15 @@ class GarminIngest {
     final file = await _cacheFilePath();
     final legacy = await _legacyCacheFile();
     final insights = await _insightsFile();
+    final gaps = await _nightGapFile();
     await _withFileLock(() async {
-      for (final f in [file, legacy]) {
+      for (final f in [file, legacy, gaps]) {
         if (f == null) continue;
         for (final item in [f, File('${f.path}.tmp'), File('${f.path}.moving')]) {
           if (await item.exists()) await item.delete();
         }
       }
+      GarminNightGaps.states.value = const {};
       if (insights == null) return;
       final dir = insights.parent;
       if (!await dir.exists()) return;
@@ -1742,6 +1746,167 @@ class GarminIngest {
         throw const FileSystemException('Garmin cache migration incomplete');
       }
     });
+  }
+
+  // MISSING NIGHTS (PS-18). The retry memory lives next to the day cache in
+  // Application Support, written under the same [_withFileLock] with the
+  // same generation check, and [clearHistory] deletes it with the cache.
+  static const String _nightGapFileName = 'garmin_night_gaps.json';
+
+  static Future<File?> _nightGapFile() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      return File(p.join(dir.path, _nightGapFileName));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<Map<String, NightGapEntry>> _loadNightGapLedger() async {
+    try {
+      final file = await _nightGapFile();
+      if (file == null || !await file.exists()) return {};
+      final raw = jsonDecode(await file.readAsString());
+      final dates = raw is Map ? raw['dates'] : null;
+      if (dates is! Map) return {};
+      return {
+        for (final e in dates.entries)
+          e.key.toString(): ?NightGapEntry.fromJson(e.value),
+      };
+    } catch (_) {
+      // Unreadable: start over. The worst case is a few extra fetches.
+      return {};
+    }
+  }
+
+  /// Writes [ledger] unless a reset ran since [generation]; true when written.
+  static Future<bool> _saveNightGapLedger(
+    Map<String, NightGapEntry> ledger, {
+    required int generation,
+    DateTime? now,
+  }) async {
+    final file = await _nightGapFile();
+    if (file == null) return !refusesWrites(generation);
+    return _withFileLock(() async {
+      if (refusesWrites(generation)) return false;
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(
+        jsonEncode({
+          'version': 1,
+          'dates': {for (final e in ledger.entries) e.key: e.value.toJson()},
+        }),
+        flush: true,
+      );
+      await tmp.rename(file.path);
+      GarminNightGaps.states.value =
+          nightGapStates(ledger, now ?? DateTime.now());
+      return true;
+    });
+  }
+
+  /// Reads the retry memory into [GarminNightGaps.states] for the UI.
+  static Future<void> loadNightGapStates({DateTime? now}) async {
+    final ledger = await _loadNightGapLedger();
+    GarminNightGaps.states.value = nightGapStates(ledger, now ?? DateTime.now());
+  }
+
+  /// Test seam: the retry memory as stored.
+  @visibleForTesting
+  static Future<Map<String, NightGapEntry>> debugNightGapLedger() =>
+      _loadNightGapLedger();
+
+  /// Fetches missing nights again (PS-18). Run after a sync's own window was
+  /// ingested, inside that sync's [trackWork] / [tryBeginWork].
+  ///
+  /// Looks at the cached days ([planNightGaps]), fetches at most [limit] gap
+  /// days through [fetch], newest first, and ingests the nights that came
+  /// back through [ingestDays], merged with the cache, so they get the same
+  /// evaluation as a fresh day. A fetch without a night counts an attempt
+  /// with backoff ([recordNightRefetch]).
+  ///
+  /// Never throws: a rate limit or auth error ends the pass
+  /// ([NightGapOutcome.interrupted]) and the sync stands. After a reset (or
+  /// while one asks Garmin work to stop) nothing is written: no ledger, no
+  /// day, no cache.
+  static Future<NightGapOutcome> closeNightGaps({
+    required Future<NightFetchResult> Function(List<String> dates) fetch,
+    required Profile profile,
+    DerivationEngine? engine,
+    Set<String> justFetched = const {},
+    required int resetGeneration,
+    DateTime? now,
+    int limit = kNightGapRefetchPerSync,
+  }) async {
+    final generation = resetGeneration;
+    const cancelled = NightGapOutcome(cancelled: true);
+    if (refusesWrites(generation)) return cancelled;
+    final at = now ?? DateTime.now();
+    try {
+      final cached = await _loadCachedDays();
+      final plan = planNightGaps(
+        cached: cached,
+        ledger: await _loadNightGapLedger(),
+        now: at,
+        justFetched: justFetched,
+        limit: limit,
+      );
+      if (!await _saveNightGapLedger(plan.ledger,
+          generation: generation, now: at)) {
+        return cancelled;
+      }
+      if (plan.refetch.isEmpty) return const NightGapOutcome();
+
+      NightFetchResult fetched;
+      try {
+        fetched = await fetch(plan.refetch);
+      } catch (_) {
+        if (refusesWrites(generation)) return cancelled;
+        return NightGapOutcome(requested: plan.refetch, interrupted: true);
+      }
+      if (refusesWrites(generation)) return cancelled;
+
+      final asked = plan.refetch.toSet();
+      final tried = fetched.tried.intersection(asked);
+      final filledDays = [
+        for (final d in fetched.days)
+          if (tried.contains(d.date) && hasNightValues(d)) d,
+      ];
+      final filled = {for (final d in filledDays) d.date};
+      var written = 0;
+      if (filledDays.isNotEmpty) {
+        final res = await ingestDays(
+          filledDays,
+          profile: profile,
+          engine: engine,
+          mergeWithLocalCache: true,
+          resetGeneration: generation,
+        );
+        if (res.cancelled || refusesWrites(generation)) return cancelled;
+        written = res.daysWritten;
+      }
+      final ledger = recordNightRefetch(
+        plan.ledger,
+        tried: tried,
+        filled: filled,
+        now: at,
+      );
+      if (!await _saveNightGapLedger(ledger, generation: generation, now: at)) {
+        return cancelled;
+      }
+      return NightGapOutcome(
+        requested: plan.refetch,
+        filled: filled,
+        empty: tried.difference(filled),
+        interrupted: fetched.interrupted,
+        daysWritten: written,
+      );
+    } catch (e) {
+      debugPrint('[garmin] missing nights not retried');
+      return refusesWrites(generation)
+          ? cancelled
+          : const NightGapOutcome(interrupted: true);
+    }
   }
 
   /// Days to fetch so the local history covers enough nights for OpenStrap's

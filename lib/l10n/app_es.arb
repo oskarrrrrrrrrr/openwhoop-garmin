@@ -4718,5 +4718,11 @@
   "garminRetryMsg": "No se pudieron procesar los datos de Garmin. Inténtalo de nuevo.",
   "coachListeningNow": "Escuchando…",
   "journalTagVaccination": "vacunación",
-  "checkFeedbackSavedLater": "Guardado. Se aplicará tras la próxima sincronización."
+  "checkFeedbackSavedLater": "Guardado. Se aplicará tras la próxima sincronización.",
+  "garminNightGapRetryingTitle": "La noche aún no está en Garmin",
+  "garminNightGapRetryingBody": "Tu reloj registró el día, pero la noche aún no ha llegado a Garmin. La app lo vuelve a intentar sola.",
+  "garminNightGapExhaustedTitle": "Garmin no tiene datos de la noche",
+  "garminNightGapExhaustedBody": "Garmin no envió ninguna noche para este día, ni siquiera tras varios intentos.",
+  "homeNightGapRetrying": "La noche aún no está en Garmin; se volverá a intentar.",
+  "homeNightGapExhausted": "Garmin no tiene datos de la noche."
 }

@@ -28,6 +28,7 @@ import 'package:http/http.dart' as http;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../import/garmin_night_gaps.dart' show NightFetchResult;
 import 'garmin_activity_detail.dart';
 
 class GarminAuthException implements Exception {
@@ -1441,6 +1442,112 @@ class GarminConnectClient extends ChangeNotifier {
       diagnostics: diag,
       activityDetails: activityDetails,
     );
+  }
+
+  /// Fetch only the night of each of [dates] again (PS-18): sleep, HRV and
+  /// sleep respiration, plus the daily summary for the resting HR when a
+  /// night came back (Garmin's resting HR only counts with a night, see
+  /// [strictNocturnalOnly]). Three or four requests per date, in order.
+  ///
+  /// A rate limit (429), an auth error (401/403) or a lost connection ends
+  /// the pass quietly: the dates answered so far are returned with
+  /// `interrupted: true`, the rest stay untried. A single endpoint failing
+  /// (5xx, timeout) is tolerated; a date whose every request failed counts
+  /// as untried. [shouldStop] (a reset) is checked between requests and
+  /// throws, like [fetchRecentDays].
+  Future<NightFetchResult> fetchNightDays({
+    required List<String> dates,
+    String? displayName,
+    bool strictNocturnalOnly = true,
+    bool Function()? shouldStop,
+  }) async {
+    void stopIfAsked() {
+      if (shouldStop?.call() == true) {
+        throw const GarminAuthException('Garmin-Sync wurde abgebrochen.');
+      }
+    }
+
+    final days = <GarminDayInput>[];
+    final tried = <String>{};
+    if (dates.isEmpty) return (days: days, tried: tried, interrupted: false);
+    await load();
+    stopIfAsked();
+    try {
+      final name = displayName != null && displayName.isNotEmpty
+          ? displayName
+          : await _requireDisplayName();
+      final dn = Uri.encodeComponent(name);
+      for (final dateStr in dates) {
+        final errors = <String>[];
+        stopIfAsked();
+        final sleep = await _safeDayEndpoint(
+          'sleep',
+          dateStr,
+          errors,
+          () => _apiGet(
+            '/wellness-service/wellness/dailySleepData/$dn',
+            query: {'date': dateStr, 'nonSleepBufferMinutes': '60'},
+          ),
+        );
+        stopIfAsked();
+        final hrv = await _safeDayEndpoint(
+          'hrv',
+          dateStr,
+          errors,
+          () => _apiGet('/hrv-service/hrv/$dateStr'),
+        );
+        stopIfAsked();
+        final respiration = await _safeDayEndpoint(
+          'respiration',
+          dateStr,
+          errors,
+          () =>
+              _apiGet('/wellness-service/wellness/daily/respiration/$dateStr'),
+        );
+        var requests = 3;
+        final night = GarminDayInput.fromGarminConnectJson(
+          date: dateStr,
+          hrv: hrv,
+          sleep: sleep,
+          respiration: respiration,
+          strictNocturnalOnly: strictNocturnalOnly,
+        );
+        Map<String, dynamic>? summary;
+        if ((night.sleep?.effectiveSleepSec ?? 0) > 0) {
+          stopIfAsked();
+          requests++;
+          summary = await _safeDayEndpoint(
+            'summary',
+            dateStr,
+            errors,
+            () => _apiGet(
+              '/usersummary-service/usersummary/daily/$dn',
+              query: {'calendarDate': dateStr},
+            ),
+          );
+        }
+        if (errors.length >= requests) continue;
+        tried.add(dateStr);
+        days.add(
+          summary == null
+              ? night
+              : GarminDayInput.fromGarminConnectJson(
+                  date: dateStr,
+                  summary: summary,
+                  hrv: hrv,
+                  sleep: sleep,
+                  respiration: respiration,
+                  strictNocturnalOnly: strictNocturnalOnly,
+                ),
+        );
+      }
+    } on GarminAuthException {
+      // Only fatal errors get here (see [_tolerantEndpoint]): a rate limit,
+      // auth, no connection, no profile. A reset stop stays a throw.
+      if (shouldStop?.call() == true) rethrow;
+      return (days: days, tried: tried, interrupted: true);
+    }
+    return (days: days, tried: tried, interrupted: false);
   }
 
   /// Fetch an endpoint with partial-failure tolerance:

@@ -130,6 +130,7 @@ import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
 import '../import/noop_import.dart';
 import '../import/garmin_ingest.dart';
+import '../import/garmin_night_gaps.dart' show nightGapWindowDates;
 import '../import/whoop_import.dart';
 import '../integrations/garmin_connect.dart';
 import 'wearable_preferences.dart';
@@ -899,6 +900,21 @@ class AppState extends ChangeNotifier {
         watchModel: fetched.meta.watchModel,
         diagnostics: fetched.diagnostics,
       );
+      // PS-18: fetch a few missing nights of older cached days again. Never
+      // fails the sync; a rate limit just ends the pass.
+      await GarminIngest.closeNightGaps(
+        fetch: (dates) => GarminConnectClient.instance.fetchNightDays(
+          dates: dates,
+          displayName: fetched.meta.displayName,
+          strictNocturnalOnly: prefs.strictNocturnalOnly,
+          shouldStop: stopped,
+        ),
+        profile: _profile,
+        engine: _derive,
+        justFetched: nightGapWindowDates(windowDays),
+        resetGeneration: generation,
+      );
+      if (stopped()) return _resetDuringGarmin;
       lastGarminSync = res;
       lastGarminError = null;
       bumpInsights();
@@ -3700,6 +3716,7 @@ class AppState extends ChangeNotifier {
   Future<void> _initSteps() async {
     try {
       await GarminIngest.migrateHistory();
+      await GarminIngest.loadNightGapStates();
     } catch (_) {
       // Retry before any sync reads or writes the history.
       debugPrint('[garmin] cache migration deferred');

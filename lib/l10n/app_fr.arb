@@ -4718,5 +4718,11 @@
   "garminRetryMsg": "Traitement des données Garmin impossible. Réessayez.",
   "coachListeningNow": "Je vous écoute…",
   "journalTagVaccination": "vaccin",
-  "checkFeedbackSavedLater": "Enregistré. Pris en compte après la prochaine synchronisation."
+  "checkFeedbackSavedLater": "Enregistré. Pris en compte après la prochaine synchronisation.",
+  "garminNightGapRetryingTitle": "Nuit pas encore chez Garmin",
+  "garminNightGapRetryingBody": "Ta montre a enregistré la journée, mais la nuit n’est pas encore arrivée chez Garmin. L’app réessaie d’elle-même.",
+  "garminNightGapExhaustedTitle": "Aucune donnée de nuit de Garmin",
+  "garminNightGapExhaustedBody": "Garmin n’a envoyé aucune nuit pour ce jour, même après plusieurs tentatives.",
+  "homeNightGapRetrying": "Nuit pas encore chez Garmin, nouvel essai prévu.",
+  "homeNightGapExhausted": "Aucune donnée de nuit de Garmin."
 }

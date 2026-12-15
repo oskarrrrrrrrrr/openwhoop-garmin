@@ -17,6 +17,7 @@ import '../compute/profile.dart';
 import '../data/local_repository.dart';
 import '../data/local_repository_impl.dart';
 import '../import/garmin_ingest.dart';
+import '../import/garmin_night_gaps.dart' show nightGapWindowDates;
 import '../integrations/garmin_activity_detail.dart' show GarminActivityDetail;
 import '../integrations/garmin_connect.dart';
 import '../state/wearable_preferences.dart';
@@ -26,6 +27,10 @@ import 'reset_gate.dart';
 /// Minimum gap between two background pulls. Garmin rarely has anything new
 /// sooner, and every pull spends the user's Garmin rate budget.
 const kGarminBackgroundMinGap = Duration(hours: 2);
+
+/// A background wake fetches missing nights again (PS-18) only with at
+/// least this budget: the processing wake, not the short refresh wake.
+const kGarminNightGapMinBudget = Duration(seconds: 60);
 
 /// Whether a background wake should pull from Garmin Connect now.
 @visibleForTesting
@@ -74,6 +79,12 @@ class GarminCloudSync {
   static Future<GarminIngestResult> Function(List<GarminDayInput> days)?
   debugIngest;
 
+  /// Test seam: the missing-night pass after the pull (PS-18). Null runs
+  /// the real one, except with [debugFetchDays] set (a fake pull has no
+  /// Garmin client to fetch nights from), where it is skipped.
+  @visibleForTesting
+  static Future<void> Function(int generation)? debugCloseNightGaps;
+
   /// Called after a background pull wrote days, so a live UI can reload.
   static VoidCallback? onBackgroundSynced;
 
@@ -115,6 +126,7 @@ class GarminCloudSync {
       try {
         final List<GarminDayInput> fetchedDays;
         Future<void> Function()? recordSuccess;
+        Future<void> Function()? closeNightGaps;
         var activityDetails = const <String, GarminActivityDetail>{};
         final fake = debugFetchDays;
         if (fake != null) {
@@ -135,7 +147,29 @@ class GarminCloudSync {
             watchModel: fetched.meta.watchModel,
             diagnostics: fetched.diagnostics,
           );
+          // PS-18: a few missing nights again, only in a long wake (a
+          // refresh wake has no room for a second pull and ingest) and
+          // within half its budget. A cut-off pass writes nothing; the next
+          // sync retries.
+          if (budget >= kGarminNightGapMinBudget) {
+            closeNightGaps = () => GarminIngest.closeNightGaps(
+              fetch: (dates) => client
+                  .fetchNightDays(
+                    dates: dates,
+                    displayName: fetched.meta.displayName,
+                    strictNocturnalOnly: prefs.strictNocturnalOnly,
+                    shouldStop: stopped,
+                  )
+                  .timeout(budget ~/ 2),
+              profile: profile,
+              engine: engine,
+              justFetched: nightGapWindowDates(days),
+              resetGeneration: generation,
+            );
+          }
         }
+        final gapSeam = debugCloseNightGaps;
+        if (gapSeam != null) closeNightGaps = () => gapSeam(generation);
         if (stopped()) return null;
         final res =
             await (debugIngest?.call(fetchedDays) ??
@@ -151,6 +185,8 @@ class GarminCloudSync {
         if (stopped()) return null;
         if (res.daysWritten + res.daysSkippedMeasured > 0) {
           await recordSuccess?.call();
+          await closeNightGaps?.call();
+          if (stopped()) return null;
           onBackgroundSynced?.call();
         }
         // The night landed without the app open: widget + "recovery ready"

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/data/day_label.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
+import 'package:openstrap_edge/import/garmin_night_gaps.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/models/metric.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
@@ -922,6 +923,58 @@ void main() {
     expect(find.text('No Garmin sleep data'), findsOneWidget);
     expect(find.text('Garmin Connect'), findsOneWidget);
     expect(find.text('No night to show'), findsNothing);
+  });
+
+  testWidgets('in Garmin mode a worn day whose night is still being fetched '
+      'says so, and once given up says Garmin sent none (PS-18)', (t) async {
+    await t.runAsync(() => WearablePreferences.instance.setSource(WearableSourceMode.garmin));
+    addTearDown(() => t.runAsync(() => WearablePreferences.instance.setSource(WearableSourceMode.whoop)));
+    addTearDown(() => GarminNightGaps.debugSet(const {}));
+    GarminNightGaps.debugSet(const {'2026-05-20': NightGapState.retrying});
+    await _pump(t, const SleepData(day: '2026-05-20'));
+    expect(find.text('Night not at Garmin yet'), findsOneWidget);
+    expect(find.textContaining('tries again on its own'), findsOneWidget);
+    expect(find.text('No Garmin sleep data'), findsNothing);
+
+    GarminNightGaps.debugSet(const {'2026-05-20': NightGapState.exhausted});
+    await _pump(t, const SleepData(day: '2026-05-21'));
+    await _pump(t, const SleepData(day: '2026-05-20'));
+    expect(find.text('No night data from Garmin'), findsOneWidget);
+    expect(find.text('Night not at Garmin yet'), findsNothing);
+  });
+
+  testWidgets('in Garmin mode the missing-night cards in German (PS-18)',
+      (t) async {
+    await t.runAsync(() => WearablePreferences.instance.setSource(WearableSourceMode.garmin));
+    addTearDown(() => t.runAsync(() => WearablePreferences.instance.setSource(WearableSourceMode.whoop)));
+    addTearDown(() => GarminNightGaps.debugSet(const {}));
+    final de = lookupAppLocalizations(const Locale('de'));
+    Future<void> pump(String day) async {
+      t.view.physicalSize = const Size(390 * 3, 2400 * 3);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(MaterialApp(
+        key: ValueKey(day),
+        locale: const Locale('de'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        theme: buildTheme(Brightness.light),
+        home: SleepDetail(data: SleepData(day: day)),
+      ));
+      await t.pumpAndSettle();
+    }
+
+    GarminNightGaps.debugSet(const {
+      '2026-05-20': NightGapState.retrying,
+      '2026-05-21': NightGapState.exhausted,
+    });
+    await pump('2026-05-20');
+    expect(find.text(de.garminNightGapRetryingTitle), findsOneWidget);
+    expect(find.text(de.garminNightGapRetryingBody), findsOneWidget);
+    await pump('2026-05-21');
+    expect(find.text(de.garminNightGapExhaustedTitle), findsOneWidget);
+    expect(find.text(de.garminNightGapExhaustedBody), findsOneWidget);
+    expect(find.text(de.garminNightGapRetryingTitle), findsNothing);
   });
 
   testWidgets('the wake-time shortcut opens just the wake picker', (t) async {
