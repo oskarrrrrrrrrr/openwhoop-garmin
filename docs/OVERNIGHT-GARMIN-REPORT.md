@@ -283,3 +283,17 @@ Funde dabei:
   - Optionen:
     - a) Freigeben und die drei Zonen mit `GENERATE_GOLDEN=1` neu erzeugen, wenn die Upstream-Änderungen gewollt sind.
     - b) Den onehz-Stand im Fork auf den bisherigen App-Pin `7022509` zurückhalten.
+
+### Nachtrag: zweite Welle am 15.12. (Abend)
+- Gemergt in analytics `8e414d9`:
+  - L1: lokale Zeiten ohne Zone werden unabhängig von der Zeitzone des Rechners umgerechnet.
+  - L4: Beim SRI zählt ein Abend ohne folgende Nacht nicht mehr als wach.
+  - L5: SpO₂ kommt nur noch aus dem Schlaf.
+  - `rsaRespRate`: Bei gekoppelter Atmung werden Aliase zurückgehalten. In synthetischen Nächten sinken die falschen Werte kreuzvalidiert von 124 auf 30, die normalen Nächte bleiben fast vollständig (343 → 340).
+- App:
+  - Pin `8e414d9`, `kAlgoVersion` 146.
+  - Gemergt sind `ps/review-app-p1` (P1-1 bis P1-5 und mehrere P2-Punkte) und `ps/koerper-check-compact` (kompakte, aufklappbare Karte auf „Heute“).
+- Neue Punkte für Oskar:
+  - **P2-16 Garmin-Aktivitätsname:** entfernen (dann fehlt der Titel der Workout-Seite) oder behalten (dann Kommentar korrigieren und den Namen in PRIVACY.md offenlegen; er landet auch in Backup und Export). Entscheidung nötig.
+  - **WHOOP-Golden (Ergänzung zu „Nachtrag: WHOOP-Goldens“ oben):** `rsaRespRate` ändert die Atemfrequenz von WHOOP-Nutzern zusätzlich. Die Entscheidung „Golden neu erzeugen oder onehz zurückhalten“ deckt das mit ab.
+  - Kleinigkeit: Der Bereich der Hauttemperatur wird als „-0,3–+0,3“ angezeigt, ein Zahlenformat aus der Detailseite.

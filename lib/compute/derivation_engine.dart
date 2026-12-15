@@ -2016,7 +2016,10 @@ import 'vendor_sleep.dart';
 // 144 → 145 (analytics-garmin @ 9a290f8, Tom-Sync): Garmin daily strain
 // banks daily load, so quiet minutes before a walk no longer cancel it (live
 // and batch). WHOOP output is unchanged (the option defaults to off).
-const int kAlgoVersion = 145;
+// 145 → 146 (analytics-garmin @ 8e414d9): review L1/L4/L5 (host-independent
+// local times, SRI evenings without a next night, nocturnal-only SpO2) and
+// rsaRespRate withholding aliases under coupled breathing (night.rhythm 4).
+const int kAlgoVersion = 146;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -2221,7 +2224,8 @@ const int kAlgoVersion = 145;
 // REPIN @ b783741: review fixes (GDPR parser, coach export, Körper-Check), v143.
 // REPIN @ c79b3c6: Körper-Check loneStrongZ 4.5 (validation pass 2), v144.
 // REPIN @ 9a290f8: Tom-Sync daily-load banking for Garmin strain, v145.
-const String kAnalyticsPin = '9a290f8e529c3aeedbed68bc3c1c59e6ff21829e';
+// REPIN @ 8e414d9: review L1/L4/L5, rsaRespRate coupling guard, v146.
+const String kAnalyticsPin = '8e414d9055198ce3af38d6380f792dc227f69ab3';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both
