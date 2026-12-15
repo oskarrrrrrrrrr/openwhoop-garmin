@@ -926,6 +926,10 @@ class GarminIngest {
           fresh.sleepDetails?.mergedWith(old.sleepDetails) ?? old.sleepDetails,
       dailyDetails:
           fresh.dailyDetails?.mergedWith(old.dailyDetails) ?? old.dailyDetails,
+      // Per curve, the copy that reaches later in the day wins (a midday sync
+      // must not cut off an evening one); days outside today/yesterday get no
+      // fresh curve and keep the cached one.
+      intraday: fresh.intraday?.mergedWith(old.intraday) ?? old.intraday,
       sleep: (fresh.sleep?.effectiveSleepSec ?? 0) > 0
           ? fresh.sleep
           : old.sleep,
@@ -1067,6 +1071,17 @@ class GarminIngest {
         if (p.value.isFinite && p.value > 0)
           {'t': (p.tsMs / 1000.0).round(), 'v': p.value},
     ];
+    // Garmin's intraday curves for the Body Battery card (PS-17), Garmin's
+    // values passed through for display. Same `{t: epochSeconds, v}` shape as
+    // the other curves; the points sit on 15-min buckets, so a missing bucket
+    // is a gap the card draws as a break.
+    final intraday = eval.intraday ?? input.intraday;
+    List<Map<String, num>> levelCurve(List<GarminLevelPoint>? pts) => [
+      for (final p in pts ?? const <GarminLevelPoint>[])
+        {'t': p.tMs ~/ 1000, 'v': p.level},
+    ];
+    final bodyBatteryCurve = levelCurve(intraday?.bodyBattery);
+    final stressCurve = levelCurve(intraday?.stress);
     final hypnogram = [
       for (final s in input.sleep?.stages ?? const <GarminSleepStage>[])
         if (s.endMs > s.startMs)
@@ -1253,6 +1268,8 @@ class GarminIngest {
         'strain_curve': strainCurve,
         'hrv_timeline': hrvTimeline,
         'hypnogram': hypnogram,
+        if (bodyBatteryCurve.isNotEmpty) 'body_battery_curve': bodyBatteryCurve,
+        if (stressCurve.isNotEmpty) 'stress_curve': stressCurve,
       },
       'scalars': {
         ...seriesMap,
@@ -2033,6 +2050,9 @@ class GarminIngest {
     'hrv_details': ?d.hrvDetails?.toJson(),
     'sleep_details': ?d.sleepDetails?.toJson(),
     'daily_details': ?d.dailyDetails?.toJson(),
+    // PS-17, display-only: at most 96 points per curve (15-min buckets), and
+    // only on days that were fetched as today or yesterday.
+    'intraday': ?d.intraday?.toJson(),
     'hr': _points(d.hrSeries),
     'hrv5': _points(d.hrv5MinSeries),
     'temp': _points(d.skinTempSeriesC),
@@ -2124,6 +2144,7 @@ class GarminIngest {
       hrvDetails: GarminHrvDetails.fromJson(m['hrv_details'] as Map?),
       sleepDetails: GarminSleepDetails.fromJson(m['sleep_details'] as Map?),
       dailyDetails: GarminDailyDetails.fromJson(m['daily_details'] as Map?),
+      intraday: GarminIntraday.fromJson(m['intraday'] as Map?),
       hrSeries: _readPoints(m['hr']),
       hrv5MinSeries: _readPoints(m['hrv5']),
       skinTempSeriesC: _readPoints(m['temp']),

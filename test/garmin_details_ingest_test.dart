@@ -229,7 +229,7 @@ void main() {
     expect(t.bodyBattery.drained, 70.0);
     expect(t.bodyBattery.atWake, 88.0);
     expect(t.bodyBattery.max, 85.0);
-    // Analytics has no intraday Body Battery series, so no curve.
+    // These days carry no dailyStress payload, so no intraday curve.
     expect(t.bodyBattery.curve, isEmpty);
     expect(t.stress.buckets, [30000, 12000, 4200, 900]);
     expect(t.hrv.lastNight, 55.0 + 2 % 4);

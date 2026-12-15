@@ -1308,6 +1308,13 @@ class GarminConnectClient extends ChangeNotifier {
     // (timeout/5xx on HRV, respiration, or training readiness) degrade cleanly
     // so core HR, sleep, and workouts still sync.
     final out = <GarminDayInput>[];
+    // Intraday Body Battery / stress curves (PS-17): only today and
+    // yesterday, so a sync costs two extra requests however long the window
+    // (a 90-day backfill included). Display-only; never read by a metric.
+    final intradayDates = {
+      _fmtDate(DateTime(today.year, today.month, today.day)),
+      _fmtDate(DateTime(today.year, today.month, today.day - 1)),
+    };
     var sleepDays = 0;
     var hrvDays = 0;
     var hrDays = 0;
@@ -1381,6 +1388,15 @@ class GarminConnectClient extends ChangeNotifier {
         );
       }
 
+      // After the outage check: the curve is optional and must neither count
+      // toward "every endpoint failed" nor fail the day.
+      Map<String, dynamic>? dailyStress;
+      if (intradayDates.contains(dateStr)) {
+        stopIfAsked();
+        dailyStress = await _fetchDailyStress(dateStr, partialErrors);
+        stopIfAsked();
+      }
+
       // A 404 or empty payload is missing data, not a transport outage.
       for (final entry in {
         'summary': summary,
@@ -1404,6 +1420,7 @@ class GarminConnectClient extends ChangeNotifier {
         sleep: sleep,
         respiration: respiration,
         trainingReadiness: trainingReadiness,
+        dailyStress: dailyStress,
         workouts: workoutsByDate[dateStr] ?? const [],
         strictNocturnalOnly: strictNocturnalOnly,
       );
@@ -1632,6 +1649,37 @@ class GarminConnectClient extends ChangeNotifier {
       partialErrors.add(
         dateStr != null ? '$streamName@$dateStr:parse' : '$streamName:parse',
       );
+      return null;
+    }
+  }
+
+  /// `dailyStress` for one day (PS-17), or null. Unlike the core streams a
+  /// failure here never aborts the sync, rate limit and timeouts included:
+  /// the curve is display-only and the next sync asks again. Only a rejected
+  /// login (401/403) or an ended session still propagates, because every
+  /// later request would fail the same way.
+  Future<Map<String, dynamic>?> _fetchDailyStress(
+    String dateStr,
+    List<String> partialErrors,
+  ) async {
+    try {
+      final res = await _apiGet(
+        '/wellness-service/wellness/dailyStress/$dateStr',
+      );
+      return res is Map<String, dynamic> ? res : null;
+    } on GarminAuthException catch (e) {
+      if (e is _SessionEnded || e.statusCode == 401 || e.statusCode == 403) {
+        rethrow;
+      }
+      final code = e.isTimeout
+          ? 'timeout'
+          : e.isOffline
+              ? 'offline'
+              : (e.statusCode != null ? 'http_${e.statusCode}' : 'error');
+      partialErrors.add('daily_stress@$dateStr:$code');
+      return null;
+    } on FormatException {
+      partialErrors.add('daily_stress@$dateStr:parse');
       return null;
     }
   }
