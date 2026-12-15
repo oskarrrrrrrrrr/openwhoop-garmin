@@ -969,8 +969,8 @@ packages:
     dependency: "direct main"
     description:
       path: "."
-      ref: f780b6827ec4215f13844f9e200c380f130ef608
-      resolved-ref: f780b6827ec4215f13844f9e200c380f130ef608
+      ref: b7837412ba92751b35f8d416f43afb0a86550b18
+      resolved-ref: b7837412ba92751b35f8d416f43afb0a86550b18
       url: "https://github.com/oskarrrrrrrrrr/analytics-garmin.git"
     source: git
     version: "1.0.0"

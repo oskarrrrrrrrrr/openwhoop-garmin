@@ -550,7 +550,9 @@ dependencies:
       # Körper-Check engine with false-alarm feedback, illness validation tool,
       # MCP server; carries the fork's main onehz changes, so kAlgoVersion 142.
       # @ f780b68: adds intraday Body Battery / stress curves (display only).
-      ref: f780b6827ec4215f13844f9e200c380f130ef608
+      # @ b783741: review fixes (GDPR parser, coach export, Körper-Check), so
+      # kAlgoVersion 143.
+      ref: b7837412ba92751b35f8d416f43afb0a86550b18
 
   # BLE — flutter_blue_plus is the maintained cross-platform GATT client.
   flutter_blue_plus: ^1.36.8

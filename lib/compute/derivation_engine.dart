@@ -2004,7 +2004,13 @@ import 'vendor_sleep.dart';
 // fork carries its main's onehz changes (sleep util, anomaly, skin temp, HR
 // zones, calories) next to the Garmin-only code, so every stored day is
 // derived again rather than served as if the old analytics produced it.
-const int kAlgoVersion = 142;
+// 142 → 143 (analytics-garmin @ b783741, review fixes): GDPR distances always
+// cm → m, numeric startTimeLocal sets the local day, sleep vitals from the
+// longest sleep row, Intervals workouts without a start are skipped, coach
+// history baselines exclude the last day; Körper-Check scores whole-unit
+// respiration / resting HR instead of abstaining, accepts negative overnight
+// Body Battery and compares training load with training days only.
+const int kAlgoVersion = 143;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -2206,7 +2212,8 @@ const int kAlgoVersion = 142;
 // Körper-Check, validation tool, MCP server), for v142.
 // REPIN @ f780b68: + intraday Body Battery / stress curves, display only, still
 // v142 (that version has not shipped).
-const String kAnalyticsPin = 'f780b6827ec4215f13844f9e200c380f130ef608';
+// REPIN @ b783741: review fixes (GDPR parser, coach export, Körper-Check), v143.
+const String kAnalyticsPin = 'b7837412ba92751b35f8d416f43afb0a86550b18';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both

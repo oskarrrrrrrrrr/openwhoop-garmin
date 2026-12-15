@@ -6,11 +6,12 @@ import 'package:openstrap_edge/compute/derivation_engine.dart';
 void main() {
   // WHY: finalized days need a new version when the analytics pin changes outputs.
   test('ED-2b adoption and workout rest repin name their output changes', () {
-    expect(kAlgoVersion, 142);
+    expect(kAlgoVersion, 143);
     // v142: repinned to analytics-garmin @ 01da3a2 (Garmin fork), then f780b68
-    // (display-only intraday curves); the bump
-    // re-derives stored days instead of serving them as the old analytics'.
-    expect(kAnalyticsPin, 'f780b6827ec4215f13844f9e200c380f130ef608');
+    // (display-only intraday curves); v143: b783741 (review fixes in the GDPR
+    // parser, coach export and Körper-Check). The bump re-derives stored days
+    // instead of serving them as the old analytics'.
+    expect(kAnalyticsPin, 'b7837412ba92751b35f8d416f43afb0a86550b18');
     final src = File('lib/compute/derivation_engine.dart').readAsStringSync();
     final at = src.indexOf('// 121 → 122');
     expect(at, isNonNegative);
