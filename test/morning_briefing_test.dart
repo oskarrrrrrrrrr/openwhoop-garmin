@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_edge/ai/morning_briefing.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/sync/reset_gate.dart';
 import 'package:openstrap_edge/ui2/screens/morning_briefing_card.dart';
 
 class _MemKv implements BriefingKv {
@@ -59,6 +60,24 @@ GarminCoachExport _export(List<(String, String, double)> rows) =>
 
 void main() {
   final morning = DateTime(2026, 12, 14, 7, 30);
+
+  test('a reset during the model call does not write the old briefing back (review P2-17)',
+      () async {
+    final gate = Completer<String>();
+    final kv = _MemKv();
+    final s = MorningBriefingService(
+        kv: kv, complete: ({required system, required user}) => gate.future);
+    final pending =
+        s.onGarminSync(newData: true, facts: _facts, lang: 'de', now: morning);
+    await Future<void>.delayed(Duration.zero);
+    ResetGate.enter();
+    s.clear();
+    ResetGate.leave();
+    gate.complete('Text of the deleted account.');
+    expect(await pending, isNull);
+    expect(s.cached(day: '2026-12-14', lang: 'de'), isNull);
+    expect(kv.m[MorningBriefingService.kKey], isEmpty);
+  });
 
   group('fromCoachExport never substitutes a metric (review P1-2, P2-19)', () {
     test('Garmin Training Readiness is not served as OpenStrap readiness', () {

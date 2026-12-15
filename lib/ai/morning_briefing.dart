@@ -21,6 +21,7 @@ import 'package:openstrap_analytics/garmin.dart';
 import '../data/day_label.dart';
 import '../l10n/app_localizations.dart';
 import '../state/prefs.dart';
+import '../sync/reset_gate.dart';
 
 /// Compact, token-cheap facts for one morning. Every field nullable: absent
 /// input is absent here (never 0).
@@ -351,6 +352,9 @@ class MorningBriefingService {
 
   Future<MorningBriefing?> _generate(
       String day, MorningFacts facts, String lang, DateTime now) async {
+    // The model call can take [kModelTimeout]. A "delete all data" landing
+    // meanwhile must not get the deleted account's briefing written back.
+    final generation = ResetGate.generation;
     var text = '';
     var source = MorningBriefingSource.rules;
     final c = complete;
@@ -379,6 +383,7 @@ class MorningBriefingService {
       lang: lang,
       attemptedAtMs: now.millisecondsSinceEpoch,
     );
+    if (ResetGate.changedSince(generation)) return null;
     // Never overwrite a final briefing stored meanwhile.
     final cur = cached(day: day, lang: lang);
     if (cur != null && cur.isFinal) return cur;
