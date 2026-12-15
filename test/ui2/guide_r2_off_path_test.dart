@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_test.dart'; import 'package:openstrap_edge/data/db.dart';
+import 'package:flutter/material.dart'; import 'package:flutter/rendering.dart' show RenderParagraph; import 'package:openstrap_edge/ui2/guides/tree_geometry.dart'; import 'package:flutter_test/flutter_test.dart'; import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/ui2/grammar.dart'; import 'package:openstrap_edge/ui2/guides/guide_run.dart';
 import 'package:openstrap_edge/ui2/guides/guide_dim.dart'; import 'package:openstrap_edge/ui2/guides/guide_runner.dart';
 import 'package:openstrap_edge/ui2/guides/guide_step_card.dart'; import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart';
@@ -28,8 +28,18 @@ void main() { setUpAll(() => r2OpenDb('guide_r2_off_path.db')); tearDownAll(Loca
       // # catches: a neighbour exemption for a route back that is a tab in the bottom bar.
       final units = r2Units(page); expect(overlay.paintedShapes.where((s) => s.kind.name != 'dim'), isEmpty,
         reason: 'off path: no placeholders; got ${[for (final s in overlay.paintedShapes) if (s.kind.name != 'dim') '${s.kind.name}@${s.rect}']}');
-      for (final unit in units) { expect(overlay.paintedShapes.any((s) => s.kind.name == 'dim' && r2Contains(s.rect, unit.rect)), isTrue,
-          reason: 'off-path component ${unit.element.widget.runtimeType}: ${unit.text}'); } final button = t.element(find.byKey(GuideStepCard.backToGuideKey));
+      // A component scrolled behind the glass tab bar (extendBody) with its centre in the bar is left to the chrome, as the plan
+      // documents (skeleton.dart planSkeleton `kept`: "Chrome keeps only the units that lie IN it (their centre inside)"); a veil there
+      // would cover the route-back tab. Such a component must have nothing legible above the bar, where it would show undimmed.
+      final bar = t.getRect(r2Tabs()); final pageBox = laidOutBox(page)!; var dimmed = 0;
+      for (final unit in units) { if (bar.contains(unit.rect.center)) {
+          for (final e in onstageElements(unit.element)) { final ro = e.renderObject; if (e is! RenderObjectElement || ro is! RenderParagraph || ro.text.toPlainText().trim().isEmpty) continue;
+            final line = rectInRoot(ro, pageBox).intersect(visibleBoundsInRoot(ro, pageBox)); if (line.isEmpty) continue;
+            expect(line.top, greaterThanOrEqualTo(bar.top - .5), reason: 'component behind the tab bar ${unit.element.widget.runtimeType}: "${ro.text.toPlainText()}" shows above the bar undimmed'); }
+          continue; }
+        expect(overlay.paintedShapes.any((s) => s.kind.name == 'dim' && r2Contains(s.rect, unit.rect)), isTrue,
+          reason: 'off-path component ${unit.element.widget.runtimeType}: ${unit.text}'); dimmed++; }
+      expect(dimmed, greaterThan(3), reason: 'positive control: the content above the bar is dimmed component by component'); final button = t.element(find.byKey(GuideStepCard.backToGuideKey));
       expect(GuideDimScope.controllerOf(button)!.looks!.lookOf(button), isNull,
         reason: 'the instruction card belongs to the overlay, outside the dimmed page'); } finally { app.runner.exit();
       await t.pumpWidget(const SizedBox()); app.dispose(); await t.pump(); } });
