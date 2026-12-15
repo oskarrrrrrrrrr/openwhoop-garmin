@@ -37,15 +37,18 @@ class PressableRows implements UnscopedGuideContent {
 }
 
 /// The controls or texts the screen prints under these [labels] (those that
-/// resolve to exactly one place).
+/// resolve to exactly one place). [within] scopes every label to the subtree of
+/// another target, as [GuideTarget.label] does: short labels ("Tue") also appear
+/// on unrelated screens.
 class LabelledContent implements GuideContent {
   final List<GuideText> labels;
-  const LabelledContent(this.labels);
+  final GuideTarget? within;
+  const LabelledContent(this.labels, {this.within});
 
   @override
   List<TargetFound> resolve(Element root, AppLocalizations l) => [
     for (final label in labels)
-      if (GuideTarget.label(label).resolve(root, l) case final TargetFound found) found,
+      if (GuideTarget.label(label, within: within).resolve(root, l) case final TargetFound found) found,
   ];
 }
 

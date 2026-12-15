@@ -12,6 +12,8 @@
 // Step 3's anchor ("Wake time") exists once a day is on; until then the run
 // stays on step 2.
 
+import 'package:flutter/foundation.dart' show ValueKey;
+
 import 'guide.dart';
 import 'guide_navigation.dart';
 import 'guide_content.dart';
@@ -20,7 +22,11 @@ import 'guide_copy.dart';
 import 'guide_labels.dart';
 
 final _alarmRow = GuideTarget.label(ScreenLabel.settingsAlarmRowTitle);
-final _tuesday = GuideTarget.label(ScreenLabel.wellnessTue);
+/// The alarm screen's "Weekly schedule" group (alarm.dart). The short weekday
+/// labels also head the Sleep tab's week calendar, step 1's page, so step 2's
+/// day labels only count inside this group.
+final _schedule = GuideTarget.key(const ValueKey('alarm-weekly-schedule'));
+final _tuesday = GuideTarget.label(ScreenLabel.wellnessTue, within: _schedule);
 final _wakeTime = GuideTarget.firstLabel(ScreenLabel.alarmWakeTimeRowTitle);
 
 Guide get alarmScheduleGuide => Guide(
@@ -41,7 +47,7 @@ Guide get alarmScheduleGuide => Guide(
             id: 'pick-day',
             node: GuideNode.alarm,
             target: _tuesday,
-            alsoTap: [LabelledContent([ScreenLabel.wellnessMon, ScreenLabel.wellnessTue, ScreenLabel.wellnessWed, ScreenLabel.wellnessThu, ScreenLabel.wellnessFri, ScreenLabel.wellnessSat, ScreenLabel.wellnessSun])],
+            alsoTap: [LabelledContent([ScreenLabel.wellnessMon, ScreenLabel.wellnessTue, ScreenLabel.wellnessWed, ScreenLabel.wellnessThu, ScreenLabel.wellnessFri, ScreenLabel.wellnessSat, ScreenLabel.wellnessSun], within: _schedule)],
             anchor: GuideTarget.label(ScreenLabel.alarmScheduleGroup),
             action: GuideAction.tap,
             caption: GuideCopy.alarmCaptionPickDay,
