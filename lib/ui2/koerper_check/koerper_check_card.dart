@@ -133,7 +133,7 @@ String? koerperCompactDetail(AppLocalizations l, KoerperCheckViewData d) {
 /// notable signals, chevron) that expands in place into the five signals, the
 /// feedback chips and the link to [KoerperCheckDetail].
 ///
-/// The expanded state is a local display preference ([prefsKey]); collapsed
+/// The expanded state is a local display preference ([expandedPrefsKey]); collapsed
 /// is the default.
 class KoerperCheckCard extends StatefulWidget {
   final KoerperCheckViewData data;
@@ -146,7 +146,7 @@ class KoerperCheckCard extends StatefulWidget {
   final bool? initiallyExpanded;
 
   /// SharedPreferences key of the expanded state.
-  static const prefsKey = 'koerper_check.card_expanded';
+  static const expandedPrefsKey = 'koerper_check.card_expanded';
 
   const KoerperCheckCard(
       {super.key, required this.data, this.onOpen, this.initiallyExpanded});
@@ -171,7 +171,7 @@ class _KoerperCheckCardState extends State<KoerperCheckCard> {
   Future<void> _restore() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final stored = prefs.getBool(KoerperCheckCard.prefsKey);
+      final stored = prefs.getBool(KoerperCheckCard.expandedPrefsKey);
       // A tap that landed before the read wins over the stored value.
       if (stored != null && mounted && !_animate && stored != _expanded) {
         setState(() => _expanded = stored);
@@ -189,7 +189,7 @@ class _KoerperCheckCardState extends State<KoerperCheckCard> {
     if (widget.initiallyExpanded != null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setBool(KoerperCheckCard.prefsKey, _expanded);
+      await prefs.setBool(KoerperCheckCard.expandedPrefsKey, _expanded);
     } catch (_) {
       // Not persisted; the row still toggles for this session.
     }

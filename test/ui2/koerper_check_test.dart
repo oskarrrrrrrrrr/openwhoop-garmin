@@ -270,7 +270,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('koerper-compact-toggle')));
       await t.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(KoerperCheckCard.prefsKey), isTrue);
+      expect(prefs.getBool(KoerperCheckCard.expandedPrefsKey), isTrue);
 
       // A fresh card (next launch, next night) opens expanded, without animating.
       await t.pumpWidget(const SizedBox());
@@ -282,7 +282,7 @@ void main() {
       // Collapsing is stored too.
       await t.tap(find.byKey(const ValueKey('koerper-compact-toggle')));
       await t.pumpAndSettle();
-      expect(prefs.getBool(KoerperCheckCard.prefsKey), isFalse);
+      expect(prefs.getBool(KoerperCheckCard.expandedPrefsKey), isFalse);
       await t.pumpWidget(const SizedBox());
       await t.pumpWidget(_host(KoerperCheckCard(data: _data(KoerperLightView.green))));
       await t.pump();
@@ -295,7 +295,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('koerper-compact-toggle')));
       await t.pumpAndSettle();
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(KoerperCheckCard.prefsKey), isNull);
+      expect(prefs.getBool(KoerperCheckCard.expandedPrefsKey), isNull);
     });
 
     testWidgets('missing signals render "—", never a number', (t) async {

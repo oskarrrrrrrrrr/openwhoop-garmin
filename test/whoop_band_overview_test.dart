@@ -10,9 +10,15 @@ import 'package:openstrap_edge/ui2/ui2.dart' show RingReading, ActivityRing;
 import 'package:openstrap_edge/models/metric.dart';
 import 'support/guide_r2_scenes.dart' show r2OpenDb;
 import 'support/live_guide_harness.dart';
+import 'support/wearable_source.dart';
 
 void main() {
-  setUpAll(() => r2OpenDb('whoop_band_overview_test.db'));
+  // The band overview door only stays on Today in WHOOP mode; in Garmin mode
+  // Today's week strip replaces that page.
+  setUpAll(() async {
+    await pinWhoopSource();
+    await r2OpenDb('whoop_band_overview_test.db');
+  });
   tearDownAll(LocalDb.close);
   test(
     'overlap keeps native strain including zero and fills each missing measure',

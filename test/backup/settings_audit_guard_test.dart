@@ -58,6 +58,7 @@ const _mustTravel = {
   'notif_relay_enabled', 'notif_relay_packages',
   'home.night.pinned.v1', 'ui.shell_tab.v2', 'ui.recap_range', 'ui.workouts_range',
   'ui.wearable_show_estimates', 'ui.wearable_side_by_side',
+  'koerper_check.card_expanded',
   'sleep_hmm_stages',
   'rough_night.ask', 'rough_night.dismissed',
   // Existing history/dedupe state travels to avoid repeated alerts/imports.
@@ -141,6 +142,9 @@ const _dynamicExamples = {
 const _indirectKeys = <String, List<String>>{
   'lib/ai/briefing.dart:_slotKey(b.period)': ['ai.briefing.morning'],
   'lib/ai/morning_briefing.dart:key': ['ai.morning_briefing'],
+  'lib/ui2/koerper_check/koerper_check_card.dart:KoerperCheckCard.expandedPrefsKey': [
+    'koerper_check.card_expanded',
+  ],
   'lib/ecg/ecg_guard_store.dart:guardKey(serial)': ['ecg.guard.MG123'],
   'lib/ecg/ecg_guard_store.dart:wristKey(serial)': ['ecg.wrist.MG123'],
   'lib/ecg/ecg_guard_store.dart:maverickKey(serial)': ['ecg.maverick.MG123'],

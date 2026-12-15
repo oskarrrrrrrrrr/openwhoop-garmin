@@ -205,6 +205,7 @@ const Map<String, String> kPrefTypes = {
   'ui.shell_tab.v2': 'int',
   'ui.wearable_show_estimates': 'bool',
   'ui.wearable_side_by_side': 'bool',
+  'koerper_check.card_expanded': 'bool',
   'units_system': 'string',
   'update_checks_enabled': 'bool',
   'whoop_import_deleted_workouts': 'stringList',

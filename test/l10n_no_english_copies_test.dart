@@ -31,6 +31,7 @@ final _sameOnPurpose = <String>{
     '$code:exerciseCatalogueName',
   'th:activityCatalogueName',
   for (final code in ['de', 'es', 'hi', 'ru', 'th']) '$code:slotColumnReason',
+  for (final code in ['de', 'es', 'hi', 'ru', 'th']) '$code:koerperCompactLine',
   for (final code in ['de', 'es', 'hi', 'ru', 'th'])
     '$code:slotCapabilityStatus',
   'es:flashFileInfo',
