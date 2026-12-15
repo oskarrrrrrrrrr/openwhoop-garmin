@@ -172,18 +172,25 @@ class GarminCloudSync {
         Future<void> Function(DateTime deadline)? closeNightGaps;
         var activityDetails = const <String, GarminActivityDetail>{};
         final fake = debugFetchDays;
+        // PS-19: a plain `.timeout` only stopped the waiting, not the
+        // requests, so a cut-off pull ran on after the lock and the work
+        // counter were released. The pull now stops itself between
+        // requests at the wake's deadline, and [holdUntilStopped] keeps
+        // the lock and the counter until it has really ended (its late
+        // result is dropped).
         if (fake != null) {
-          fetchedDays = await fake(days).timeout(budget);
+          fetchedDays = await holdUntilStopped(fake(days), budget);
         } else {
           final existing = await GarminIngest.existingGarminActivityIds();
-          final fetched = await client
-              .fetchRecentDays(
-                days: days,
-                strictNocturnalOnly: prefs.strictNocturnalOnly,
-                skipActivityIds: existing,
-                shouldStop: stopped,
-              )
-              .timeout(budget);
+          final fetched = await holdUntilStopped(
+            client.fetchRecentDays(
+              days: days,
+              strictNocturnalOnly: prefs.strictNocturnalOnly,
+              skipActivityIds: existing,
+              shouldStop: () => stopped() || clock().isAfter(wakeDeadline),
+            ),
+            _nonNegative(wakeDeadline.difference(clock())),
+          );
           fetchedDays = fetched.days;
           activityDetails = fetched.activityDetails;
           recordSuccess = () => client.recordSyncSuccess(

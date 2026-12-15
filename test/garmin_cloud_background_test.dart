@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -5,7 +7,7 @@ import 'package:openstrap_edge/compute/derivation_engine.dart';
 import 'package:openstrap_edge/compute/profile.dart';
 import 'package:openstrap_edge/data/local_repository.dart';
 import 'package:openstrap_edge/import/garmin_ingest.dart'
-    show GarminIngestResult;
+    show GarminIngest, GarminIngestResult;
 import 'package:openstrap_edge/state/wearable_preferences.dart';
 import 'package:openstrap_edge/sync/garmin_cloud_background.dart';
 import 'package:openstrap_edge/sync/garmin_post_sync.dart';
@@ -121,8 +123,11 @@ void main() {
         expect(res?.daysWritten, 2);
         expect(widgetRefreshes, 1);
         expect(pushChecks, 1);
-        expect(koerperChecks, 1,
-            reason: 'a background wake checks the Körper-Check red push too');
+        expect(
+          koerperChecks,
+          1,
+          reason: 'a background wake checks the Körper-Check red push too',
+        );
       },
     );
 
@@ -173,6 +178,47 @@ void main() {
       expect(fetches, 1);
       expect(ingested, isFalse);
       expect(widgetRefreshes + pushChecks, 0);
+    });
+
+    test('a pull past the budget keeps the lock and the work count until it '
+        'ends, then writes nothing (PS-19)', () async {
+      final release = Completer<void>();
+      var ingested = false;
+      GarminCloudSync.debugFetchDays = (_) async {
+        fetches++;
+        await release.future;
+        return const [];
+      };
+      GarminCloudSync.debugIngest = (_) async {
+        ingested = true;
+        throw StateError('must not ingest a late pull');
+      };
+      var done = false;
+      final wake = GarminCloudSync.backgroundIfDue(
+        profile: const Profile(),
+        engine: DerivationEngine(log: (_) {}, background: true),
+        days: 2,
+        budget: const Duration(milliseconds: 20),
+      ).whenComplete(() => done = true);
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+      expect(fetches, 1);
+      expect(done, isFalse, reason: 'the cut-off pull still runs');
+      expect(
+        GarminCloudSync.inFlight,
+        isTrue,
+        reason: 'no foreground sync may overlap the running pull',
+      );
+      expect(
+        GarminIngest.ingestRunning,
+        isTrue,
+        reason: 'a reset must wait for the running pull',
+      );
+      release.complete();
+      expect(await wake, isNull);
+      expect(ingested, isFalse);
+      expect(widgetRefreshes + pushChecks, 0);
+      expect(GarminCloudSync.inFlight, isFalse);
+      expect(GarminIngest.ingestRunning, isFalse);
     });
 
     test('a failed fetch: skipped, no post-sync, lock released', () async {
