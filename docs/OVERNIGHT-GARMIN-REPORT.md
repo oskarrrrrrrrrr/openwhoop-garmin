@@ -245,7 +245,14 @@ Funde dabei:
      - Android: Die Spracheingabe hat keine `RECORD_AUDIO`-Berechtigung.
      - PS-15: Die quarantänierte Datenbank ist auf iOS nicht mehr über die Dateien-App erreichbar. Im Konfliktfall bleibt die Datenbank in „Dokumente“ still liegen. Der Umzug selbst ist laut Review sauber.
    - Tests: `ed2b_checkpoints_test.dart:280` erwartet RSA v3 und bekommt seit dem Analytics-Repin v4. Die Erwartung ist veraltet, die Anpassung ist eine Zeile.
-10. Weitere Befunde, etwa von Fable, kommen hier dazu.
+10. **Fable-Validierung (analytics-Branch `fable/validation` @ `c79b3c6`, lokal, nicht gepusht, nicht übernommen). Entscheidung von Oskar nötig.**
+   - Vorschlag: Ein starkes Signal allein (praktisch der Ruhepuls) wird erst ab z 4,5 gelb statt ab 3,5. Die neue Option heißt `loneStrongZ`, Rot bleibt unverändert.
+   - Gemessen auf dem Stanford-Datensatz: gleich viele Treffer (26 von 41), gleich viele Frühwarnungen (11). Die Fehlalarme bei Gesunden sinken von 1,22 auf 1,05 pro Personenmonat. Die Kreuzvalidierung wählt 4,5 stabil.
+   - **Widerspricht der Freigabe aus Punkt 7:** Mit 4,5 wäre ein konstanter Ruhepuls von 58 und danach 62 wieder grün. Deshalb nicht übernommen. Wenn gewollt: `c79b3c6` übernehmen (Fast-Forward auf `b783741`), dann App-Repin und `kAlgoVersion` 144.
+   - Nur notiert, keine Änderung:
+     - CUSUM `h` 3 als Option: mehr Frühwarnungen (17 statt 11), aber 1,34 Fehlalarme pro Personenmonat. Das ist eine Produktentscheidung.
+     - `rsaRespRate`: Ist die Atmung eng an die Herzfrequenz gekoppelt (mehr als 0,5 Atemzüge pro Schlag), kann als Atemfrequenz ein Alias veröffentlicht werden. Aus Schlagabständen allein lässt sich das nicht trennen, es ist nur dokumentiert.
+   - App-Befund: `lib/import/garmin_ingest.dart:1501` übergibt an Tagen ohne Training `null` statt 0 als `priorDayTrainingLoad`. Der Trainingslast-Störfaktor greift dadurch erst ab 7 Trainings in 28 Tagen. Nicht umgesetzt.
 
 ### Abschluss (15.12.)
 - Gepusht ist nur `feat/garmin-overnight`, `main` ist unberührt:
