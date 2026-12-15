@@ -25,22 +25,22 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 
 | ID | Titel | Prio | Aufwand | Abhängig von | Status | Branch / Worktree | Commit |
 |---|---|---|---|---|---|---|---|
-| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | erledigt | analytics `ps/garmin-felder` gemergt; Details überleben inkrementellen Sync; Heute-Schlüssel und Aktivitäts-Extras gespeichert | analytics: e2cc6f9, 8c14405 · App: 07b29ba, 221704b, 9477fa1 |
-| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | erledigt | `ps/widgets-push` gemergt | App: 3870859 |
-| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | erledigt (iPhone-Check offen) | Engine, UI und App-Verdrahtung gemergt; Lutealphase als Störfaktor → PS-10 | analytics: 5da4b6b · App: 165d3cc, 7a7fbbc, 5376762, 9de9dc7, f4ab102 |
-| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | erledigt (iPhone-Check offen) | `ps/navigation` gemergt; doppelte Chips in Trends entfernt | App: 317b7cb, bbb633f |
-| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | erledigt (iPhone-Check offen) | `ps/heute-karten` gemergt; Schlüssel kommen jetzt aus dem Sync. Keine Body-Battery-Kurve, weil Analytics keine Tagesreihe liefert | App: 15ade75, 9477fa1 |
-| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | gemergt, Rest offen | Engine im Werkzeug (620836a); offen: Rückblick auf eigene Historie | analytics: fafd878, a9c7bc1, 620836a |
-| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | erledigt | `ps/trends` gemergt; HRV-Band aus Garmins gespeichertem Bereich | App: f6846c9, 96e6829, bbb633f |
-| PS-08 | Workout-Details | P2 | M | – | erledigt | `ps/workout-details` gemergt | App: 91e97a9 |
-| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | erledigt (iPhone-Check offen) | `ps/coach-briefing` gemergt, Körper-Check angeschlossen | App: dca7727, 73569ff |
-| PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | erledigt (Live-Prüfung offen) | Fehlalarm- und Krank-Feedback lokal; Störfaktoren aus Journal (Alkohol, Impfung, krank); Review-Fixes eingearbeitet | analytics: 23b8178, eda18d2 · App: ae0bd52, 485b81b |
-| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt | App: 6e73666 |
-| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | erledigt | `ps/schlaf-fitnessalter` gemergt; Garmin-VO₂max (≤ 90 Tage) bevorzugt, Lauf-Median als Ersatz | App: 6e73666, 8de0456 |
-| PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | teilweise | Garmin-Hilfe, Fehlertexte, Guide-Anker (Start-Karte, HF-Zonen) gefixt; restliche Inline-Texte offen | App: ddbecde, 69a7080 |
-| PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | teilweise | Coach-Eingabe angeglichen; Astra-Design und iPhone-Vorher/Nachher offen | App: ddbecde |
-| PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | erledigt | DB, Garmin-Cache, Coach-Chats, Logs nach Application Support mit Migration; Reset stoppt Garmin-Arbeit vor dem Gate; späte Token-Speicherung verweigert | App: 76659a6, ae0bd52, 8114d93 |
-| PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | erledigt | analytics `ps/mcp-server` gemergt; Körper-Check-Engine standardmäßig aktiv, Aktivitätsnamen nie im Cache | analytics: 754980c, 63ff120 |
+| PS-01 | Garmin-Felder vollständig einlesen, alle Eval-Ausgaben persistieren, Rollup-Fix | P0 | L | – | erledigt | analytics `ps/garmin-felder` gemergt; Details überleben inkrementellen Sync; Heute-Schlüssel und Aktivitäts-Extras gespeichert | analytics: 757cbd9, c7a3844 · App: 92324f9, 36dfa34, 746e422 |
+| PS-02 | Widgets und Push „Erholung bereit“ nach Garmin-Sync | P0 | S | – | erledigt | `ps/widgets-push` gemergt | App: e90f97f |
+| PS-03 | Körper-Check v1 (Engine, Karte, Detailseite, Push, eigener Rückblick) | P1 | L | PS-01 | erledigt (iPhone-Check offen) | Engine, UI und App-Verdrahtung gemergt; Lutealphase als Störfaktor → PS-10 | analytics: 6759d46 · App: b972fdf, 61abcb8, c14389f, 69fa548, 577d032 |
+| PS-04 | Beschriftetes Dock, Schlaf/Gesundheit direkt, Trends-Bereich | P1 | M | – | erledigt (iPhone-Check offen) | `ps/navigation` gemergt; doppelte Chips in Trends entfernt | App: dd1adb1, fda84be |
+| PS-05 | Garmin-Karten auf „Heute“ (Body Battery, Stress, HRV-Status) | P1 | M | PS-01 | erledigt (iPhone-Check offen) | `ps/heute-karten` gemergt; Schlüssel kommen jetzt aus dem Sync. Keine Body-Battery-Kurve, weil Analytics keine Tagesreihe liefert | App: 2802322, 746e422 |
+| PS-06 | Körper-Check-Validierung (Stanford, Welltory) | P2 | M | PS-03 | gemergt, Rest offen | Engine im Werkzeug (97cf684); offen: Rückblick auf eigene Historie | analytics: 9cd0463, 345f063, 97cf684 |
+| PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | erledigt | `ps/trends` gemergt; HRV-Band aus Garmins gespeichertem Bereich | App: 01e6ca6, e8cc2ca, fda84be |
+| PS-08 | Workout-Details | P2 | M | – | erledigt | `ps/workout-details` gemergt | App: 79ca536 |
+| PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | erledigt (iPhone-Check offen) | `ps/coach-briefing` gemergt, Körper-Check angeschlossen | App: 6564a62, 82c84fa |
+| PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | erledigt (Live-Prüfung offen) | Fehlalarm- und Krank-Feedback lokal; Störfaktoren aus Journal (Alkohol, Impfung, krank); Review-Fixes eingearbeitet | analytics: 6b7eb80, 01da3a2 · App: d24f5b0, ce31089 |
+| PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt | App: 71e7ecd |
+| PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | erledigt | `ps/schlaf-fitnessalter` gemergt; Garmin-VO₂max (≤ 90 Tage) bevorzugt, Lauf-Median als Ersatz | App: 71e7ecd, ca14691 |
+| PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | teilweise | Garmin-Hilfe, Fehlertexte, Guide-Anker (Start-Karte, HF-Zonen) gefixt; restliche Inline-Texte offen | App: d0674b7, 2fafcb4 |
+| PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | teilweise | Coach-Eingabe angeglichen; Astra-Design und iPhone-Vorher/Nachher offen | App: d0674b7 |
+| PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | erledigt | DB, Garmin-Cache, Coach-Chats, Logs nach Application Support mit Migration; Reset stoppt Garmin-Arbeit vor dem Gate; späte Token-Speicherung verweigert | App: b13f639, d24f5b0, 4a257d9 |
+| PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | erledigt | analytics `ps/mcp-server` gemergt; Körper-Check-Engine standardmäßig aktiv, Aktivitätsnamen nie im Cache | analytics: 913bc83, 3dab657 |
 
 ## Bahnen für parallele Subagenten
 
@@ -196,7 +196,7 @@ Abnahmekriterien:
    - keine Werbeversprechen wie „weiß es vor dir“.
 6. Rückblick auf die eigene Garmin-Historie mit allen Signalen, sobald Engine und Garmin-Felder gemergt sind. Nur dort lässt sich die Rot-Regel mit zwei Signalen prüfen, denn Stanford hat nur Puls. Später wird über die Feedback-Knöpfe aus PS-10 nachkalibriert.
 
-Stand Teil 1 (gemergt in analytics fafd878, Nacharbeit auf `ps/koerper-check-validation`):
+Stand Teil 1 (gemergt in analytics 9cd0463, Nacharbeit auf `ps/koerper-check-validation`):
 - Rot mit Puls allein liegt deutlich über Zufall.
 - Gelb liegt kaum darüber, wenn nur frisch beginnende Warnungen zählen.
 - Der Vorlauf liegt im Median bei 0 Tagen.

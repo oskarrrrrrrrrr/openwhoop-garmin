@@ -11,20 +11,20 @@ Beide `main`-Branches wurden **nicht** verändert, gemergt oder gepusht; der urs
 ### `/Users/oskargalow/analytics-garmin`
 - `main`: `856a1f2` (unverändert)
 - Branch `feat/garmin-overnight` (5 Commits über `main`):
-  - `de33680` `chore: checkpoint existing Garmin WIP`
-  - `be954cb` `feat(garmin): harden parsers, numerical stability, gap parity, and 3-year perf`
-  - `d81330d` `fix(garmin): align live and historical load across DST and long gaps`
-  - `b3f3e2f` `test: bound Darwin floating-point differences in synthetic signal fixtures`
-  - `5c3f87d` `docs(garmin): document GDPR parser, outlier bounds, and replay benchmark`
+  - `1b2f232` `chore: checkpoint existing Garmin WIP`
+  - `dd5f9ad` `feat(garmin): harden parsers, numerical stability, gap parity, and 3-year perf`
+  - `ab6dede` `fix(garmin): align live and historical load across DST and long gaps`
+  - `16fd87d` `test: bound Darwin floating-point differences in synthetic signal fixtures`
+  - `f2b56f0` `docs(garmin): document GDPR parser, outlier bounds, and replay benchmark`
 
 ### `/Users/oskargalow/openwhoop-garmin`
 - `main`: `4b850c4` (unverändert)
 - Branch `feat/garmin-overnight` (5 Code-/Docs-Commits + dieser Report-Commit über `main`):
-  - `c91f9d4` `chore: checkpoint existing Garmin WIP`
-  - `5e32d1f` `feat(garmin): resilient sync, partial-error tolerance, GDPR cancel/recovery, smart auto-sync`
-  - `1453c3b` `fix(ios): restore iOS 15 Swift compilation for LiveActivityBridge and WorkoutActivity`
-  - `3d823b0` `feat(garmin): Garmin-first UX, onboarding, Today sync, long-term rollups, full cache, and German Coach`
-  - `9e714e1` `docs(garmin): document Garmin Connect & GDPR ZIP in PRIVACY.md and MEIN_IPHONE.md`
+  - `7b055cb` `chore: checkpoint existing Garmin WIP`
+  - `e84318e` `feat(garmin): resilient sync, partial-error tolerance, GDPR cancel/recovery, smart auto-sync`
+  - `41200cf` `fix(ios): restore iOS 15 Swift compilation for LiveActivityBridge and WorkoutActivity`
+  - `7680b32` `feat(garmin): Garmin-first UX, onboarding, Today sync, long-term rollups, full cache, and German Coach`
+  - `81e471f` `docs(garmin): document Garmin Connect & GDPR ZIP in PRIVACY.md and MEIN_IPHONE.md`
 
 ---
 
@@ -121,21 +121,21 @@ Beide `main`-Branches wurden **nicht** verändert, gemergt oder gepusht; der urs
 
 ### Neue Commits
 **openwhoop-garmin**
-- `3f82a2b` fix(coach): Die 4 alten Coach-Tests sind an der Ursache repariert, und das Coach-Redesign nutzt jetzt Design-Tokens. Ursachen waren ein `setState` mit Future, die Starter-Zeilen, ein Überlauf bei 3,1-facher Schrift und rohe Werte statt Tokens.
-- `e7f4022` feat(ios): Mikrofon- und Spracherkennungstexte auf Deutsch über `InfoPlist.strings` (de/en). SwiftPM-Lockfiles (`Package.resolved`) sind committet.
-- `c9f4b10` feat(garmin): Garmin-Sync im Hintergrund (BGTask, gemeinsame Sperre, frühestens alle 2 h). Garmins eigener Schlafbedarf wird übernommen. Die Erholung zeigt ehrlich an, woher der Wert kommt.
-- `9589a97` fix: App-Fehler, die die Wächter-Tests gefunden haben: Absturz beim erneuten Laden in Zyklus- und Phänotyp-Ansicht, nicht eingeordnete Painter, fehlende Übersetzungen.
-- `e5e67ac` test: Upstream-Drift an der Ursache repariert: Garmin als Standardquelle, großgeschriebene Überschriften, Dock-Navigation.
-- `902b3b9` fix: Die Statuszeilen des Coaches erscheinen jetzt in allen 8 Sprachen statt auf Englisch. Die Limit-Karte mit „Modell wechseln“ ist per Test abgesichert. Die Garmin-Einstellungen haben eine Backup-Regel. „Alles löschen“ meldet einen Garmin-Abmeldefehler nicht mehr als Backup-Fehler.
+- `122b8c3` fix(coach): Die 4 alten Coach-Tests sind an der Ursache repariert, und das Coach-Redesign nutzt jetzt Design-Tokens. Ursachen waren ein `setState` mit Future, die Starter-Zeilen, ein Überlauf bei 3,1-facher Schrift und rohe Werte statt Tokens.
+- `6ee4ee2` feat(ios): Mikrofon- und Spracherkennungstexte auf Deutsch über `InfoPlist.strings` (de/en). SwiftPM-Lockfiles (`Package.resolved`) sind committet.
+- `74d5340` feat(garmin): Garmin-Sync im Hintergrund (BGTask, gemeinsame Sperre, frühestens alle 2 h). Garmins eigener Schlafbedarf wird übernommen. Die Erholung zeigt ehrlich an, woher der Wert kommt.
+- `a5e4139` fix: App-Fehler, die die Wächter-Tests gefunden haben: Absturz beim erneuten Laden in Zyklus- und Phänotyp-Ansicht, nicht eingeordnete Painter, fehlende Übersetzungen.
+- `249ecba` test: Upstream-Drift an der Ursache repariert: Garmin als Standardquelle, großgeschriebene Überschriften, Dock-Navigation.
+- `2770860` fix: Die Statuszeilen des Coaches erscheinen jetzt in allen 8 Sprachen statt auf Englisch. Die Limit-Karte mit „Modell wechseln“ ist per Test abgesichert. Die Garmin-Einstellungen haben eine Backup-Regel. „Alles löschen“ meldet einen Garmin-Abmeldefehler nicht mehr als Backup-Fehler.
 
 **analytics-garmin**
-- `2951f2c` feat(garmin): Garmins Schlafbedarf (`sleepNeed.actual`, begrenzt auf 240–840 min) läuft durch Parser, Merge und Coach-Export.
-- `f7d9aaf` docs: Toms Abschnitt „Optional on-demand estimates“ ist in `ALGORITHMS.md` übernommen.
+- `bd5557c` feat(garmin): Garmins Schlafbedarf (`sleepNeed.actual`, begrenzt auf 240–840 min) läuft durch Parser, Merge und Coach-Export.
+- `de823d3` docs: Toms Abschnitt „Optional on-demand estimates“ ist in `ALGORITHMS.md` übernommen.
 
 ### Toms neue Veröffentlichungen (GitHub)
 - `Tomadm21/openwhoop` enthält nur `4b850c4` und ist damit identisch mit unserem `main`.
 - `Tomadm21/analytics` `main` ist identisch mit unserem `main`.
-- Branch `edge-estimates`: Code und Tests sind byteweise gleich mit unserem Stand. Nur der Doku-Abschnitt fehlte, er ist übernommen (`f7d9aaf`).
+- Branch `edge-estimates`: Code und Tests sind byteweise gleich mit unserem Stand. Nur der Doku-Abschnitt fehlte, er ist übernommen (`de823d3`).
 - Es gibt keine Releases, PRs oder Issues. Darüber hinaus gab es nichts zu übernehmen.
 
 ### Aufräumen: `ios/**/swiftpm`
@@ -154,17 +154,17 @@ Gesteuert über agent-device. Außer den Prüfschritten wurde nichts angetippt.
 | Modell zurückstellen | ✅ Steht auf **gpt-6.2-sol** und bleibt es auch nach einem App-Neustart. Vorher stand es auf gpt-6.1-sol. | `phone/08_nach_neustart.png` |
 
 Funde dabei:
-- Die Lade-Statuszeilen waren englisch („Asking your heart rate a few questions…“). Behoben in `902b3b9`, neu gebaut und installiert. Live bestätigt: „Lese deine nächtlichen Herzschlag-Abstände…“ (`phone/09_status_de.png`).
+- Die Lade-Statuszeilen waren englisch („Asking your heart rate a few questions…“). Behoben in `2770860`, neu gebaut und installiert. Live bestätigt: „Lese deine nächtlichen Herzschlag-Abstände…“ (`phone/09_status_de.png`).
 - In 4 der letzten 7 Nächte fehlt die Schlafdauer. Der Coach sagt das ehrlich. Ursache sind Daten oder Sync-Lücken, kein App-Fehler (siehe Potenzial).
 
 ### Testergebnisse
 - `analytics-garmin` `dart test`: **3.127 bestanden, 7 übersprungen, 0 Fehler**. Die 7 Übersprünge betreffen die lokal fehlende `whoop_hist.jsonl`.
 - `openwhoop-garmin` `flutter test` (gesamt, ~11.250 Tests): Jeder Fehler wurde gegen den Ausgangsstand geprüft (`main` plus nötiger Flutter-3.50-Fix, gleiche Testdateien):
   - **82 Fehler gibt es schon auf `main`.** Das sind Upstream-Fehler, vor allem Guide-, Skeleton- und Pixeltests mit Flutter 3.50. Unser Branch behebt davon nebenbei rund 20, darunter `coach_flow` und „Why is this blank“ in `ui2_wiring_r2`.
-  - **38 Fehler waren durch unseren Branch neu.** Behoben sind die Backup-Wächter (3), der Reset (1), die Schlaf-Lade-Fehler (3), Home-Wiring (1) und die Guide- und Layout-Tests (`7de9768`, siehe unten).
+  - **38 Fehler waren durch unseren Branch neu.** Behoben sind die Backup-Wächter (3), der Reset (1), die Schlaf-Lade-Fehler (3), Home-Wiring (1) und die Guide- und Layout-Tests (`945e418`, siehe unten).
   - **2 bleiben bewusst offen** (`db_serve_version_and_reads`, `ed2b_checkpoints`). Sie kommen vom lokalen `pubspec_overrides.yaml`: Die App ist auf einen älteren Analytics-Stand gepinnt, lokal läuft das neuere analytics-garmin (RSA-Format v4). Grün werden sie erst mit dem Neu-Pinnen, siehe Offen.
 - Garmin- und Coach-Suite: grün, inklusive `coach_limit_card_test` und `coach_flow_test`.
-- **Guide- und Layout-Tests** (`7de9768`):
+- **Guide- und Layout-Tests** (`945e418`):
   - 7 von 9 Dateien sind wieder grün. Ursachen:
     - Der Wecker-Guide braucht ein Band, deshalb pinnen diese Tests WHOOP statt der Garmin-Standardquelle.
     - Neue Garmin-, Monats- und Jahres-Links schieben Zeilen unter den sichtbaren Bereich.
