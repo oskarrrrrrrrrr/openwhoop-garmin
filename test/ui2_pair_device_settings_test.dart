@@ -13,6 +13,7 @@ import 'package:openstrap_edge/ui2/profile/devices.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 import 'support/pair_ui_support.dart';
+import 'support/shown_text.dart';
 
 HealthSource _band([String name = 'Tyler’s WHOOP 5.0 / MG']) => HealthSource(
       name: name,
@@ -60,7 +61,7 @@ void main() {
       var pair = 0;
       await pumpPair(t, view(const [], onPair: () => pair++, onAdd: () {}),
           size: const Size(412, 1400));
-      expect(find.text('Pair a device'), findsOneWidget);
+      expect(findShown('Pair a device'), findsOneWidget);
       expect(find.byKey(const ValueKey('pair-band-card')), findsOneWidget);
       expect(find.byKey(const ValueKey('band-paired-card')), findsNothing);
       expect(inCard('pair-band-card', find.text('Your band')), findsOneWidget);
@@ -252,7 +253,7 @@ void main() {
 
     testWidgets('no callbacks, no band: no Pair a device section at all', (t) async {
       await pumpPair(t, const MyDevicesView(), size: const Size(412, 1400));
-      expect(find.text('Pair a device'), findsNothing);
+      expect(findShown('Pair a device'), findsNothing);
       expect(find.byKey(const ValueKey('pair-band-card')), findsNothing);
     });
 

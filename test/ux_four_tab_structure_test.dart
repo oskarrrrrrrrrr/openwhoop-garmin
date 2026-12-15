@@ -107,12 +107,30 @@ void main() {
     expect(Prefs.shellTabV2, isNot(Prefs.shellTab));
   });
 
+  // The compact avatar is the "Profile and settings" gear (profile.dart
+  // ProfileAvatar, as published in 4b850c4); the name's initial is drawn in
+  // the captioned pill it becomes under large text, where it leads the
+  // "Profile" caption.
   testWidgets('the avatar shows an initial when a name is known', (t) async {
-    final app = AppState.forTesting();
-    addTearDown(app.dispose);
-    app.user = {'name': 'sam'};
-    await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
-        value: app, child: _app(const Center(child: ProfileAvatar()))));
+    Future<void> pump(Map<String, dynamic>? user) async {
+      final app = AppState.forTesting();
+      addTearDown(app.dispose);
+      app.user = user;
+      await t.pumpWidget(ChangeNotifierProvider<AppState>.value(
+          key: UniqueKey(),
+          value: app,
+          child: MediaQuery(
+              data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+              child: _app(const Center(child: ProfileAvatar())))));
+    }
+
+    // No name: no initial to show.
+    await pump(null);
+    expect(find.text('S'), findsNothing);
+    expect(find.text('Profile'), findsOneWidget);
+
+    await pump({'name': 'sam'});
     expect(find.text('S'), findsOneWidget);
+    expect(find.text('Profile'), findsOneWidget);
   });
 }

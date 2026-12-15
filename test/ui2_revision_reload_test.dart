@@ -265,5 +265,20 @@ void main() {
 
     expect(repo.posted?['water_ml']?.value, 250,
         reason: 'yesterday\'s total was carried into today');
+
+    // The write is followed by the screen's own reload, which reads the food
+    // store through sqflite before it asks the repo for the journal again.
+    // Let that read land before the test ends: torn down mid-query, sqflite's
+    // lock-warning timer (created in the fake clock) is still pending and the
+    // binding fails the test for it, depending on how fast the real-time
+    // isolate reply was.
+    final readsAfterWrite = repo.reads;
+    for (var i = 0; i < 100 && repo.reads == readsAfterWrite; i++) {
+      await t.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await t.pump();
+    }
+    expect(repo.reads, greaterThan(readsAfterWrite),
+        reason: 'the tap reloads the tab after writing');
   });
 }

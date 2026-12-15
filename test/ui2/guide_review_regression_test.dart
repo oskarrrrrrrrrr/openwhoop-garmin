@@ -4,6 +4,7 @@ import 'package:openstrap_edge/data/db.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
 import 'package:openstrap_edge/state/alarm_schedule.dart';
 import 'package:openstrap_edge/ui2/guides/guide_run.dart';
+import 'package:openstrap_edge/ui2/guides/guide_target.dart';
 import 'package:openstrap_edge/ui2/guides/live_guide_overlay.dart';
 import 'package:openstrap_edge/ui2/profile/alarm.dart';
 import '../support/guide_r2_scenes.dart';
@@ -30,6 +31,26 @@ void main() {
     final l = lookupAppLocalizations(const Locale('hi'));
     expect(l.guideFixTimesStep1('नींद', 'बदलें', 'खुद तय करें'), contains('बिस्तर पर कब गए'));
     expect(l.guideFixTimesAskBody, contains('बिस्तर पर कब गए'));
+  });
+
+  // why: the Sleep tab's week calendar heads its columns with the same short weekday
+  // labels ("Tue") the alarm guide's pick-day step names. Unscoped, step 2's target and its
+  // seven day labels resolved on step 1's Sleep page to that non-interactive header, which the
+  // overlay then treated as the neighbouring step's controls (R5-7 open-alarm).
+  // catches: pick-day's weekday labels matching outside the alarm screen's Weekly schedule.
+  testWidgets('alarm pick-day labels resolve only inside the Weekly schedule', (t) async {
+    final pickDay = r2Guide('alarm-schedule').variants.single.steps.firstWhere((s) => s.id == 'pick-day');
+    final sleep = await pumpR2Scene(t, r2Scenes.firstWhere((s) => s.id == 'alarm-schedule/open-alarm'));
+    await settleLiveGuide(t, frames: 18); final sleepPage = sleep.app.runner.routes.page!;
+    expect(find.text(r2Locale.wellnessTue), findsWidgets, reason: 'positive control: the Sleep calendar prints the weekday label');
+    expect(pickDay.target.resolve(sleepPage, r2Locale), isNot(isA<TargetFound>()), reason: 'the calendar header is not the alarm day row');
+    expect([for (final c in pickDay.alsoTap) ...c.resolve(sleepPage, r2Locale)], isEmpty);
+    await disposeR2(t, sleep);
+    final alarm = await pumpR2Scene(t, r2Scenes.firstWhere((s) => s.id == 'alarm-schedule/pick-day'));
+    await settleLiveGuide(t, frames: 18); final alarmPage = alarm.app.runner.routes.page!;
+    expect(pickDay.target.resolve(alarmPage, r2Locale), isA<TargetFound>(), reason: 'the alarm screen\'s Tue row is the target');
+    expect([for (final c in pickDay.alsoTap) ...c.resolve(alarmPage, r2Locale)], hasLength(7), reason: 'all seven day rows are offered');
+    await disposeR2(t, alarm);
   });
 
   // why: multiple enabled days repeat Wake time; every offered row must work.

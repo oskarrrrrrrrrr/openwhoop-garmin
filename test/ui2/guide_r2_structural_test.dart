@@ -81,7 +81,21 @@ void main() { setUpAll(() async { await loadFonts(); await skLoadAppFonts(); awa
           for (var x = rect.left.ceil(); x < rect.right.floor(); x++) { final px = guided.at(x, y); for (var c = 0; c < 3; c++) {
               final lo = card[c] < line[c] ? card[c] : line[c], hi = card[c] < line[c] ? line[c] : card[c];
               expect(px[c], inInclusiveRange(lo - 6, hi + 6), reason: 'no text ink left in a body line at ($x,$y)'); }
-            if (r2Distance(px, line) <= 6) barPixels++; } } } expect(barPixels, greaterThan(80), reason: 'the body lines really are bars'); }); });
+            if (r2Distance(px, line) <= 6) barPixels++; } } } expect(barPixels, greaterThan(80), reason: 'the body lines really are bars'); });
+    // WHY: a Surface fills with the vertical `P.panel` gradient (graphite -> card), not a flat colour, and a bar takes its tone from the
+    // surface under its line ("lighter on a dark card, darker on a light one", skeleton.dart kPlaceholderStrength). A gradient fill was
+    // skipped, so every card's bars were toned from the scaffold behind the card (the light test above measured 212 for 219).
+    // # catches: placeholderSurfaceOf ignoring a gradient decoration, or sampling it at one fixed point instead of where the line sits.
+    testWidgets('r2 a line on a gradient Surface takes the card colour where it sits, not the scaffold', (t) async {
+      await t.pumpWidget(MaterialApp(theme: ThemeData(brightness: Brightness.dark), home: const Scaffold(body: Align(alignment: Alignment.topCenter,
+        child: SizedBox(height: 600, child: Surface(child: Column(mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.start, children: [Text('Top line'), Text('Bottom line')])))))));
+      const p = P(true); int grey(Color c) => (c.r * 255).round();
+      expect(grey(p.graphite) - grey(p.card), greaterThan(8), reason: 'positive control: the dark panel really is a gradient');
+      final top = placeholderSurfaceOf(t.element(find.text('Top line')), p.bg), bottom = placeholderSurfaceOf(t.element(find.text('Bottom line')), p.bg);
+      expect(grey(top), inInclusiveRange(grey(p.graphite) - 2, grey(p.graphite)), reason: 'the top line sits on the graphite end');
+      expect(grey(bottom), inInclusiveRange(grey(p.card), grey(p.card) + 2), reason: 'the bottom line sits on the card end');
+      expect(top, isNot(p.bg)); expect(bottom, isNot(p.bg)); }); });
   group('the dim is painted by the component itself (GuideDimScope)', () {
     // WHY: owner design decision: the dim lives in the SAME widget structure as the dimmed content, so it scrolls, flings and overscroll-stretches with it. With no overlay
     // mounted at all, a Surface under a plan that dims it must paint the whole-box dim.

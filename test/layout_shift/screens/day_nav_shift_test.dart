@@ -18,9 +18,15 @@ void main() {
           day: day, days: const ['2026-11-14', '2026-11-13'], onDay: (_) {})))));
     final probe = ShiftProbe(trackUnkeyed: true,
       isPaintOnly: (w) => w is GuideUnitMark);
-    String pickerId() => probe.idOf(t, find.descendant(
-      of: find.byType(Pressable).at(1),
-      matching: find.byType(GestureDetector)))!;
+    // DayNav is the studio calendar: the date picker is its title toggle
+    // ("calendar-toggle", which opens the month), and the day arrows sit
+    // beside it as the calendar's trailing row.
+    final picker = find.byKey(const ValueKey('calendar-toggle'));
+    String pickerId() {
+      expect(t.widget<Pressable>(picker).onTap, isNotNull);
+      return probe.idOf(t, find.descendant(
+        of: picker, matching: find.byType(GestureDetector)).first)!;
+    }
     await t.pumpWidget(app('2026-11-14'));
     final before = probe.capture(t, atMs: 0);
     final id = pickerId();

@@ -865,13 +865,19 @@ void main() {
       addTearDown(app.dispose);
       addTearDown(LiveDraft.clear);
       var derives = 0;
+      // The tail's timer is armed INSIDE stopWorkout, which then awaits the
+      // session write and its follow-ups. A 20 ms tail ran out before
+      // stopWorkout returned whenever the full suite loaded the machine, so
+      // the "not recorded yet" check saw the derive already. The tail is
+      // long enough to outlast the stop, and the wait for it generous.
       app
-        ..strapTailFor = const Duration(milliseconds: 20)
+        ..strapTailFor = const Duration(milliseconds: 1500)
         ..onStrapTailBanked = () => derives++;
       app.startWorkout(type: 'other');
       await app.stopWorkout();
       expect(derives, 0, reason: 'the tail is not recorded yet');
-      for (var i = 0; i < 100 && derives == 0; i++) {
+      expect(app.strapTailRunning, isTrue, reason: 'armed through the tail');
+      for (var i = 0; i < 500 && derives == 0; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(app.strapTailRunning, isFalse, reason: 'disarmed at its end');

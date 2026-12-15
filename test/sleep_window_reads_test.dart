@@ -227,5 +227,9 @@ void main() {
         }
       }
     },
+    // It seeds 2190 bundles of ~100 KB each and times 18 reads per history
+    // size: about 15 s alone, past the default 30 s when the full suite
+    // loads the machine. The speed claim is the ratio above, not this limit.
+    timeout: const Timeout(Duration(minutes: 3)),
   );
 }

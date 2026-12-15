@@ -182,7 +182,11 @@ void main() {
         await t.tap(find.text('Liegestütz').hitTestable().last);
         await settleLiveGuide(t);
         expect(within(find.text('Körpergewicht · 12 Wdh.')), findsOneWidget);
-        expect(within(find.text('Training 1 von 1')), findsOneWidget);
+        // One visit: no "Training 1 von 1" position and no scrubber; the
+        // line under the heading counts the visit's sets instead
+        // (exercise_history.dart dateLine: n == 1 ? setCount : position).
+        expect(within(find.text('1 Satz')), findsOneWidget);
+        expect(within(find.text('Training 1 von 1')), findsNothing);
         expect(slider, findsNothing);
         expect(t.takeException(), isNull);
       } finally {

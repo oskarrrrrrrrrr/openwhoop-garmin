@@ -140,6 +140,13 @@ void main() {
       timers.activeOneShot(const Duration(seconds: 2)).single.fire();
       await rig.waitFor(() => rig.passes.isNotEmpty);
       expect(rig.passes.single, isTrue);
+      // The scheduler still marks the job done and re-reads the queue after
+      // the pass. Under full-suite load that tail outlived the rig's fixed
+      // settle and hit the database tearDown had closed (database_closed).
+      // Wait for the pass to end, then for one more read: it queues behind
+      // the scheduler's own.
+      await rig.waitFor(() => !rig.app.deriving);
+      await rig.jobTypes();
     }));
 
     test('a drain that stopped early still requests the heavy derive (only '
@@ -236,7 +243,13 @@ void main() {
       expect(BandOwnership.foregroundIntent, isFalse);
       expect(BandOwnership.owner, isNull);
       expect(rig.app.busy, isFalse);
-      // let queued db work finish before the rig closes the database
+      // The drain the connect kicked off still lands and asks for the heavy
+      // derive. Wait for that request to be queued and its settle timer armed
+      // (the scheduler's last database read) before the rig closes the
+      // database; a fixed sleep lost that race under full-suite load
+      // (database_closed in enqueueDeriveJob).
+      await rig.jobQueued('derive_heavy');
+      await rig.settleDerive();
       await rig.quiesce();
     }));
 

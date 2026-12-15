@@ -112,7 +112,9 @@ SYNTHETIC DAY $_dayId — derived vs truth
         reason: 'strain abstains on a cold start');
     expect(((full['absent_notes'] as Map?)?['strain'] as String?) ?? '',
         startsWith('need_baseline:'));
-  });
+    // One full-day derive: ~15 s alone, past the default 30 s under
+    // full-suite load. Same budget as the adapter test below.
+  }, timeout: const Timeout(Duration(minutes: 3)));
 
   test('Colmi, Ultrahuman, Mi Band and Garmin data reach the app and leave '
       'the day '

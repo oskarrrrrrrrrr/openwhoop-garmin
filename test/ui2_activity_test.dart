@@ -962,7 +962,12 @@ void main() {
       // stored 10.8.
       await show(const DayStrainData(strain: 10.8, wornMin: 1274));
       expect(find.textContaining('produced no strain'), findsNothing);
-      expect(find.textContaining('10.8'), findsOneWidget);
+      // The headline leads with the stored number, and the no-trace card says
+      // the same number back ("The day strain is 10.8 …") instead of
+      // denying it — two places, one value.
+      expect(find.textContaining(RegExp(r'^10\.8')), findsOneWidget);
+      expect(find.textContaining('The day strain is 10.8.'), findsOneWidget);
+      expect(find.textContaining('10.8'), findsNWidgets(2));
     });
 
     // The Zones screen offered "Add your age in Profile" on all three real

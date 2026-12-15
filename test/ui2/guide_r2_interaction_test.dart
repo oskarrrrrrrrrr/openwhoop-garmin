@@ -11,9 +11,15 @@ void main() { setUpAll(() => r2OpenDb('guide_r2_interaction.db')); tearDownAll(L
     // # catches: retaining the old large-card dim exception or leaking a real tap.
     testWidgets('r3 $id navigation target makes Start card a noninteractive placeholder', (t) async {
       final m = await pumpR2Scene(t, r2Scenes.firstWhere((s) => s.guide == id && s.step == 'open-history')); try {
-        await settleLiveGuide(t, frames: 18); await t.tap(find.text(r2Locale.workoutStartSessionLabel));
-        await settleLiveGuide(t, frames: 16); expect(find.byType(ActivityPicker), findsNothing); expect(m.run.currentStep?.id, 'open-history'); m.removeOverlay(); await t.pump();
-        await t.tap(find.text(r2Locale.workoutStartSessionLabel)); await settleLiveGuide(t, frames: 16);
+        await settleLiveGuide(t, frames: 18);
+        // The Start card is built just below the fold (lazy-list cache) under the week calendar and today's session card. Scroll it
+        // a third of the way down, as a user does (above the step card), so both taps below really land on it and the "noninteractive" check is not vacuous.
+        final start = find.text(r2Locale.workoutStartSessionLabel); await Scrollable.ensureVisible(t.element(start), alignment: 0.3);
+        await settleLiveGuide(t, frames: 16); expect((Offset.zero & r2Size).contains(t.getCenter(start)), isTrue, reason: 'the Start card is on screen');
+        expect(t.getRect(find.byKey(GuideStepCard.cardKey)).contains(t.getCenter(start)), isFalse, reason: 'the step card does not cover the tap');
+        // The guide is expected to swallow this tap (the hit lands on the overlay's placeholder layer), so the miss warning is the point.
+        await t.tap(start, warnIfMissed: false); await settleLiveGuide(t, frames: 16); expect(find.byType(ActivityPicker), findsNothing); expect(m.run.currentStep?.id, 'open-history'); m.removeOverlay(); await t.pump();
+        await t.tap(start); await settleLiveGuide(t, frames: 16);
         expect(find.byType(ActivityPicker), findsOneWidget, reason: 'the original control works after the guide ends'); } finally { await disposeR2(t, m); } }); }
   // WHY: passing input through must preserve the exact real callback count.
   // # catches: W2 redirected advance, forwarding a synthetic tap in addition to the original pointer,

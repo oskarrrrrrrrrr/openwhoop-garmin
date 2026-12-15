@@ -65,12 +65,13 @@ Map<String, String> _m1Painters() { final found = <String, String>{};
     expect(plot.paints, 0, reason: 'a plot is replaced by its wave'); expect(dial.paints, 0, reason: 'a dial is replaced by its ring track');
     expect(decoration.paints, greaterThan(0), reason: 'a decoration is left as it is');
     final raster = await r2Raster(t, find.byKey(boundary)); List<int> pixel(GlobalKey box, Offset at) {
-      final rect = t.getRect(find.byKey(box)); return raster.at((rect.left + at.dx).round(), (rect.top + at.dy).round()); } final card = r2Rgb(P(true).card);
-    // Ring: empty in the middle, coloured on the circle. Wave: the line crosses the middle.
-    expect(r2Distance(pixel(ringBox, const Offset(40, 40)), card), lessThan(4), reason: 'the ring track is empty (no arc, no value)');
-    final onRing = [for (var x = 62; x <= 76; x++) pixel(ringBox, Offset(x.toDouble(), 40))] .any((px) => r2Distance(px, card) > 6);
+      final rect = t.getRect(find.byKey(box)); return raster.at((rect.left + at.dx).round(), (rect.top + at.dy).round()); } // The card is the vertical `P.panel` gradient (graphite -> card), not the flat `card`: the reference is
+    // the same card on the same row, just left of the 80 px box, where nothing but the surface paints.
+    List<int> cardAt(GlobalKey box, double y) => pixel(box, Offset(-10, y));
+    expect(r2Distance(pixel(ringBox, const Offset(40, 40)), cardAt(ringBox, 40)), lessThan(4), reason: 'the ring track is empty (no arc, no value)');
+    final onRing = [for (var x = 62; x <= 76; x++) pixel(ringBox, Offset(x.toDouble(), 40))] .any((px) => r2Distance(px, cardAt(ringBox, 40)) > 6);
     expect(onRing, isTrue, reason: 'the ring track is drawn');
-    final waveMiddle = [for (var y = 38; y <= 42; y++) pixel(waveBox, Offset(40, y.toDouble()))] .any((px) => r2Distance(px, card) > 6);
+    final waveMiddle = [for (var y = 38; y <= 42; y++) r2Distance(pixel(waveBox, Offset(40, y.toDouble())), cardAt(waveBox, y.toDouble()))] .any((d) => d > 6);
     expect(waveMiddle, isTrue, reason: 'a chart becomes one wave through its middle'); controller.clear(); await t.pump();
     expect(unknown.paints, greaterThan(0), reason: 'ending the guide restores the painter'); }); } class _M1Probe { int paints = 0; }
 class _M1Unknown extends CustomPainter { _M1Unknown(this.probe); final _M1Probe probe; @override void paint(Canvas canvas, Size size) {

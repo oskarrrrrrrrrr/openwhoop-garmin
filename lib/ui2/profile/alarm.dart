@@ -341,7 +341,8 @@ class AlarmScreenView extends StatelessWidget {
                     _TestBuzz(key: ValueKey(at), send: onTest),
                     const SizedBox(height: S.x3),
                   ],
-                  settingsGroup(c, l?.alarmScheduleGroup ?? 'Weekly schedule', [
+                  // Keyed for the alarm guide: its weekday labels are scoped to this group.
+                  KeyedSubtree(key: const ValueKey('alarm-weekly-schedule'), child: settingsGroup(c, l?.alarmScheduleGroup ?? 'Weekly schedule', [
                     for (final day in schedule) ...[
                       SetRow(
                           LucideIcons.calendarDays,
@@ -375,7 +376,7 @@ class AlarmScreenView extends StatelessWidget {
                             onTap: () => _pickSmartWindow(c, day)),
                       ],
                     ],
-                  ]),
+                  ])),
                   const SizedBox(height: S.x3),
                   if (at != null || anyDayEnabled)
                     BigButton(l?.alarmCancelTheAlarm ?? 'Cancel the alarm',

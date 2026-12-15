@@ -12,6 +12,7 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -26,10 +27,20 @@ import 'package:openstrap_edge/ui2/ui2.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  setUpAll(() {
+  setUpAll(() async {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
+    // Its own database file. On the default `openstrap.db` it shared one
+    // file with every other test process of a parallel run that writes
+    // medications (ui2_wellness_meds_rearm_test, med_retime_test, ...), so a
+    // neighbour's medication due today could land between the wipe below and
+    // the render, and the tab showed that dose instead of "Nothing due today".
+    await LocalDb.close();
+    LocalDb.dbName = 'ui2_wellness_meds_not_due_test.db';
+    final dir = await databaseFactory.getDatabasesPath();
+    await databaseFactory.deleteDatabase(p.join(dir, LocalDb.dbName));
   });
+  tearDownAll(LocalDb.close);
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     // The slot time follows the user's clock format; pin the 24-hour one.

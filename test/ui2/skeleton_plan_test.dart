@@ -7,7 +7,7 @@
 // never the plan.
 import 'package:flutter/material.dart'; import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/skeleton/skeleton.dart'; import 'package:openstrap_edge/ui2/ui2.dart';
-import '../support/skeleton_fixture.dart';
+import '../support/skeleton_fixture.dart'; import '../support/shown_text.dart';
 const _root = ValueKey('root'); const _cardA = ValueKey('cardA'); const _cardB = ValueKey('cardB'); const _title = ValueKey('title');
 const _tabs = ValueKey('tabs');
 // Ahem (named explicitly: ui2's theme sets another family, which falls back to a
@@ -63,7 +63,7 @@ void main() { group('what becomes a shape', () {
         final bar = p.skip(p.indexOf(e) + 1).firstWhere((s) => s.kind == SkeletonKind.bar,
             orElse: () => fail('no bar after erase ${e.rect}'));
         expect(skContains(e.rect, bar.rect), isTrue, reason: 'erase ${e.rect} must cover bar ${bar.rect}'); expect(e.section, bar.section);
-      } final texts = [for (final x in ['loose line', 'Sect', 'Act']) skLineRects(t, find.text(x), find.byKey(_root)).single];
+      } final texts = [for (final x in ['loose line', 'Sect', 'Act']) skLineRects(t, findShown(x), find.byKey(_root)).single];
       for (final line in texts) { expect(erases.any((e) => skContains(e.rect, line)), isTrue, reason: 'no erase over $line'); } });
     testWidgets('a block sits exactly on the chart / custom paint', (t) async {
       // why: visuals are blocks "at the exact rects"; a block at the card rect

@@ -48,6 +48,8 @@ import 'package:openstrap_edge/state/app_state.dart';
 import 'package:openstrap_edge/ui2/screens/screens.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
+import 'support/shown_text.dart';
+
 const _day = '2026-08-16';
 
 /// A day with everything Recovery can show: a debt worth a recommendation, a
@@ -248,8 +250,8 @@ void main() {
       testWidgets('recovery paints its cards — $where', (t) async {
         await _openRecovery(t, dark: dark, scale: scale, repo: _Repo());
 
-        expect(find.text('What charged and drained you'), findsOneWidget);
-        expect(find.text('Tonight'), findsOneWidget);
+        expect(findShown('What charged and drained you'), findsOneWidget);
+        expect(findShown('Tonight'), findsOneWidget);
         expect(find.text('Personal baseline'), findsOneWidget);
         expect(find.text('Last night relative to today’s need'), findsOneWidget);
         expect(find.byType(DriverBreakdown), findsOneWidget);
@@ -303,8 +305,8 @@ void main() {
           ),
         );
 
-        expect(find.text('Tonight'), findsOneWidget);
-        expect(find.text('What charged and drained you'), findsNothing);
+        expect(findShown('Tonight'), findsOneWidget);
+        expect(findShown('What charged and drained you'), findsNothing);
         expect(find.text('No sleep need yet'), findsOneWidget);
         expect(find.text('Personal baseline'), findsNothing);
         expect(find.text('Last night relative to today’s need'), findsNothing);
@@ -330,7 +332,7 @@ void main() {
     );
 
     expect(find.text('No breakdown to show'), findsNothing);
-    expect(find.text('Tonight'), findsOneWidget);
+    expect(findShown('Tonight'), findsOneWidget);
     expect(find.text('Updating your trends'),
         findsOneWidget);
     expect(find.text('No recovery breakdown yet'), findsNothing);
