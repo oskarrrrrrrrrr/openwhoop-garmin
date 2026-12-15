@@ -221,7 +221,7 @@ Funde dabei:
    - PS-18: ob eine fehlende Nacht beim Nachladen wirklich kommt. Hinweis: Wer nachts arbeitet und tagsüber schläft, gilt dabei als „Uhr nachts nicht getragen“.
 5. **Optional:** global `git config --global user.email` auf die noreply-Adresse setzen, damit auch andere Repos sie nutzen. Die Backup-Branches löschen, wenn alles passt.
 6. **Optional:** das Design der Coach-Leiste mit Codex `gpt-6.3-astra` (PS-14) nachholen, sobald das Codex-Limit wieder frei ist.
-7. ~~**Freigabe nötig (Körper-Check, PS-20)**~~ ✅ **freigegeben von Oskar am 15.12.:** Ein konstanter Ruhepuls von 58 und danach 62 ist jetzt **gelb** (z = 4). Vorher enthielt sich das Signal, die Ampel blieb grün. Garmin liefert ganze Zahlen, deshalb werden Atemfrequenz und Ruhepuls jetzt bei stabilen Menschen überhaupt erst bewertet. Das bleibt so.
+7. ~~**Freigabe nötig (Körper-Check, PS-20)**~~ ✅ **freigegeben von Oskar am 15.12., später am Tag durch Punkt 10 ersetzt:** Ein konstanter Ruhepuls von 58 und danach 62 war nach PS-20 **gelb** (z = 4). Vorher enthielt sich das Signal, die Ampel blieb grün. Garmin liefert ganze Zahlen, deshalb werden Atemfrequenz und Ruhepuls jetzt bei stabilen Menschen überhaupt erst bewertet. Seit Punkt 10 ist 58 → 62 grün und ab 63 gelb.
 8. **Offene Review-Befunde (nicht umgesetzt, nur notiert):**
    - L1: Die Zeitzone hängt bei Local-Fallbacks vom Host ab.
    - L4: Der SRI zählt Abende als wach.
@@ -245,14 +245,15 @@ Funde dabei:
      - Android: Die Spracheingabe hat keine `RECORD_AUDIO`-Berechtigung.
      - PS-15: Die quarantänierte Datenbank ist auf iOS nicht mehr über die Dateien-App erreichbar. Im Konfliktfall bleibt die Datenbank in „Dokumente“ still liegen. Der Umzug selbst ist laut Review sauber.
    - Tests: `ed2b_checkpoints_test.dart:280` erwartet RSA v3 und bekommt seit dem Analytics-Repin v4. Die Erwartung ist veraltet, die Anpassung ist eine Zeile.
-10. **Fable-Validierung (analytics-Branch `fable/validation` @ `c79b3c6`, lokal, nicht gepusht, nicht übernommen). Entscheidung von Oskar nötig.**
+10. ~~**Fable-Validierung: Entscheidung von Oskar nötig**~~ ✅ **entschieden: 4,5 übernommen, 15.12.** analytics `c79b3c6` (Fast-Forward), App `kAlgoVersion` 144. 58 → 62 ist jetzt grün, ab 63 gelb.
    - Vorschlag: Ein starkes Signal allein (praktisch der Ruhepuls) wird erst ab z 4,5 gelb statt ab 3,5. Die neue Option heißt `loneStrongZ`, Rot bleibt unverändert.
    - Gemessen auf dem Stanford-Datensatz: gleich viele Treffer (26 von 41), gleich viele Frühwarnungen (11). Die Fehlalarme bei Gesunden sinken von 1,22 auf 1,05 pro Personenmonat. Die Kreuzvalidierung wählt 4,5 stabil.
-   - **Widerspricht der Freigabe aus Punkt 7:** Mit 4,5 wäre ein konstanter Ruhepuls von 58 und danach 62 wieder grün. Deshalb nicht übernommen. Wenn gewollt: `c79b3c6` übernehmen (Fast-Forward auf `b783741`), dann App-Repin und `kAlgoVersion` 144.
+   - Ersetzt die Freigabe aus Punkt 7.
    - Nur notiert, keine Änderung:
      - CUSUM `h` 3 als Option: mehr Frühwarnungen (17 statt 11), aber 1,34 Fehlalarme pro Personenmonat. Das ist eine Produktentscheidung.
      - `rsaRespRate`: Ist die Atmung eng an die Herzfrequenz gekoppelt (mehr als 0,5 Atemzüge pro Schlag), kann als Atemfrequenz ein Alias veröffentlicht werden. Aus Schlagabständen allein lässt sich das nicht trennen, es ist nur dokumentiert.
-   - App-Befund: `lib/import/garmin_ingest.dart:1501` übergibt an Tagen ohne Training `null` statt 0 als `priorDayTrainingLoad`. Der Trainingslast-Störfaktor greift dadurch erst ab 7 Trainings in 28 Tagen. Nicht umgesetzt.
+   - ✅ App-Befund behoben (Auftrag Oskar): Ein getragener Tag ohne Training geht als Last 0 an den Körper-Check. Fehlende Tage, Tage ohne Tagesdaten und Trainings ohne Energie bleiben `null`. Test: `test/garmin_koerper_rest_day_load_test.dart`.
+   - Oskars Rückmeldung zu den auffälligen Nächten ist nur lokal vermerkt (Gesundheitsdaten).
 
 ### Abschluss (15.12.)
 - Gepusht ist nur `feat/garmin-overnight`, `main` ist unberührt:
@@ -262,3 +263,12 @@ Funde dabei:
 - Garmin-, Körper-Check- und GDPR-Tests: 325/325. `flutter analyze` ohne Fehler und ohne Warnungen.
 - analytics: 3325 grün, 7 übersprungen. MCP 72/72.
 - Es gibt keine neuen Wellen mehr. Offene Befunde stehen nur in den Punkten 8–10.
+
+### Nachtrag (15.12., Entscheidung Oskar)
+- Gepusht ist nur `feat/garmin-overnight`:
+  - analytics `c79b3c6` (`loneStrongZ` 4,5);
+  - App: Ruhetag-Fix `8d71883`, Repin `4c84eec` (`kAlgoVersion` 144), danach dieser Doku-Commit.
+- App-Suite auf dem neuen Pin: 11569 grün, 51 rot.
+  - Alle roten sind schon bekannt. Neu ist nur `app_state_sync_open_session`, der flaky ist und einzeln grün läuft.
+  - Garmin-, Körper-Check- und Versionstests: 340/340. `flutter analyze` ohne Fehler und ohne Warnungen.
+- analytics: 3327 grün, 7 übersprungen. MCP 72/72.

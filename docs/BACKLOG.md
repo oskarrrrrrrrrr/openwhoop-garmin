@@ -44,7 +44,7 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-17 | Body-Battery- und Stress-Tageskurve auf „Heute“ | P1 | M | PS-01, PS-05 | erledigt (Live-Prüfung offen) | analytics `ps/garmin-tageskurven` gemergt; App holt `dailyStress` für heute/gestern, Kurve und Stress-Spur in der Body-Battery-Karte; 429 bricht ab wie überall | analytics: f038a14, c84940a, f780b68 · App: 3e199dc, a736bef, 3abc384, da4afbe |
 | PS-18 | Schlaf-Lücken schließen: fehlende Nächte gezielt nachladen, ehrliche Anzeige | P0 | M | PS-01 | erledigt (Live-Prüfung offen) | Höchstens 3 Lücken-Tage pro Sync, Wartezeit 6 h/24 h, Aufgabe nach 4 Versuchen; UI-Hinweis statt leer | App: 613488a, 403eb81, bb51cbe |
 | PS-19 | Hintergrund-Abruf nach Ablauf des Budgets sauber beenden | P2 | S | PS-18 | erledigt | Abruf stoppt selbst an der Wake-Deadline; Sperre und Arbeitszähler bleiben bis zum Ende, später Ergebnis wird verworfen | App: 2b733bd |
-| PS-20 | Review-Fixes analytics (Körper-Check, GDPR-Parser, Coach-Export) | P1 | M | PS-01, PS-03 | erledigt | F1–F7, L2, L3, L6 behoben mit Regressionstests; L1, L4, L5 offen (Blocker-Liste im Morgenbericht) | analytics: df207a2, e8e2cd2, aa509dd, 1e0b2cd, 97a7c3c, 77e239a, b783741 · App: 851d5e1 |
+| PS-20 | Review-Fixes analytics (Körper-Check, GDPR-Parser, Coach-Export) | P1 | M | PS-01, PS-03 | erledigt | F1–F7, L2, L3, L6 behoben mit Regressionstests; L1, L4, L5 offen (Blocker-Liste im Morgenbericht) | analytics: df207a2, e8e2cd2, aa509dd, 1e0b2cd, 97a7c3c, 77e239a, b783741, c424c05, c79b3c6 · App: 851d5e1, 8d71883, 4c84eec |
 
 ## Bahnen für parallele Subagenten
 
@@ -353,5 +353,7 @@ Ein unabhängiges Korrektheits-Review von analytics `feat/garmin-overnight` (f78
 6. Coach-Export: Die History-Baselines enthalten den letzten Tag nicht mehr. Bei doppelten Tagen passen die Rohdaten zum ausgewerteten Tag.
 
 Verhaltensänderung, freigegeben von Oskar am 15.12.: Ein konstanter Ruhepuls von 58 und danach 62 ist jetzt gelb (z = 4) statt grün. Vorher enthielt sich das Signal.
+
+Nachtrag 15.12. (Entscheidung Oskar): Die Fable-Validierung (zweiter Durchlauf) ist übernommen, analytics `c79b3c6`. Ein starkes Signal allein wird erst ab z 4,5 gelb (`loneStrongZ`), Rot bleibt unverändert. 58 → 62 ist damit grün, ab 63 gelb. Die Fehlalarme bei Gesunden sinken auf dem Stanford-Datensatz von 1,22 auf 1,05 pro Personenmonat, die Treffer bleiben gleich (26/41). Außerdem bekommt ein Ruhetag in der App die Trainingslast 0 statt `null`, damit der Trainingslast-Störfaktor greift. App: `kAlgoVersion` 144.
 
 Fehlalarmrate (Validierungswerkzeug): unverändert bei etwa 1,2 pro Personenmonat, Trefferquote gleich. Die App ist auf `b783741` gepinnt, mit `kAlgoVersion` 143. Offen: L1 (Zeitzone der Local-Fallbacks hängt vom Host ab), L4 (SRI zählt Abende als wach), L5 (SpO₂ fällt auf den Tageswert zurück).
