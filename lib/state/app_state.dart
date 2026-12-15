@@ -130,7 +130,8 @@ import '../health/health_permission_status.dart';
 import '../health/phone_pedometer.dart';
 import '../import/noop_import.dart';
 import '../import/garmin_ingest.dart';
-import '../import/garmin_night_gaps.dart' show nightGapWindowDates;
+import '../import/garmin_night_gaps.dart'
+    show kNightGapForegroundBudget, nightGapWindowDates;
 import '../import/whoop_import.dart';
 import '../integrations/garmin_connect.dart';
 import 'wearable_preferences.dart';
@@ -900,21 +901,6 @@ class AppState extends ChangeNotifier {
         watchModel: fetched.meta.watchModel,
         diagnostics: fetched.diagnostics,
       );
-      // PS-18: fetch a few missing nights of older cached days again. Never
-      // fails the sync; a rate limit just ends the pass.
-      await GarminIngest.closeNightGaps(
-        fetch: (dates) => GarminConnectClient.instance.fetchNightDays(
-          dates: dates,
-          displayName: fetched.meta.displayName,
-          strictNocturnalOnly: prefs.strictNocturnalOnly,
-          shouldStop: stopped,
-        ),
-        profile: _profile,
-        engine: _derive,
-        justFetched: nightGapWindowDates(windowDays),
-        resetGeneration: generation,
-      );
-      if (stopped()) return _resetDuringGarmin;
       lastGarminSync = res;
       lastGarminError = null;
       bumpInsights();
@@ -922,6 +908,29 @@ class AppState extends ChangeNotifier {
       // refresh and recovery push never saw it (pure Garmin mode had neither).
       unawaited(GarminPostSync.afterSync(res, repo: repo));
       unawaited(_maybeMorningBriefing(res));
+      // PS-18: fetch a few missing nights of older cached days again, after
+      // the sync's own result is out: the spinner stops now, the lock and
+      // the work counter stay held until the pass ended (a reset waits for
+      // it, no second sync overlaps). Bounded by a deadline checked between
+      // requests; never fails the sync, a rate limit just ends the pass.
+      _garminSyncInFlight = false;
+      notifyListeners();
+      final nightDeadline = DateTime.now().add(kNightGapForegroundBudget);
+      final gaps = await GarminIngest.closeNightGaps(
+        fetch: (dates) => GarminConnectClient.instance.fetchNightDays(
+          dates: dates,
+          displayName: fetched.meta.displayName,
+          strictNocturnalOnly: prefs.strictNocturnalOnly,
+          shouldStop: stopped,
+          outOfTime: () => DateTime.now().isAfter(nightDeadline),
+        ),
+        profile: _profile,
+        engine: _derive,
+        justFetched: nightGapWindowDates(windowDays),
+        resetGeneration: generation,
+      );
+      if (stopped()) return _resetDuringGarmin;
+      if (gaps.daysWritten > 0) bumpInsights();
       return res;
     } catch (e) {
       if (stopped()) return _resetDuringGarmin;
@@ -2598,8 +2607,14 @@ class AppState extends ChangeNotifier {
     // them to a catch-up pull over the existing live connection instead.
     IosBgTask.foregroundPull = foregroundCatchUp;
     // A background Garmin Connect pull wrote days: a live Home reloads.
+    // The missing-night states (PS-18) are read again from the ledger the
+    // pass wrote, then the UI reloads.
     GarminCloudSync.onBackgroundSynced = () {
-      if (!_disposed) bumpInsights();
+      if (_disposed) return;
+      unawaited(() async {
+        await GarminIngest.loadNightGapStates();
+        if (!_disposed) bumpInsights();
+      }());
     };
     IosShortcutSync.attachForeground(syncForShortcut, () => engine);
     taskerBridge; // force init: register the method channel handler

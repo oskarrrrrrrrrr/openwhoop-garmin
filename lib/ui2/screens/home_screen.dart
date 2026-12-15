@@ -67,8 +67,6 @@ import '../../models/metric.dart';
 import '../../models/payloads.dart' show todayHeadlineOf;
 import '../../notify/notification_prefs.dart' show NotificationPrefs;
 import '../../import/garmin_ingest.dart' show GarminIngestResult;
-import '../../import/garmin_night_gaps.dart'
-    show GarminNightGaps, NightGapState;
 import '../../integrations/garmin_connect.dart' show GarminConnectClient;
 import '../../state/app_state.dart';
 import '../../state/clock_format.dart' show formatClockOf;
@@ -564,18 +562,11 @@ String? staleOvernightNote(Map<String, dynamic> today, [AppLocalizations? l]) {
   return (st is Map ? st['overnight_state']?.toString() : null) == 'building'
       ? l?.homeOvernightBuilding ?? 'Last night is still being worked out.'
       : WearablePreferences.instance.source == WearableSourceMode.garmin
-          // PS-18: the watch recorded today but no night came with it. The
-          // sync keeps fetching it, so say that instead of "not worn".
-          ? switch (GarminNightGaps.stateFor(todayLabel(pc.clock.now()))) {
-              NightGapState.retrying => l?.homeNightGapRetrying ??
-                  'Night not at Garmin yet, retrying.',
-              NightGapState.exhausted =>
-                l?.homeNightGapExhausted ?? 'No night data from Garmin.',
-              null => l?.homeNoNightRecorded ??
-                  'No night recorded – either the watch was not worn or '
-                      'Garmin has not received the night yet. Pull to '
-                      'refresh later.',
-            }
+          // Today's night is still open (PS-18 never refetches today; every
+          // sync fetches it anyway), so both reasons stay possible.
+          ? l?.homeNoNightRecorded ??
+              'No night recorded – either the watch was not worn or Garmin '
+                  'has not received the night yet. Pull to refresh later.'
           : l?.homeOvernightNothingYet ??
               'Nothing from last night has reached the app yet.';
 }

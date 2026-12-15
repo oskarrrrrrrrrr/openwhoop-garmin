@@ -1823,7 +1823,9 @@ class GarminIngest {
   /// days through [fetch], newest first, and ingests the nights that came
   /// back through [ingestDays], merged with the cache, so they get the same
   /// evaluation as a fresh day. A fetch without a night counts an attempt
-  /// with backoff ([recordNightRefetch]).
+  /// with backoff; one an endpoint error cut short only sets the backoff,
+  /// and a night that came back incomplete is fetched again
+  /// ([recordNightRefetch]).
   ///
   /// Never throws: a rate limit or auth error ends the pass
   /// ([NightGapOutcome.interrupted]) and the sync stands. After a reset (or
@@ -1868,6 +1870,7 @@ class GarminIngest {
 
       final asked = plan.refetch.toSet();
       final tried = fetched.tried.intersection(asked);
+      final errored = fetched.errored.intersection(asked);
       final filledDays = [
         for (final d in fetched.days)
           if (tried.contains(d.date) && hasNightValues(d)) d,
@@ -1889,6 +1892,7 @@ class GarminIngest {
         plan.ledger,
         tried: tried,
         filled: filled,
+        errored: errored,
         now: at,
       );
       if (!await _saveNightGapLedger(ledger, generation: generation, now: at)) {
@@ -1897,7 +1901,8 @@ class GarminIngest {
       return NightGapOutcome(
         requested: plan.refetch,
         filled: filled,
-        empty: tried.difference(filled),
+        empty: tried.difference(filled).difference(errored),
+        errored: errored,
         interrupted: fetched.interrupted,
         daysWritten: written,
       );

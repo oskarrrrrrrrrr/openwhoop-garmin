@@ -33,23 +33,36 @@ void main() {
     await WearablePreferences.instance.setSource(WearableSourceMode.whoop);
   });
 
-  test('Today: retrying, given up, and unknown read differently', () {
+  test('Today keeps the usual copy for its open night, whatever the ledger '
+      'says: the watch may not have been worn', () {
     final today = todayLabel();
     for (final code in ['en', 'de', 'ru']) {
       final l = lookupAppLocalizations(Locale(code));
-      GarminNightGaps.debugSet({today: NightGapState.retrying});
-      expect(staleOvernightNote(_held, l), l.homeNightGapRetrying);
-      GarminNightGaps.debugSet({today: NightGapState.exhausted});
-      expect(staleOvernightNote(_held, l), l.homeNightGapExhausted);
-      GarminNightGaps.debugSet(const {});
-      expect(staleOvernightNote(_held, l), l.homeNoNightRecorded);
+      for (final state in [
+        NightGapState.retrying,
+        NightGapState.exhausted,
+        null,
+      ]) {
+        GarminNightGaps.debugSet({today: ?state});
+        expect(staleOvernightNote(_held, l), l.homeNoNightRecorded);
+      }
     }
     final en = lookupAppLocalizations(const Locale('en'));
-    expect(en.homeNightGapRetrying, 'Night not at Garmin yet, retrying.');
-    expect(en.homeNightGapExhausted, 'No night data from Garmin.');
+    expect(en.homeNoNightRecorded, contains('not worn'));
     final de = lookupAppLocalizations(const Locale('de'));
     expect(de.garminNightGapRetryingTitle, 'Nacht noch nicht bei Garmin');
     expect(de.garminNightGapExhaustedTitle, 'Keine Nachtdaten von Garmin');
+  });
+
+  test('the retrying and given-up copy say the watch may not have been worn',
+      () {
+    final en = lookupAppLocalizations(const Locale('en'));
+    expect(en.garminNightGapRetryingBody, contains('not worn'));
+    expect(en.garminNightGapRetryingBody, contains('tries again on its own'));
+    expect(en.garminNightGapExhaustedBody, contains('not worn'));
+    final de = lookupAppLocalizations(const Locale('de'));
+    expect(de.garminNightGapRetryingBody, contains('nicht getragen'));
+    expect(de.garminNightGapExhaustedBody, contains('nicht getragen'));
   });
 
   test('Today: a gap of another day does not change today', () {

@@ -20195,24 +20195,16 @@
   "@garminNightGapRetryingTitle": {
     "description": "Title of the sleep card for a Garmin day whose night has not reached Garmin yet; the app fetches it again later (PS-18)"
   },
-  "garminNightGapRetryingBody": "Your watch recorded the day, but the night has not reached Garmin yet. The app tries again on its own.",
+  "garminNightGapRetryingBody": "Your watch recorded the day, but no night has reached Garmin yet. Maybe the watch was not worn that night. The app tries again on its own.",
   "@garminNightGapRetryingBody": {
-    "description": "Body of the sleep card for a Garmin day whose night has not reached Garmin yet (PS-18)"
+    "description": "Body of the sleep card for a past Garmin day whose night has not reached Garmin yet; the watch may also not have been worn that night (PS-18)"
   },
   "garminNightGapExhaustedTitle": "No night data from Garmin",
   "@garminNightGapExhaustedTitle": {
     "description": "Title of the sleep card for a Garmin day whose night never arrived after several fetches (PS-18)"
   },
-  "garminNightGapExhaustedBody": "Garmin sent no night for this day, even after several tries.",
+  "garminNightGapExhaustedBody": "Garmin has no night for this day: the watch was not worn that night, or the night never arrived, even after several tries.",
   "@garminNightGapExhaustedBody": {
-    "description": "Body of the sleep card for a Garmin day whose night never arrived after several fetches (PS-18)"
-  },
-  "homeNightGapRetrying": "Night not at Garmin yet, retrying.",
-  "@homeNightGapRetrying": {
-    "description": "Today: why the recovery and sleep rings are empty while the night is not at Garmin yet and the app retries (PS-18)"
-  },
-  "homeNightGapExhausted": "No night data from Garmin.",
-  "@homeNightGapExhausted": {
-    "description": "Today: why the recovery and sleep rings are empty once Garmin sent no night after several tries (PS-18)"
+    "description": "Body of the sleep card for a past Garmin day without a night: the watch was off overnight (no HR samples), or the night never arrived after several fetches (PS-18)"
   }
 }

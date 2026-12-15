@@ -22,12 +22,20 @@ const int kNightGapRefetchPerSync = 3;
 /// After this many fetches that still brought no night, a day is given up.
 const int kNightGapMaxAttempts = 4;
 
-/// Wait after the n-th fruitless fetch before the next one; the last entry
-/// repeats.
+/// Wait after the n-th attempt (fruitless or cut short by an endpoint
+/// error) before the next one; the last entry repeats.
 const List<Duration> kNightGapBackoff = [
   Duration(hours: 6),
   Duration(hours: 24),
 ];
+
+/// The foreground sync spends at most this long fetching missing nights
+/// after its own result is out.
+const Duration kNightGapForegroundBudget = Duration(seconds: 30);
+
+/// The overnight window of a day's date: from local midnight to this hour.
+/// A watch worn that night has HR samples in it.
+const int kOvernightWindowEndHour = 6;
 
 /// What the night values of a day are: an HRV night value or HRV readings,
 /// sleep respiration, Garmin's sleep score, or any scored sleep. Resting HR
@@ -50,36 +58,113 @@ bool hasDaytimeData(GarminDayInput d) =>
 /// The gap rule: the watch was worn that day, but the day has no night.
 bool isNightGap(GarminDayInput d) => hasDaytimeData(d) && !hasNightValues(d);
 
+/// Whether the watch was off overnight: the day's HR series has samples, but
+/// none between local midnight and [kOvernightWindowEndHour] of its date.
+/// Garmin uploads samples in time order, so a series with daytime samples
+/// but no overnight ones means nobody wore the watch that night: fetching
+/// the night again cannot bring it. False without an HR series (nothing to
+/// judge by) or for a malformed date. A night slept entirely outside the
+/// window (shift work) reads as "off" too; such a day is shown as having no
+/// night data, which is what Garmin has for it.
+bool watchOffOvernight(GarminDayInput d) {
+  if (d.hrSeries.isEmpty || d.date.length != 10) return false;
+  final day = DateTime.tryParse(d.date);
+  if (day == null) return false;
+  final start = DateTime(day.year, day.month, day.day).millisecondsSinceEpoch;
+  final end = DateTime(
+    day.year,
+    day.month,
+    day.day,
+    kOvernightWindowEndHour,
+  ).millisecondsSinceEpoch;
+  return !d.hrSeries.any((s) => s.tsMs >= start && s.tsMs < end);
+}
+
 /// What the UI says about a missing night.
 enum NightGapState {
   /// "Night not at Garmin yet, retrying."
   retrying,
 
-  /// "No night data from Garmin": attempts used up or too old.
+  /// "No night data from Garmin": attempts used up, too old, or the watch
+  /// was off overnight ([watchOffOvernight]).
   exhausted,
 }
 
-/// Retry memory for one gap day: fetches that brought no night, and when the
-/// last one ran.
+/// Retry memory for one gap day.
 @immutable
 class NightGapEntry {
-  const NightGapEntry({this.tries = 0, this.lastTriedMs});
+  const NightGapEntry({
+    this.tries = 0,
+    this.errors = 0,
+    this.lastTriedMs,
+    this.partial = false,
+    this.unworn = false,
+  });
 
+  /// Fetches Garmin fully answered, still without a night. These count
+  /// toward giving up ([kNightGapMaxAttempts]).
   final int tries;
+
+  /// Fetches an endpoint error (5xx, timeout) cut short. They set the
+  /// backoff but never count toward giving up: Garmin did not say "no night".
+  final int errors;
+
+  /// When the last attempt of either kind ran.
   final int? lastTriedMs;
 
-  NightGapEntry tried(DateTime now) =>
-      NightGapEntry(tries: tries + 1, lastTriedMs: now.millisecondsSinceEpoch);
+  /// The night came back, but an endpoint failed on the way: the day has a
+  /// night in the cache (no gap for the UI) and is fetched again until every
+  /// endpoint answered once.
+  final bool partial;
 
-  Map<String, dynamic> toJson() => {'tries': tries, 'last_ms': ?lastTriedMs};
+  /// The cached HR series shows the watch was off overnight: given up
+  /// without a request.
+  final bool unworn;
+
+  /// Attempts of both kinds; the backoff steps on these.
+  int get attempts => tries + errors;
+
+  /// A fetch Garmin fully answered without a night.
+  NightGapEntry tried(DateTime now) => NightGapEntry(
+    tries: tries + 1,
+    errors: errors,
+    lastTriedMs: now.millisecondsSinceEpoch,
+  );
+
+  /// A fetch an endpoint error cut short. [partial]: a night came back anyway.
+  NightGapEntry erred(DateTime now, {required bool partial}) => NightGapEntry(
+    tries: tries,
+    errors: errors + 1,
+    lastTriedMs: now.millisecondsSinceEpoch,
+    partial: partial,
+  );
+
+  NightGapEntry withUnworn(bool value) => NightGapEntry(
+    tries: tries,
+    errors: errors,
+    lastTriedMs: lastTriedMs,
+    partial: partial,
+    unworn: value,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'tries': tries,
+    if (errors > 0) 'errors': errors,
+    'last_ms': ?lastTriedMs,
+    if (partial) 'partial': true,
+    if (unworn) 'unworn': true,
+  };
 
   static NightGapEntry? fromJson(Object? raw) {
     if (raw is! Map) return null;
-    final tries = raw['tries'];
+    int count(Object? v) => v is num ? v.toInt().clamp(0, 1 << 20) : 0;
     final last = raw['last_ms'];
     return NightGapEntry(
-      tries: tries is num ? tries.toInt().clamp(0, 1 << 20) : 0,
+      tries: count(raw['tries']),
+      errors: count(raw['errors']),
       lastTriedMs: last is num ? last.toInt() : null,
+      partial: raw['partial'] == true,
+      unworn: raw['unworn'] == true,
     );
   }
 
@@ -87,13 +172,18 @@ class NightGapEntry {
   bool operator ==(Object other) =>
       other is NightGapEntry &&
       other.tries == tries &&
-      other.lastTriedMs == lastTriedMs;
+      other.errors == errors &&
+      other.lastTriedMs == lastTriedMs &&
+      other.partial == partial &&
+      other.unworn == unworn;
 
   @override
-  int get hashCode => Object.hash(tries, lastTriedMs);
+  int get hashCode => Object.hash(tries, errors, lastTriedMs, partial, unworn);
 
   @override
-  String toString() => 'NightGapEntry($tries, $lastTriedMs)';
+  String toString() =>
+      'NightGapEntry($tries, errors: $errors, $lastTriedMs'
+      '${partial ? ', partial' : ''}${unworn ? ', unworn' : ''})';
 }
 
 /// Whole days from [date] (`yyyy-mm-dd`) to [now]'s local date; null for a
@@ -122,7 +212,8 @@ Set<String> nightGapWindowDates(int days, {DateTime? now}) {
 /// The UI state of a gap day with this [entry].
 NightGapState nightGapStateOf(String date, NightGapEntry entry, DateTime now) {
   final age = nightGapAgeDays(date, now);
-  if (entry.tries >= kNightGapMaxAttempts ||
+  if (entry.unworn ||
+      entry.tries >= kNightGapMaxAttempts ||
       age == null ||
       age > kNightGapLookbackDays) {
     return NightGapState.exhausted;
@@ -130,13 +221,18 @@ NightGapState nightGapStateOf(String date, NightGapEntry entry, DateTime now) {
   return NightGapState.retrying;
 }
 
-/// Whether the backoff after the last fruitless fetch has run out.
+/// Whether the backoff after the last attempt has run out. A last attempt
+/// in the future (the clock was ahead then) counts as run out, so a clock
+/// set back never blocks retries.
 bool nightRetryDue(NightGapEntry entry, DateTime now) {
   final last = entry.lastTriedMs;
-  if (entry.tries <= 0 || last == null) return true;
+  final attempts = entry.attempts;
+  if (attempts <= 0 || last == null) return true;
+  final nowMs = now.millisecondsSinceEpoch;
+  if (last > nowMs) return true;
   final wait =
-      kNightGapBackoff[(entry.tries - 1).clamp(0, kNightGapBackoff.length - 1)];
-  return now.millisecondsSinceEpoch - last >= wait.inMilliseconds;
+      kNightGapBackoff[(attempts - 1).clamp(0, kNightGapBackoff.length - 1)];
+  return nowMs - last >= wait.inMilliseconds;
 }
 
 /// The result of [planNightGaps].
@@ -153,12 +249,16 @@ class NightGapPlan {
 /// One sync's look at the cache.
 ///
 /// * Every cached gap day of today and the [kNightGapLookbackDays] before it
-///   gets an entry; a day that now has its night loses it.
+///   gets an entry; a day that now has its night loses it, unless its night
+///   came back incomplete ([NightGapEntry.partial]): that one is fetched
+///   again until every endpoint answered.
+/// * A past gap day whose cached HR series shows the watch was off overnight
+///   ([watchOffOvernight]) is given up at once, without a request.
 /// * A gap day this sync already fetched in its normal window ([justFetched])
 ///   counts as one attempt when its backoff had run out (today never does:
 ///   its night is still arriving, and every sync fetches today anyway).
-/// * Up to [limit] other gap days whose backoff ran out and that are not
-///   given up are returned to fetch again, newest first, never today.
+/// * Up to [limit] other days whose backoff ran out and that are not given
+///   up are returned to fetch again, newest first, never today.
 /// * Entries older than twice the look-back are dropped.
 NightGapPlan planNightGaps({
   required List<GarminDayInput> cached,
@@ -175,12 +275,29 @@ NightGapPlan planNightGaps({
   final candidates = <String>[];
   for (final d in cached) {
     final age = nightGapAgeDays(d.date, now);
-    if (age == null || age < 0 || age > kNightGapLookbackDays) continue;
+    if (age == null || age < 0) continue;
+    final known = out[d.date];
     if (!isNightGap(d)) {
-      out.remove(d.date);
+      // The night is there. Only an incomplete one stays, to be completed
+      // within the look-back; the window fetches its own days in full.
+      if (known != null &&
+          known.partial &&
+          age >= 1 &&
+          age <= kNightGapLookbackDays) {
+        if (!justFetched.contains(d.date) && nightRetryDue(known, now)) {
+          candidates.add(d.date);
+        }
+      } else {
+        out.remove(d.date);
+      }
       continue;
     }
-    final entry = out[d.date] ?? const NightGapEntry();
+    if (age > kNightGapLookbackDays) continue;
+    var entry = known ?? const NightGapEntry();
+    if (age >= 1) {
+      final off = watchOffOvernight(d);
+      if (off != entry.unworn) entry = entry.withUnworn(off);
+    }
     out[d.date] = entry;
     if (age == 0) continue;
     if (nightGapStateOf(d.date, entry, now) == NightGapState.exhausted) {
@@ -200,40 +317,59 @@ NightGapPlan planNightGaps({
   );
 }
 
-/// The ledger after a refetch: a filled day leaves it, a fetched day without
-/// a night counts one more attempt. Days not in [tried] (the fetch stopped
-/// before them) stay as they were.
+/// The ledger after a refetch.
+///
+/// * A day where an endpoint failed ([errored]) keeps its entry with the
+///   next backoff, without counting toward giving up; when its night came
+///   back anyway ([filled]) it is marked [NightGapEntry.partial].
+/// * A filled day every endpoint answered leaves the ledger.
+/// * A fully answered day without a night counts one more attempt.
+/// * Days in neither set (the fetch stopped before them) stay as they were.
 Map<String, NightGapEntry> recordNightRefetch(
   Map<String, NightGapEntry> ledger, {
   required Set<String> tried,
   required Set<String> filled,
+  Set<String> errored = const {},
   required DateTime now,
 }) {
   final out = {...ledger};
-  for (final date in tried) {
-    if (filled.contains(date)) {
+  for (final date in {...tried, ...errored}) {
+    final entry = out[date] ?? const NightGapEntry();
+    if (errored.contains(date)) {
+      out[date] = entry.erred(
+        now,
+        partial: filled.contains(date) || entry.partial,
+      );
+    } else if (filled.contains(date)) {
       out.remove(date);
     } else {
-      out[date] = (out[date] ?? const NightGapEntry()).tried(now);
+      out[date] = entry.tried(now);
     }
   }
   return out;
 }
 
-/// The UI state of every gap day in [ledger].
+/// The UI state of every gap day in [ledger]. Left out: an incomplete night
+/// ([NightGapEntry.partial]: the day has a night), and today, whose night is
+/// still open (the UI keeps its usual "not worn or not at Garmin yet" copy).
 Map<String, NightGapState> nightGapStates(
   Map<String, NightGapEntry> ledger,
   DateTime now,
 ) => {
-  for (final e in ledger.entries) e.key: nightGapStateOf(e.key, e.value, now),
+  for (final e in ledger.entries)
+    if (!e.value.partial && (nightGapAgeDays(e.key, now) ?? 1) >= 1)
+      e.key: nightGapStateOf(e.key, e.value, now),
 };
 
-/// What one fetch of gap days brought: the parsed days, the dates that were
-/// actually answered (an attempt), and whether a rate limit, an auth error
-/// or a lost connection cut it short.
+/// What one fetch of gap days brought: the parsed days, the dates Garmin
+/// answered at least in part (an attempt), the dates where an endpoint
+/// failed (5xx, timeout, bad payload; possibly all of them), and whether a
+/// rate limit, an auth error, a lost connection or the time budget cut the
+/// pass short.
 typedef NightFetchResult = ({
   List<GarminDayInput> days,
   Set<String> tried,
+  Set<String> errored,
   bool interrupted,
 });
 
@@ -243,6 +379,7 @@ class NightGapOutcome {
     this.requested = const [],
     this.filled = const {},
     this.empty = const {},
+    this.errored = const {},
     this.interrupted = false,
     this.cancelled = false,
     this.daysWritten = 0,
@@ -253,7 +390,11 @@ class NightGapOutcome {
   final Set<String> filled;
   final Set<String> empty;
 
-  /// A rate limit or auth error stopped the pass; the sync itself stands.
+  /// Dates where an endpoint failed: kept with backoff, not counted.
+  final Set<String> errored;
+
+  /// A rate limit, auth error or the time budget stopped the pass; the
+  /// sync itself stands.
   final bool interrupted;
 
   /// A reset ran: nothing was written.

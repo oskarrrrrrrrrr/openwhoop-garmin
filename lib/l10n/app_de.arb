@@ -4720,9 +4720,7 @@
   "journalTagVaccination": "Impfung",
   "checkFeedbackSavedLater": "Gespeichert. Wird nach der nächsten Synchronisierung berücksichtigt.",
   "garminNightGapRetryingTitle": "Nacht noch nicht bei Garmin",
-  "garminNightGapRetryingBody": "Die Uhr hat den Tag aufgezeichnet, aber die Nacht ist noch nicht bei Garmin angekommen. Die App versucht es von selbst erneut.",
+  "garminNightGapRetryingBody": "Die Uhr hat den Tag aufgezeichnet, aber noch keine Nacht ist bei Garmin angekommen. Vielleicht wurde die Uhr in der Nacht nicht getragen. Die App versucht es von selbst erneut.",
   "garminNightGapExhaustedTitle": "Keine Nachtdaten von Garmin",
-  "garminNightGapExhaustedBody": "Garmin hat für diesen Tag auch nach mehreren Versuchen keine Nacht geliefert.",
-  "homeNightGapRetrying": "Nacht noch nicht bei Garmin, neuer Versuch folgt.",
-  "homeNightGapExhausted": "Keine Nachtdaten von Garmin."
+  "garminNightGapExhaustedBody": "Garmin hat für diesen Tag keine Nacht: Die Uhr wurde in der Nacht nicht getragen, oder die Nacht kam auch nach mehreren Versuchen nicht an."
 }

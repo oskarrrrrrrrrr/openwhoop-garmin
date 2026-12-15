@@ -970,15 +970,17 @@ class _SleepDetailState extends State<SleepDetail> with RevisionReload {
             NightGapState.retrying => StatusCard(
               l?.garminNightGapRetryingTitle ?? 'Night not at Garmin yet',
               l?.garminNightGapRetryingBody ??
-                  'Your watch recorded the day, but the night has not '
-                      'reached Garmin yet. The app tries again on its own.',
+                  'Your watch recorded the day, but no night has reached '
+                      'Garmin yet. Maybe the watch was not worn that night. '
+                      'The app tries again on its own.',
               icon: LucideIcons.refreshCw,
             ),
             NightGapState.exhausted => StatusCard(
               l?.garminNightGapExhaustedTitle ?? 'No night data from Garmin',
               l?.garminNightGapExhaustedBody ??
-                  'Garmin sent no night for this day, even after several '
-                      'tries.',
+                  'Garmin has no night for this day: the watch was not worn '
+                      'that night, or the night never arrived, even after '
+                      'several tries.',
               icon: LucideIcons.moon,
             ),
           }

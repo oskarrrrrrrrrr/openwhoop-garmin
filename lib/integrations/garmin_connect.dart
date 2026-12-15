@@ -28,8 +28,14 @@ import 'package:http/http.dart' as http;
 import 'package:openstrap_analytics/garmin.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../import/garmin_night_gaps.dart' show NightFetchResult;
+import '../import/garmin_night_gaps.dart'
+    show NightFetchResult, hasNightValues;
 import 'garmin_activity_detail.dart';
+
+/// [GarminConnectClient.fetchNightDays] ran out of its time budget.
+class _NightPassOutOfTime implements Exception {
+  const _NightPassOutOfTime();
+}
 
 class GarminAuthException implements Exception {
   final String message;
@@ -1359,17 +1365,7 @@ class GarminConnectClient extends ChangeNotifier {
         partialErrors,
         () => _apiGet('/metrics-service/metrics/trainingreadiness/$dateStr'),
       );
-      Map<String, dynamic>? trainingReadiness;
-      if (rawTr is List && rawTr.isNotEmpty) {
-        final wake = rawTr.whereType<Map<String, dynamic>>().where(
-          (m) => m['inputContext'] == 'AFTER_WAKEUP_RESET',
-        );
-        trainingReadiness = wake.isNotEmpty
-            ? wake.first
-            : rawTr.whereType<Map<String, dynamic>>().firstOrNull;
-      } else if (rawTr is Map<String, dynamic>) {
-        trainingReadiness = rawTr;
-      }
+      final trainingReadiness = _pickTrainingReadiness(rawTr);
 
       // If ALL 6 endpoints for a day failed with errors, abort rather than
       // pretending the day was empty.
@@ -1444,22 +1440,43 @@ class GarminConnectClient extends ChangeNotifier {
     );
   }
 
-  /// Fetch only the night of each of [dates] again (PS-18): sleep, HRV and
-  /// sleep respiration, plus the daily summary for the resting HR when a
-  /// night came back (Garmin's resting HR only counts with a night, see
-  /// [strictNocturnalOnly]). Three or four requests per date, in order.
+  /// The training-readiness entry of a day: the one after waking, else the
+  /// first.
+  static Map<String, dynamic>? _pickTrainingReadiness(Object? rawTr) {
+    if (rawTr is List && rawTr.isNotEmpty) {
+      final wake = rawTr.whereType<Map<String, dynamic>>().where(
+        (m) => m['inputContext'] == 'AFTER_WAKEUP_RESET',
+      );
+      return wake.isNotEmpty
+          ? wake.first
+          : rawTr.whereType<Map<String, dynamic>>().firstOrNull;
+    }
+    return rawTr is Map<String, dynamic> ? rawTr : null;
+  }
+
+  /// Fetch the night of each of [dates] again (PS-18): sleep, HRV and sleep
+  /// respiration. When a night came back, also the rest of that day as
+  /// [fetchRecentDays] fetches it: the daily summary (resting HR, see
+  /// [strictNocturnalOnly]), the daily HR series (the cached one predates
+  /// the night and lacks its samples) and training readiness. Three or six
+  /// requests per date, in order.
   ///
   /// A rate limit (429), an auth error (401/403) or a lost connection ends
   /// the pass quietly: the dates answered so far are returned with
   /// `interrupted: true`, the rest stay untried. A single endpoint failing
-  /// (5xx, timeout) is tolerated; a date whose every request failed counts
-  /// as untried. [shouldStop] (a reset) is checked between requests and
-  /// throws, like [fetchRecentDays].
+  /// (5xx, timeout, bad payload) is tolerated and the date is reported in
+  /// `errored` (when every request of a date failed, only there, not in
+  /// `tried`).
+  ///
+  /// Both checks run between requests: [shouldStop] (a reset) throws, like
+  /// [fetchRecentDays]; [outOfTime] (the caller's time budget) ends the pass
+  /// like a rate limit, dropping the date it was in the middle of.
   Future<NightFetchResult> fetchNightDays({
     required List<String> dates,
     String? displayName,
     bool strictNocturnalOnly = true,
     bool Function()? shouldStop,
+    bool Function()? outOfTime,
   }) async {
     void stopIfAsked() {
       if (shouldStop?.call() == true) {
@@ -1469,7 +1486,14 @@ class GarminConnectClient extends ChangeNotifier {
 
     final days = <GarminDayInput>[];
     final tried = <String>{};
-    if (dates.isEmpty) return (days: days, tried: tried, interrupted: false);
+    final errored = <String>{};
+    NightFetchResult result({required bool interrupted}) => (
+      days: days,
+      tried: tried,
+      errored: errored,
+      interrupted: interrupted,
+    );
+    if (dates.isEmpty) return result(interrupted: false);
     await load();
     stopIfAsked();
     try {
@@ -1479,32 +1503,37 @@ class GarminConnectClient extends ChangeNotifier {
       final dn = Uri.encodeComponent(name);
       for (final dateStr in dates) {
         final errors = <String>[];
-        stopIfAsked();
-        final sleep = await _safeDayEndpoint(
-          'sleep',
-          dateStr,
-          errors,
-          () => _apiGet(
-            '/wellness-service/wellness/dailySleepData/$dn',
-            query: {'date': dateStr, 'nonSleepBufferMinutes': '60'},
+        var requests = 0;
+        Future<dynamic> ask(String stream, Future<dynamic> Function() call) {
+          stopIfAsked();
+          if (outOfTime?.call() == true) throw const _NightPassOutOfTime();
+          requests++;
+          return _tolerantEndpoint(stream, dateStr, errors, call);
+        }
+
+        Map<String, dynamic>? map(Object? raw) =>
+            raw is Map<String, dynamic> ? raw : null;
+
+        final sleep = map(
+          await ask(
+            'sleep',
+            () => _apiGet(
+              '/wellness-service/wellness/dailySleepData/$dn',
+              query: {'date': dateStr, 'nonSleepBufferMinutes': '60'},
+            ),
           ),
         );
-        stopIfAsked();
-        final hrv = await _safeDayEndpoint(
-          'hrv',
-          dateStr,
-          errors,
-          () => _apiGet('/hrv-service/hrv/$dateStr'),
+        final hrv = map(
+          await ask('hrv', () => _apiGet('/hrv-service/hrv/$dateStr')),
         );
-        stopIfAsked();
-        final respiration = await _safeDayEndpoint(
-          'respiration',
-          dateStr,
-          errors,
-          () =>
-              _apiGet('/wellness-service/wellness/daily/respiration/$dateStr'),
+        final respiration = map(
+          await ask(
+            'respiration',
+            () => _apiGet(
+              '/wellness-service/wellness/daily/respiration/$dateStr',
+            ),
+          ),
         );
-        var requests = 3;
         final night = GarminDayInput.fromGarminConnectJson(
           date: dateStr,
           hrv: hrv,
@@ -1513,41 +1542,63 @@ class GarminConnectClient extends ChangeNotifier {
           strictNocturnalOnly: strictNocturnalOnly,
         );
         Map<String, dynamic>? summary;
-        if ((night.sleep?.effectiveSleepSec ?? 0) > 0) {
-          stopIfAsked();
-          requests++;
-          summary = await _safeDayEndpoint(
-            'summary',
-            dateStr,
-            errors,
-            () => _apiGet(
-              '/usersummary-service/usersummary/daily/$dn',
-              query: {'calendarDate': dateStr},
+        Map<String, dynamic>? heartRates;
+        Map<String, dynamic>? trainingReadiness;
+        if (hasNightValues(night)) {
+          summary = map(
+            await ask(
+              'summary',
+              () => _apiGet(
+                '/usersummary-service/usersummary/daily/$dn',
+                query: {'calendarDate': dateStr},
+              ),
+            ),
+          );
+          heartRates = map(
+            await ask(
+              'hr',
+              () => _apiGet(
+                '/wellness-service/wellness/dailyHeartRate/$dn',
+                query: {'date': dateStr},
+              ),
+            ),
+          );
+          trainingReadiness = _pickTrainingReadiness(
+            await ask(
+              'training_readiness',
+              () => _apiGet(
+                '/metrics-service/metrics/trainingreadiness/$dateStr',
+              ),
             ),
           );
         }
+        if (errors.isNotEmpty) errored.add(dateStr);
         if (errors.length >= requests) continue;
         tried.add(dateStr);
         days.add(
-          summary == null
+          summary == null && heartRates == null && trainingReadiness == null
               ? night
               : GarminDayInput.fromGarminConnectJson(
                   date: dateStr,
                   summary: summary,
+                  heartRates: heartRates,
                   hrv: hrv,
                   sleep: sleep,
                   respiration: respiration,
+                  trainingReadiness: trainingReadiness,
                   strictNocturnalOnly: strictNocturnalOnly,
                 ),
         );
       }
+    } on _NightPassOutOfTime {
+      return result(interrupted: true);
     } on GarminAuthException {
       // Only fatal errors get here (see [_tolerantEndpoint]): a rate limit,
       // auth, no connection, no profile. A reset stop stays a throw.
       if (shouldStop?.call() == true) rethrow;
-      return (days: days, tried: tried, interrupted: true);
+      return result(interrupted: true);
     }
-    return (days: days, tried: tried, interrupted: false);
+    return result(interrupted: false);
   }
 
   /// Fetch an endpoint with partial-failure tolerance:

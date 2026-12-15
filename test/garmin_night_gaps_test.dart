@@ -50,7 +50,9 @@ String _ago(int age, DateTime now) =>
     _fmt(DateTime(now.year, now.month, now.day - age));
 
 /// A worn day without a night: steps, an HR series, stress, Body Battery.
-GarminDayInput _dayOnly(String date, {int index = 0}) {
+/// [overnight]: the HR series also has samples from 01:00 to 05:00 local
+/// (the watch was worn that night, Garmin just has no night for it).
+GarminDayInput _dayOnly(String date, {int index = 0, bool overnight = true}) {
   final start = DateTime.parse(date).toUtc().millisecondsSinceEpoch;
   return GarminDayInput(
     date: date,
@@ -58,6 +60,9 @@ GarminDayInput _dayOnly(String date, {int index = 0}) {
     stressAvg: 30,
     bodyBatteryMax: 70,
     hrSeries: [
+      if (overnight)
+        for (var m = 0; m < 240; m += 10)
+          GarminTimedValue(start + (60 + m) * 60000, 52),
       for (var m = 0; m < 600; m += 10)
         GarminTimedValue(start + (9 * 60 + m) * 60000, 70),
     ],
@@ -279,6 +284,209 @@ void main() {
     });
   });
 
+  group('overnight wear rule', () {
+    test('no HR sample between 00:00 and 06:00 local means the watch was off '
+        'overnight; no HR series decides nothing', () {
+      const date = '2026-11-03';
+      final midnight = DateTime(2026, 11, 3).millisecondsSinceEpoch;
+      GarminDayInput withSamples(List<int> minutes) => GarminDayInput(
+        date: date,
+        steps: 4000,
+        hrSeries: [
+          for (final m in minutes) GarminTimedValue(midnight + m * 60000, 60),
+        ],
+      );
+      expect(watchOffOvernight(_dayOnly(date, overnight: false)), isTrue);
+      expect(watchOffOvernight(_dayOnly(date)), isFalse);
+      expect(watchOffOvernight(withSamples([0])), isFalse);
+      expect(watchOffOvernight(withSamples([359])), isFalse);
+      // 06:00 is past the window; the evening before is another day.
+      expect(watchOffOvernight(withSamples([360, 600])), isTrue);
+      expect(watchOffOvernight(withSamples([-30, 600])), isTrue);
+      expect(watchOffOvernight(GarminDayInput(date: date, steps: 4000)), isFalse);
+      expect(
+        watchOffOvernight(
+          GarminDayInput(
+            date: 'bad',
+            hrSeries: const [GarminTimedValue(1, 60)],
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('a past day the watch was off overnight is given up at once, with no '
+        'request; overnight samples later bring it back', () {
+      final now = DateTime(2026, 12, 15, 9);
+      final unworn = _ago(2, now);
+      final worn = _ago(5, now);
+      final today = _ago(0, now);
+      final plan = planNightGaps(
+        cached: [
+          _dayOnly(unworn, overnight: false),
+          _dayOnly(worn),
+          _dayOnly(today, overnight: false),
+        ],
+        ledger: const {},
+        now: now,
+        justFetched: {today},
+      );
+      expect(plan.refetch, [worn]);
+      expect(plan.ledger[unworn], const NightGapEntry(unworn: true));
+      expect(
+        nightGapStateOf(unworn, plan.ledger[unworn]!, now),
+        NightGapState.exhausted,
+      );
+      expect(nightGapStates(plan.ledger, now)[unworn], NightGapState.exhausted);
+      // Today's night is still open: never marked, never shown.
+      expect(plan.ledger[today]!.unworn, isFalse);
+      expect(nightGapStates(plan.ledger, now).containsKey(today), isFalse);
+
+      // The window fetched the day again with its overnight samples: retried.
+      final again = planNightGaps(
+        cached: [_dayOnly(unworn)],
+        ledger: plan.ledger,
+        now: now,
+      );
+      expect(again.refetch, [unworn]);
+      expect(again.ledger[unworn]!.unworn, isFalse);
+    });
+  });
+
+  group('ledger fixes', () {
+    final now = DateTime(2026, 12, 15, 9);
+
+    test('a last attempt in the future (clock was ahead) is due', () {
+      final ahead = const NightGapEntry().tried(
+        now.add(const Duration(days: 2)),
+      );
+      expect(nightRetryDue(ahead, now), isTrue);
+      final erred = const NightGapEntry().erred(
+        now.add(const Duration(hours: 3)),
+        partial: false,
+      );
+      expect(nightRetryDue(erred, now), isTrue);
+    });
+
+    test('an entry 31 to 60 days old leaves once its day has a night; a gap '
+        'that old stays remembered but is not fetched', () {
+      final filled = _ago(35, now);
+      final gap = _ago(40, now);
+      final plan = planNightGaps(
+        cached: [_full(filled, 1), _dayOnly(gap)],
+        ledger: {
+          filled: const NightGapEntry(tries: 4, lastTriedMs: 1),
+          gap: const NightGapEntry(tries: 1, lastTriedMs: 1),
+        },
+        now: now,
+      );
+      expect(plan.ledger.containsKey(filled), isFalse);
+      expect(plan.ledger[gap], const NightGapEntry(tries: 1, lastTriedMs: 1));
+      expect(plan.refetch, isEmpty);
+    });
+
+    test('an endpoint error sets the backoff but never counts toward giving '
+        'up, even when every request failed', () {
+      final date = _ago(3, now);
+      var ledger = <String, NightGapEntry>{date: const NightGapEntry()};
+      for (var i = 0; i < 10; i++) {
+        ledger = recordNightRefetch(
+          ledger,
+          tried: const {},
+          filled: const {},
+          errored: {date},
+          now: now,
+        );
+      }
+      final e = ledger[date]!;
+      expect(e.tries, 0);
+      expect(e.errors, 10);
+      expect(e.partial, isFalse);
+      expect(e.lastTriedMs, now.millisecondsSinceEpoch);
+      expect(nightGapStateOf(date, e, now), NightGapState.retrying);
+      final once = const NightGapEntry().erred(now, partial: false);
+      expect(nightRetryDue(once, now.add(const Duration(hours: 5))), isFalse);
+      expect(nightRetryDue(once, now.add(const Duration(hours: 6))), isTrue);
+      // The JSON keeps both counters and the flags.
+      final round = NightGapEntry.fromJson(
+        jsonDecode(
+          jsonEncode(
+            const NightGapEntry(
+              tries: 1,
+              errors: 2,
+              lastTriedMs: 5,
+              partial: true,
+              unworn: true,
+            ).toJson(),
+          ),
+        ),
+      );
+      expect(
+        round,
+        const NightGapEntry(
+          tries: 1,
+          errors: 2,
+          lastTriedMs: 5,
+          partial: true,
+          unworn: true,
+        ),
+      );
+      expect(
+        NightGapEntry.fromJson({'tries': 2, 'last_ms': 9}),
+        const NightGapEntry(tries: 2, lastTriedMs: 9),
+      );
+    });
+
+    test('a night that came back with an endpoint error stays, as partial: '
+        'not a gap for the UI, fetched again when due, done once every '
+        'endpoint answered', () {
+      final date = _ago(3, now);
+      var ledger = recordNightRefetch(
+        {date: const NightGapEntry()},
+        tried: {date},
+        filled: {date},
+        errored: {date},
+        now: now,
+      );
+      expect(ledger[date]!.partial, isTrue);
+      expect(ledger[date]!.tries, 0);
+      expect(nightGapStates(ledger, now), isEmpty);
+
+      // The cache has the night now: no gap, but the partial entry stays.
+      final soon = planNightGaps(
+        cached: [_full(date, 1)],
+        ledger: ledger,
+        now: now.add(const Duration(hours: 1)),
+      );
+      expect(soon.refetch, isEmpty);
+      expect(soon.ledger[date]!.partial, isTrue);
+      final later = planNightGaps(
+        cached: [_full(date, 1)],
+        ledger: ledger,
+        now: now.add(const Duration(hours: 7)),
+      );
+      expect(later.refetch, [date]);
+      // In the sync window it is fetched in full there; kept, not counted.
+      final inWindow = planNightGaps(
+        cached: [_full(date, 1)],
+        ledger: ledger,
+        now: now.add(const Duration(hours: 7)),
+        justFetched: {date},
+      );
+      expect(inWindow.refetch, isEmpty);
+      expect(inWindow.ledger[date], ledger[date]);
+
+      // Every endpoint answered: done.
+      ledger = recordNightRefetch(
+        later.ledger,
+        tried: {date},
+        filled: {date},
+        now: now.add(const Duration(hours: 7)),
+      );
+      expect(ledger.containsKey(date), isFalse);
+    });
+  });
+
   group('refetch pass', () {
     late Directory dir;
     late String dbDir;
@@ -357,6 +565,7 @@ void main() {
             return (
               days: [for (final d in dates) _nightOnly(d)],
               tried: dates.toSet(),
+              errored: const <String>{},
               interrupted: false,
             );
           },
@@ -401,6 +610,7 @@ void main() {
             return (
               days: [for (final d in dates) GarminDayInput(date: d)],
               tried: dates.toSet(),
+              errored: const <String>{},
               interrupted: false,
             );
           },
@@ -452,6 +662,7 @@ void main() {
         fetch: (dates) async => (
           days: [_nightOnly(dates.first)],
           tried: {dates.first},
+          errored: const <String>{},
           interrupted: true,
         ),
         profile: _profile,
@@ -486,6 +697,102 @@ void main() {
       );
     });
 
+    test('a partial fill is kept and retried: the night is ingested, the '
+        'entry stays with backoff until every endpoint answered', () async {
+      final gap = _ago(2, now);
+      Future<List<String>> run(DateTime at, {required bool hrvFails}) async {
+        var asked = <String>[];
+        await GarminIngest.closeNightGaps(
+          fetch: (dates) async {
+            asked = dates;
+            return (
+              days: [
+                for (final d in dates)
+                  d == gap && hrvFails
+                      // Sleep came back, HRV got a 5xx.
+                      ? GarminDayInput(
+                          date: d,
+                          garminSleepScore: 77,
+                          sleep: _nightOnly(d).sleep,
+                        )
+                      : d == gap
+                      ? _nightOnly(d)
+                      : GarminDayInput(date: d),
+              ],
+              tried: dates.toSet(),
+              errored: hrvFails ? {gap} : const <String>{},
+              interrupted: false,
+            );
+          },
+          profile: _profile,
+          resetGeneration: ResetGate.generation,
+          now: at,
+        );
+        return asked;
+      }
+
+      expect(await run(now, hrvFails: true), contains(gap));
+      // The night is in the cache (sleep), HRV still missing.
+      expect(cacheRows()[gap]!['hrv'], isNull);
+      expect(cacheRows()[gap]!['sleep'], isNotNull);
+      var entry = (await GarminIngest.debugNightGapLedger())[gap]!;
+      expect(entry.partial, isTrue);
+      expect(entry.errors, 1);
+      expect(entry.tries, 0);
+      // The day has a night: no missing-night card.
+      expect(GarminNightGaps.stateFor(gap), isNull);
+
+      // Within the backoff: not asked; after it: asked again.
+      expect(
+        await run(now.add(const Duration(hours: 1)), hrvFails: true),
+        isNot(contains(gap)),
+      );
+      expect(
+        await run(now.add(const Duration(hours: 7)), hrvFails: false),
+        contains(gap),
+      );
+      expect(cacheRows()[gap]!['hrv'], 58);
+      expect(
+        (await GarminIngest.debugNightGapLedger()).containsKey(gap),
+        isFalse,
+      );
+    });
+
+    test('a date where every request failed gets the backoff, not an attempt',
+        () async {
+      final gap = _ago(2, now);
+      Future<List<String>> run(DateTime at) async {
+        var asked = <String>[];
+        await GarminIngest.closeNightGaps(
+          fetch: (dates) async {
+            asked = dates;
+            return (
+              days: <GarminDayInput>[],
+              tried: <String>{},
+              errored: dates.toSet(),
+              interrupted: false,
+            );
+          },
+          profile: _profile,
+          resetGeneration: ResetGate.generation,
+          now: at,
+        );
+        return asked;
+      }
+
+      expect(await run(now), contains(gap));
+      final e = (await GarminIngest.debugNightGapLedger())[gap]!;
+      expect(e.tries, 0);
+      expect(e.errors, 1);
+      expect(e.lastTriedMs, now.millisecondsSinceEpoch);
+      expect(
+        await run(now.add(const Duration(hours: 1))),
+        isNot(contains(gap)),
+      );
+      expect(await run(now.add(const Duration(hours: 7))), contains(gap));
+      expect(GarminNightGaps.stateFor(gap), NightGapState.retrying);
+    });
+
     test('a reset during the refetch writes nothing: no day, no cache, no '
         'ledger', () async {
       for (final reset in [
@@ -504,6 +811,7 @@ void main() {
             return (
               days: [for (final d in dates) _nightOnly(d)],
               tried: dates.toSet(),
+              errored: const <String>{},
               interrupted: false,
             );
           },
@@ -544,6 +852,7 @@ void main() {
           return (
             days: <GarminDayInput>[],
             tried: <String>{},
+            errored: const <String>{},
             interrupted: false,
           );
         },
@@ -560,6 +869,7 @@ void main() {
         fetch: (dates) async => (
           days: <GarminDayInput>[],
           tried: dates.toSet(),
+          errored: const <String>{},
           interrupted: false,
         ),
         profile: _profile,
@@ -583,6 +893,7 @@ void main() {
         fetch: (dates) async => (
           days: <GarminDayInput>[],
           tried: dates.toSet(),
+          errored: const <String>{},
           interrupted: false,
         ),
         profile: _profile,
@@ -592,7 +903,12 @@ void main() {
       GarminNightGaps.debugSet(const {});
       await GarminIngest.loadNightGapStates(now: now);
       expect(GarminNightGaps.stateFor(_ago(2, now)), NightGapState.retrying);
-      expect(GarminNightGaps.stateFor(_ago(0, now)), NightGapState.retrying);
+      // Today's night is still open: no gap state, the usual copy.
+      expect(GarminNightGaps.stateFor(_ago(0, now)), isNull);
+      expect(
+        (await GarminIngest.debugNightGapLedger()).containsKey(_ago(0, now)),
+        isTrue,
+      );
     });
   });
 
@@ -612,25 +928,59 @@ void main() {
       },
     };
 
-    test('only the night endpoints, the summary only with a night, and a '
+    // The endpoint of a request and the date it asks for.
+    String endpointOf(http.BaseRequest req) {
+      final path = req.url.path;
+      final date =
+          req.url.queryParameters['date'] ??
+          req.url.queryParameters['calendarDate'] ??
+          path.split('/').last;
+      final name = path.contains('dailySleepData')
+          ? 'sleep'
+          : path.contains('hrv-service')
+          ? 'hrv'
+          : path.contains('respiration')
+          ? 'respiration'
+          : path.contains('usersummary')
+          ? 'summary'
+          : path.contains('dailyHeartRate')
+          ? 'hr'
+          : path.contains('trainingreadiness')
+          ? 'readiness'
+          : path;
+      return '$name@$date';
+    }
+
+    final nightMs = DateTime(2026, 12, 5, 2).millisecondsSinceEpoch;
+    final hrJson = {
+      'heartRateValues': [
+        for (var m = 0; m < 120; m += 10) [nightMs + m * 60000, 50],
+      ],
+    };
+
+    test('a night that came back also brings the daily HR series and '
+        'training readiness; a date without one fetches only the night; a '
         '429 ends the pass with what was answered', () async {
-      final paths = <String>[];
+      final asked = <String>[];
       final client = GarminConnectClient.forTest(
         MockClient((req) async {
-          final path = req.url.path;
-          final date =
-              req.url.queryParameters['date'] ??
-              req.url.queryParameters['calendarDate'] ??
-              path.split('/').last;
-          paths.add('${path.split('/').take(3).join('/')}@$date');
-          if (date == '2026-12-03') return http.Response('', 429);
-          if (path.contains('dailySleepData')) {
-            return date == '2026-12-05'
-                ? http.Response(jsonEncode(sleepJson), 200)
-                : http.Response('', 404);
-          }
-          if (path.contains('usersummary')) {
-            return http.Response(jsonEncode({'restingHeartRate': 50}), 200);
+          final e = endpointOf(req);
+          asked.add(e);
+          if (e.endsWith('@2026-12-03')) return http.Response('', 429);
+          switch (e) {
+            case 'sleep@2026-12-05':
+              return http.Response(jsonEncode(sleepJson), 200);
+            case 'summary@2026-12-05':
+              return http.Response(jsonEncode({'restingHeartRate': 50}), 200);
+            case 'hr@2026-12-05':
+              return http.Response(jsonEncode(hrJson), 200);
+            case 'readiness@2026-12-05':
+              return http.Response(
+                jsonEncode([
+                  {'inputContext': 'AFTER_WAKEUP_RESET', 'score': 71},
+                ]),
+                200,
+              );
           }
           return http.Response('', 404);
         }),
@@ -642,22 +992,81 @@ void main() {
       );
       expect(res.interrupted, isTrue);
       expect(res.tried, {'2026-12-05', '2026-12-04'});
+      expect(res.errored, isEmpty);
       final filled = res.days.firstWhere((d) => d.date == '2026-12-05');
       expect(hasNightValues(filled), isTrue);
       expect(filled.restingHr, 50);
+      expect(filled.hrSeries, hasLength(12));
+      expect(filled.hrSeries.first.tsMs, nightMs);
+      expect(filled.garminTrainingReadiness, 71);
       expect(
         hasNightValues(res.days.firstWhere((d) => d.date == '2026-12-04')),
         isFalse,
       );
-      // No daily HR, no training readiness, no activities; the summary only
-      // for the date with a night; nothing after the rate limit.
-      expect(paths.any((x) => x.contains('dailyHeartRate')), isFalse);
-      expect(paths.any((x) => x.contains('trainingreadiness')), isFalse);
-      expect(paths.any((x) => x.contains('activit')), isFalse);
-      expect(paths.where((x) => x.contains('usersummary')).toList(), [
-        '/usersummary-service/usersummary@2026-12-05',
+      expect(asked.where((e) => e.endsWith('@2026-12-05')).toList(), [
+        'sleep@2026-12-05',
+        'hrv@2026-12-05',
+        'respiration@2026-12-05',
+        'summary@2026-12-05',
+        'hr@2026-12-05',
+        'readiness@2026-12-05',
       ]);
-      expect(paths.any((x) => x.endsWith('@2026-12-02')), isFalse);
+      expect(asked.where((e) => e.endsWith('@2026-12-04')).toList(), [
+        'sleep@2026-12-04',
+        'hrv@2026-12-04',
+        'respiration@2026-12-04',
+      ]);
+      expect(asked.any((e) => e.contains('activit')), isFalse);
+      expect(asked.any((e) => e.endsWith('@2026-12-02')), isFalse);
+    });
+
+    test('an endpoint error marks the date errored: a partial night is still '
+        'returned; a date where everything failed is errored, not tried',
+        () async {
+      final client = GarminConnectClient.forTest(
+        MockClient((req) async {
+          final e = endpointOf(req);
+          if (e.endsWith('@2026-12-04')) return http.Response('', 501);
+          if (e == 'hrv@2026-12-05') return http.Response('', 501);
+          if (e == 'sleep@2026-12-05') {
+            return http.Response(jsonEncode(sleepJson), 200);
+          }
+          return http.Response('', 404);
+        }),
+        initialTokens: tokens,
+      );
+      final res = await client.fetchNightDays(
+        dates: ['2026-12-05', '2026-12-04', '2026-12-03'],
+      );
+      expect(res.interrupted, isFalse);
+      expect(res.tried, {'2026-12-05', '2026-12-03'});
+      expect(res.errored, {'2026-12-05', '2026-12-04'});
+      final partial = res.days.firstWhere((d) => d.date == '2026-12-05');
+      expect(hasNightValues(partial), isTrue);
+      expect(partial.hrvNightlyMs, isNull);
+      expect(res.days.map((d) => d.date), isNot(contains('2026-12-04')));
+    });
+
+    test('the time budget stops the pass between requests: no throw, the '
+        'dates done so far, nothing after', () async {
+      var requests = 0;
+      final client = GarminConnectClient.forTest(
+        MockClient((_) async {
+          requests++;
+          return http.Response('', 404);
+        }),
+        initialTokens: tokens,
+      );
+      final res = await client.fetchNightDays(
+        dates: ['2026-12-05', '2026-12-04', '2026-12-03'],
+        // Out of time after the first date and one request of the second.
+        outOfTime: () => requests >= 4,
+      );
+      expect(res.interrupted, isTrue);
+      expect(res.tried, {'2026-12-05'});
+      expect(res.errored, isEmpty);
+      expect(res.days.map((d) => d.date), ['2026-12-05']);
+      expect(requests, 4);
     });
 
     test('a stop request (reset) throws instead of returning days', () async {
@@ -705,28 +1114,99 @@ void main() {
       GarminCloudSync.debugIngest = null;
       GarminCloudSync.debugCloseNightGaps = null;
       GarminCloudSync.onBackgroundSynced = null;
+      GarminCloudSync.clock = DateTime.now;
       ResetGate.resetForTest();
     });
 
-    Future<GarminIngestResult?> wake() => GarminCloudSync.backgroundIfDue(
+    Future<GarminIngestResult?> wake({
+      Duration budget = const Duration(seconds: 90),
+    }) => GarminCloudSync.backgroundIfDue(
       profile: const Profile(),
       engine: DerivationEngine(log: (_) {}, background: true),
       days: 2,
-      budget: const Duration(seconds: 5),
+      budget: budget,
     );
 
     test('runs the missing-night pass after a pull that wrote days, under '
-        'the pull\'s reset generation', () async {
-      final seen = <int>[];
-      GarminCloudSync.debugCloseNightGaps = (gen) async => seen.add(gen);
+        'the pull\'s reset generation and the wake\'s one deadline, with '
+        'the work counter held', () async {
+      final start = DateTime(2026, 12, 15, 4);
+      GarminCloudSync.clock = () => start;
+      final seen = <(int, DateTime, bool)>[];
+      GarminCloudSync.debugCloseNightGaps = (gen, deadline) async =>
+          seen.add((gen, deadline, GarminIngest.ingestRunning));
       final gen = ResetGate.generation;
       expect(await wake(), isNotNull);
-      expect(seen, [gen]);
+      expect(seen, [
+        (
+          gen,
+          start
+              .add(const Duration(seconds: 90))
+              .subtract(kGarminNightGapIngestReserve),
+          true,
+        ),
+      ]);
       expect(synced, 1);
+      expect(GarminIngest.ingestRunning, isFalse);
+    });
+
+    test('skipped when the main pull left too little of the wake, or in a '
+        'short wake', () async {
+      var now = DateTime(2026, 12, 15, 4);
+      GarminCloudSync.clock = () => now;
+      GarminCloudSync.debugIngest = (_) async {
+        // The pull and ingest used 65 of the 90 s.
+        now = now.add(const Duration(seconds: 65));
+        return const GarminIngestResult(
+          daysWritten: 1,
+          workoutsWritten: 0,
+          monthsCovered: 0,
+          yearsCovered: 0,
+        );
+      };
+      var passes = 0;
+      GarminCloudSync.debugCloseNightGaps = (_, _) async => passes++;
+      expect(await wake(), isNotNull);
+      expect(passes, 0);
+      expect(synced, 1);
+
+      GarminCloudSync.debugIngest = (_) async => const GarminIngestResult(
+        daysWritten: 1,
+        workoutsWritten: 0,
+        monthsCovered: 0,
+        yearsCovered: 0,
+      );
+      expect(await wake(budget: const Duration(seconds: 30)), isNotNull);
+      expect(passes, 0);
+      expect(await wake(), isNotNull);
+      expect(passes, 1);
+    });
+
+    test('the backstop drops a late fetch but holds on until it really '
+        'stopped', () async {
+      final release = Completer<int>();
+      var done = false;
+      final held = GarminCloudSync.holdUntilStopped(
+        release.future,
+        const Duration(milliseconds: 10),
+      ).whenComplete(() => done = true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(done, isFalse, reason: 'still waiting for the fetch to end');
+      release.complete(1);
+      await expectLater(held, throwsA(isA<TimeoutException>()));
+      expect(done, isTrue);
+      // In time: the result passes through.
+      expect(
+        await GarminCloudSync.holdUntilStopped(
+          Future.value(2),
+          const Duration(seconds: 1),
+        ),
+        2,
+      );
     });
 
     test('a reset during the pass ends the wake without a result', () async {
-      GarminCloudSync.debugCloseNightGaps = (_) async =>
+      GarminCloudSync.debugCloseNightGaps = (_, _) async =>
           GarminIngest.requestStopForReset();
       expect(await wake(), isNull);
       expect(synced, 0);

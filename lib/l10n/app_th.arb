@@ -18227,9 +18227,7 @@
   "journalTagVaccination": "การฉีดวัคซีน",
   "checkFeedbackSavedLater": "บันทึกแล้ว จะมีผลหลังการซิงค์ครั้งถัดไป",
   "garminNightGapRetryingTitle": "ข้อมูลกลางคืนยังไม่ถึง Garmin",
-  "garminNightGapRetryingBody": "นาฬิกาบันทึกข้อมูลกลางวันแล้ว แต่ข้อมูลกลางคืนยังไม่ถึง Garmin แอปจะลองใหม่เอง",
+  "garminNightGapRetryingBody": "นาฬิกาบันทึกข้อมูลกลางวันแล้ว แต่ข้อมูลกลางคืนยังไม่ถึง Garmin อาจเป็นเพราะไม่ได้สวมนาฬิกาในคืนนั้น แอปจะลองใหม่เอง",
   "garminNightGapExhaustedTitle": "ไม่มีข้อมูลกลางคืนจาก Garmin",
-  "garminNightGapExhaustedBody": "Garmin ไม่ได้ส่งข้อมูลกลางคืนของวันนี้ แม้จะลองหลายครั้งแล้ว",
-  "homeNightGapRetrying": "ข้อมูลกลางคืนยังไม่ถึง Garmin กำลังลองใหม่",
-  "homeNightGapExhausted": "ไม่มีข้อมูลกลางคืนจาก Garmin"
+  "garminNightGapExhaustedBody": "Garmin ไม่มีข้อมูลกลางคืนของวันนี้ อาจเป็นเพราะไม่ได้สวมนาฬิกาในคืนนั้น หรือข้อมูลไม่มาถึงแม้จะลองหลายครั้งแล้ว"
 }
