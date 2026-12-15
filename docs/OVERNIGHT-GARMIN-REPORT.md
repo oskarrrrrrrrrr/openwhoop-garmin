@@ -194,9 +194,10 @@ Funde dabei:
   - PS-17 (Body-Battery- und Stress-Tageskurve): erledigt. Analytics parst `dailyStress` und dünnt auf 15 Minuten aus. Die App holt die Kurve für heute und gestern und zeichnet sie in der Body-Battery-Karte, mit Stress-Spur und VoiceOver-Text.
   - PS-18 (fehlende Nächte gezielt nachladen): erledigt. Pro Sync werden höchstens 3 Tage ohne Nachtwerte nachgeladen, mit Wartezeit. Die UI zeigt „Nacht noch nicht bei Garmin“ statt leer.
   - Beide sind unabhängig reviewt; alle Befunde sind behoben. PS-19 (Bestand: Hintergrund-Abruf lief nach dem Timeout weiter) ist ebenfalls behoben.
+  - PS-20: Das unabhängige Analytics-Review fand 7 Fehler (Körper-Check, GDPR-Parser, Coach-Export). Alle sind mit Regressionstests behoben, die App ist auf `b783741` gepinnt, mit `kAlgoVersion` 143.
 - **Gepusht:** nur `feat/garmin-overnight`, `main` unberührt.
-  - analytics bis `f780b68`.
-  - App bis `da4afbe` (danach nur Doku). Die App pinnt `oskarrrrrrrrrr/analytics-garmin @ f780b68`, `kAlgoVersion` 142. Der Lock löst den Git-Pin auf, nicht mehr den lokalen Pfad.
+  - analytics bis `b783741`.
+  - App: siehe Abschluss unten. Die App pinnt `oskarrrrrrrrrr/analytics-garmin @ b783741`, `kAlgoVersion` 143. Der Lock löst den Git-Pin auf, nicht mehr den lokalen Pfad.
 - **Datenschutz vor dem Push:** Die Commit-Metadaten trugen eine private E-Mail-Adresse. Alle noch nicht gepushten Commits sind auf die GitHub-noreply-Adresse umgeschrieben; der Inhalt ist identisch (Tree-Diff leer). Beide Repos haben jetzt lokal `user.email` = noreply. Die lokalen Branches `backup/pre-noreply-feat` sind Sicherungen und wurden nicht gepusht.
 - **Tom-Sync:** nichts zu übernehmen.
 
@@ -220,3 +221,37 @@ Funde dabei:
    - PS-18: ob eine fehlende Nacht beim Nachladen wirklich kommt. Hinweis: Wer nachts arbeitet und tagsüber schläft, gilt dabei als „Uhr nachts nicht getragen“.
 5. **Optional:** global `git config --global user.email` auf die noreply-Adresse setzen, damit auch andere Repos sie nutzen. Die Backup-Branches löschen, wenn alles passt.
 6. **Optional:** das Design der Coach-Leiste mit Codex `gpt-6.3-astra` (PS-14) nachholen, sobald das Codex-Limit wieder frei ist.
+7. ~~**Freigabe nötig (Körper-Check, PS-20)**~~ ✅ **freigegeben von Oskar am 15.12.:** Ein konstanter Ruhepuls von 58 und danach 62 ist jetzt **gelb** (z = 4). Vorher enthielt sich das Signal, die Ampel blieb grün. Garmin liefert ganze Zahlen, deshalb werden Atemfrequenz und Ruhepuls jetzt bei stabilen Menschen überhaupt erst bewertet. Das bleibt so.
+8. **Offene Review-Befunde (nicht umgesetzt, nur notiert):**
+   - L1: Die Zeitzone hängt bei Local-Fallbacks vom Host ab.
+   - L4: Der SRI zählt Abende als wach.
+   - L5: SpO₂ fällt auf den Tageswert zurück.
+9. **App-Review (`74d9a61` gegen `main`, nicht umgesetzt, nur notiert). Kein P0.**
+   - P1, vor dem Merge nach `main` beheben:
+     1. Ohne gespeicherten `wearable_source_mode` gilt der Nutzer als Garmin-Nutzer. Bestehende WHOOP-Nutzer landen nach dem Update im Garmin-Modus: Das Band wird nicht synchronisiert, und „Heute“ zeigt „Garmin einrichten“. Fix: Beim Laden einmal ableiten (gekoppelt → WHOOP), speichern und vor `runApp` laden.
+     2. Das Morgen-Briefing nimmt Garmins Training Readiness als eigene Erholung (`readiness ?? garmin_training_readiness`), während der Ring „—“ zeigt.
+     3. Trends liest `metric_series` ohne Filter auf `estimated`/`unavailable`.
+     4. Die heutige Erholung in Trends weicht vom Ring ab (kein Morgen-Pin, die Nacht wird nicht zurückgehalten). Fix: über `getChart` lesen.
+     5. Die Coach-Spracheingabe schickt Audio an Apple bzw. Google. `PRIVACY.md` fehlt dazu ein Absatz, sie behauptet sogar „no access to the audio“.
+   - P2:
+     - Der Recovery-Push fragt im Produktivbetrieb nach der Mitteilungserlaubnis.
+     - Im Modus „both“ synchronisiert Pull-to-refresh das Band nicht.
+     - Es gibt zwei Schlafbedarfe für dieselbe Nacht, und die Körper-Check-Karte widerspricht der gespeicherten Ampel.
+     - Der Workout-Kopf zeigt Werte doppelt, mit zwei verschiedenen Anstiegen. Die Distanz kommt aus der auf 1000 Punkte ausgedünnten Route.
+     - Die VO₂max von heute wird vor 12 Uhr ignoriert.
+     - Der Garmin-Aktivitätsname landet in `detail_json`, entgegen dem Kommentar.
+     - Ein Reset während des Briefing-Aufrufs schreibt das gelöschte Briefing zurück. Außerdem gibt es einen Rebuild-Sturm auf „Heute“.
+     - `reasoning.effort` geht auch an Modelle ohne Reasoning.
+     - Android: Die Spracheingabe hat keine `RECORD_AUDIO`-Berechtigung.
+     - PS-15: Die quarantänierte Datenbank ist auf iOS nicht mehr über die Dateien-App erreichbar. Im Konfliktfall bleibt die Datenbank in „Dokumente“ still liegen. Der Umzug selbst ist laut Review sauber.
+   - Tests: `ed2b_checkpoints_test.dart:280` erwartet RSA v3 und bekommt seit dem Analytics-Repin v4. Die Erwartung ist veraltet, die Anpassung ist eine Zeile.
+10. Weitere Befunde, etwa von Fable, kommen hier dazu.
+
+### Abschluss (15.12.)
+- Gepusht ist nur `feat/garmin-overnight`, `main` ist unberührt:
+  - analytics `b783741`;
+  - App: Repin `851d5e1` (Pin `b783741`, `kAlgoVersion` 143), danach dieser Doku-Commit.
+- App-Suite auf dem neuen Pin: 11562 grün, 53 rot. Davon kommen 51 aus `main` bzw. sind schon bekannt, darunter `ed2b_checkpoints` (Punkt 9). Die übrigen 2 sind flaky und einzeln grün (`derive_result_protection`, `startup_and_rebuild_recovery`).
+- Garmin-, Körper-Check- und GDPR-Tests: 325/325. `flutter analyze` ohne Fehler und ohne Warnungen.
+- analytics: 3325 grün, 7 übersprungen. MCP 72/72.
+- Es gibt keine neuen Wellen mehr. Offene Befunde stehen nur in den Punkten 8–10.

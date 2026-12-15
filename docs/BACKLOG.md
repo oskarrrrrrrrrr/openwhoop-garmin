@@ -44,6 +44,7 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-17 | Body-Battery- und Stress-Tageskurve auf „Heute“ | P1 | M | PS-01, PS-05 | erledigt (Live-Prüfung offen) | analytics `ps/garmin-tageskurven` gemergt; App holt `dailyStress` für heute/gestern, Kurve und Stress-Spur in der Body-Battery-Karte; 429 bricht ab wie überall | analytics: f038a14, c84940a, f780b68 · App: 3e199dc, a736bef, 3abc384, da4afbe |
 | PS-18 | Schlaf-Lücken schließen: fehlende Nächte gezielt nachladen, ehrliche Anzeige | P0 | M | PS-01 | erledigt (Live-Prüfung offen) | Höchstens 3 Lücken-Tage pro Sync, Wartezeit 6 h/24 h, Aufgabe nach 4 Versuchen; UI-Hinweis statt leer | App: 613488a, 403eb81, bb51cbe |
 | PS-19 | Hintergrund-Abruf nach Ablauf des Budgets sauber beenden | P2 | S | PS-18 | erledigt | Abruf stoppt selbst an der Wake-Deadline; Sperre und Arbeitszähler bleiben bis zum Ende, später Ergebnis wird verworfen | App: 2b733bd |
+| PS-20 | Review-Fixes analytics (Körper-Check, GDPR-Parser, Coach-Export) | P1 | M | PS-01, PS-03 | erledigt | F1–F7, L2, L3, L6 behoben mit Regressionstests; L1, L4, L5 offen (Blocker-Liste im Morgenbericht) | analytics: df207a2, e8e2cd2, aa509dd, 1e0b2cd, 97a7c3c, 77e239a, b783741 · App: 851d5e1 |
 
 ## Bahnen für parallele Subagenten
 
@@ -339,3 +340,18 @@ Kriterien:
 3. Test mit langsamem Fake-Client: Timeout, danach keine weiteren Requests und keine Cache-Schreibvorgänge.
 
 Umgesetzt: `backgroundIfDue` übergibt `fetchRecentDays` als Stopp-Check „Reset oder Wake-Deadline überschritten“ und wartet über `holdUntilStopped`. Nach dem Timeout hält der Wake Sperre und Arbeitszähler, bis der Abruf wirklich beendet ist, und schreibt nichts. Test: `test/garmin_cloud_background_test.dart` (PS-19).
+
+### PS-20 · Review-Fixes analytics
+Prio P1 · Aufwand M · Abhängig von: PS-01, PS-03 · Status: erledigt
+
+Ein unabhängiges Korrektheits-Review von analytics `feat/garmin-overnight` (f780b68) gegen `main` fand sieben Fehler. Alle sind per Probe bestätigt und jetzt behoben, jeweils mit Regressionstest:
+1. Körper-Check: Ganzzahlige, stabile Atemfrequenz und ganzzahliger Ruhepuls enthielten sich, statt bewertet zu werden. Die Skala ist jetzt mindestens ein Messschritt. Bei ganzzahligen Baselines wird die Mitte über den Median gruppierter Daten bestimmt, damit die CUSUM nicht driftet.
+2. Körper-Check: Eine negative nächtliche Body-Battery-Änderung zählte als fehlend. Die Grenzen sind jetzt −100..100.
+3. Körper-Check: Der Trainingslast-Störfaktor vergleicht mit dem Median der Trainingstage (Last > 0). Neu ist `trainingLoadMinSessions`.
+4. `koerperCheck()` reicht `falseAlarms` durch.
+5. GDPR-Parser: Die Distanz wird im GDPR-Format immer von cm in m umgerechnet und auf 500 km begrenzt. Ein numerisches `startTimeLocal` bestimmt den lokalen Tag. Schlaf-Vitalwerte kommen aus der längsten Schlafzeile. Intervals-Workouts ohne Start werden übersprungen.
+6. Coach-Export: Die History-Baselines enthalten den letzten Tag nicht mehr. Bei doppelten Tagen passen die Rohdaten zum ausgewerteten Tag.
+
+Verhaltensänderung, freigegeben von Oskar am 15.12.: Ein konstanter Ruhepuls von 58 und danach 62 ist jetzt gelb (z = 4) statt grün. Vorher enthielt sich das Signal.
+
+Fehlalarmrate (Validierungswerkzeug): unverändert bei etwa 1,2 pro Personenmonat, Trefferquote gleich. Die App ist auf `b783741` gepinnt, mit `kAlgoVersion` 143. Offen: L1 (Zeitzone der Local-Fallbacks hängt vom Host ab), L4 (SRI zählt Abende als wach), L5 (SpO₂ fällt auf den Tageswert zurück).
