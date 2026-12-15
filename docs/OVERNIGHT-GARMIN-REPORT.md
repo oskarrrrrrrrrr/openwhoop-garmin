@@ -8,7 +8,7 @@ Stand: 2026-12-14 · Arbeitsbranch in beiden lokalen Repositories: `feat/garmin-
 
 Beide `main`-Branches wurden **nicht** verändert, gemergt oder gepusht; der ursprüngliche WIP wurde jeweils als erster Checkpoint-Commit auf `feat/garmin-overnight` gesichert.
 
-### `/Users/oskargalow/analytics-garmin`
+### `~/analytics-garmin`
 - `main`: `856a1f2` (unverändert)
 - Branch `feat/garmin-overnight` (5 Commits über `main`):
   - `1b2f232` `chore: checkpoint existing Garmin WIP`
@@ -17,7 +17,7 @@ Beide `main`-Branches wurden **nicht** verändert, gemergt oder gepusht; der urs
   - `16fd87d` `test: bound Darwin floating-point differences in synthetic signal fixtures`
   - `f2b56f0` `docs(garmin): document GDPR parser, outlier bounds, and replay benchmark`
 
-### `/Users/oskargalow/openwhoop-garmin`
+### `~/openwhoop-garmin`
 - `main`: `4b850c4` (unverändert)
 - Branch `feat/garmin-overnight` (5 Code-/Docs-Commits + dieser Report-Commit über `main`):
   - `7b055cb` `chore: checkpoint existing Garmin WIP`
