@@ -41,8 +41,9 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | teilweise | Coach-Eingabe angeglichen; Astra-Design und iPhone-Vorher/Nachher offen | App: d0674b7 |
 | PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | erledigt | DB, Garmin-Cache, Coach-Chats, Logs nach Application Support mit Migration; Reset stoppt Garmin-Arbeit vor dem Gate; späte Token-Speicherung verweigert | App: b13f639, d24f5b0, 4a257d9 |
 | PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | erledigt | analytics `ps/mcp-server` gemergt; Körper-Check-Engine standardmäßig aktiv, Aktivitätsnamen nie im Cache | analytics: 913bc83, 3dab657 |
-| PS-17 | Body-Battery- und Stress-Tageskurve auf „Heute“ | P1 | M | PS-01, PS-05 | in Arbeit | analytics `ps/garmin-tageskurven` (Parser, Downsampling); App-Abruf und Kurve folgen | – |
-| PS-18 | Schlaf-Lücken schließen: fehlende Nächte gezielt nachladen, ehrliche Anzeige | P0 | M | PS-01 | offen | – | – |
+| PS-17 | Body-Battery- und Stress-Tageskurve auf „Heute“ | P1 | M | PS-01, PS-05 | erledigt (Live-Prüfung offen) | analytics `ps/garmin-tageskurven` gemergt; App holt `dailyStress` für heute/gestern, Kurve und Stress-Spur in der Body-Battery-Karte; 429 bricht ab wie überall | analytics: f038a14, c84940a, f780b68 · App: 3e199dc, a736bef, 3abc384, da4afbe |
+| PS-18 | Schlaf-Lücken schließen: fehlende Nächte gezielt nachladen, ehrliche Anzeige | P0 | M | PS-01 | erledigt (Live-Prüfung offen) | Höchstens 3 Lücken-Tage pro Sync, Wartezeit 6 h/24 h, Aufgabe nach 4 Versuchen; UI-Hinweis statt leer | App: 613488a, 403eb81, bb51cbe |
+| PS-19 | Hintergrund-Abruf nach Ablauf des Budgets sauber beenden | P2 | S | PS-18 | offen | Bestand: `fetchRecentDays(...).timeout(budget)` kann nach Freigabe des Arbeitszählers weiterlaufen | – |
 
 ## Bahnen für parallele Subagenten
 
@@ -303,7 +304,7 @@ Kriterien:
 ## Welle 4 (geplant 2026-12-15 nachts)
 
 ### PS-17 · Body-Battery- und Stress-Tageskurve
-Prio P1 · Aufwand M · Abhängig von: PS-01, PS-05 · Status: in Arbeit
+Prio P1 · Aufwand M · Abhängig von: PS-01, PS-05 · Status: erledigt (Live-Prüfung offen)
 
 Garmin liefert über `dailyStress` Body Battery und Stress im 3-Minuten-Raster. Heute zeigt die App nur Tageswerte.
 
@@ -315,7 +316,7 @@ Kriterien:
 Umgesetzt (App): `GarminConnectClient.fetchRecentDays` holt `dailyStress` nur für heute und gestern (zwei Zusatz-Requests pro Sync, auch beim 90-Tage-Backfill; nie beim Nachladen fehlender Nächte). Fehler, 404, 429 oder Zeitüberschreitung landen nur in den Teilfehlern, Tag und Sync laufen weiter; der Stopp-Check vor und nach dem Request bricht bei einem Reset ab. Die Kurven liegen im Tagescache (`intraday`, höchstens 96 Punkte je Kurve, nur an Tagen mit Kurve) und werden beim Zusammenführen per `mergedWith` übernommen, also behält ein älterer Tag seine Kurve. `_writeDay` schreibt sie als `series.body_battery_curve` und `series.stress_curve` in den Tages-Payload. Die Body-Battery-Karte zeichnet die Kurve mit Lücken als Unterbrechung, darunter Stress als blasse Balkenspur, dazu „Stand hh:mm“ und eine VoiceOver-Zusammenfassung (Stand, aufgeladen, verbraucht, Uhrzeit, Hinweis auf Lücken). Ohne Kurve bleibt die Karte unverändert. Tests: `test/garmin_intraday_curve_test.dart`. Offen: Feldnamen, Zeitzone und Lücken der echten Antwort prüft nur ein echtes Konto.
 
 ### PS-18 · Schlaf-Lücken schließen
-Prio P0 · Aufwand M · Abhängig von: PS-01 · Status: offen
+Prio P0 · Aufwand M · Abhängig von: PS-01 · Status: erledigt (Live-Prüfung offen)
 
 Im eigenen Rückblick (PS-06) fehlen in einem Teil der Nächte alle Nachtwerte (HRV, Atmung, Schlafscore), obwohl Tagesdaten derselben Tage da sind. Die Uhr war also getragen. Vermutlich war die Nacht beim Abruf noch nicht bei Garmin, und der inkrementelle Sync lädt einen gecachten Tag nicht erneut.
 
@@ -327,3 +328,12 @@ Kriterien:
 
 Umgesetzt: Regel in `lib/import/garmin_night_gaps.dart` (`isNightGap`): ein Tag mit Schritten, HR-Reihe, Stress oder Body Battery, aber ohne HRV-Nachtwert oder -Messungen, Atemfrequenz, Garmin-Schlafscore und gewerteten Schlaf (Ruhepuls allein zählt nicht). Nach jedem Sync (Vordergrund; im Hintergrund nur im langen Verarbeitungs-Wake) lädt `GarminIngest.closeNightGaps` höchstens 3 solcher Tage der letzten 30 Tage nach, neueste zuerst, nie heute und nie einen Tag, den das Sync-Fenster gerade geholt hat. `GarminConnectClient.fetchNightDays` fragt nur Schlaf, HRV und Atmung ab, die Tageszusammenfassung (Ruhepuls) nur bei gefundener Nacht. Gefüllte Nächte gehen über `ingestDays` mit dem Cache zusammen und durchlaufen dieselbe Auswertung. 429, Auth- oder Netzfehler beenden nur das Nachladen. Leere Antworten zählen pro Tag einen Versuch in `garmin_night_gaps.json` (Application Support, gleiche Dateisperre und Reset-Generation wie der Cache, `clearHistory` löscht sie); Wartezeit 6 h, danach 24 h; nach 4 Versuchen oder älter als 30 Tage gilt der Tag als aufgegeben. Heute und Schlafdetail zeigen „Nacht noch nicht bei Garmin“ bzw. „Keine Nachtdaten von Garmin“. Tests: `test/garmin_night_gaps_test.dart`, `test/garmin_night_gap_ui_test.dart`. Offen: ob Garmin die Nacht beim Nachladen wirklich liefert, prüft nur ein echtes Konto.
 
+### PS-19 · Hintergrund-Abruf nach Ablauf des Budgets sauber beenden
+Prio P2 · Aufwand S · Abhängig von: PS-18 · Status: offen
+
+Gefunden im Review von PS-18 (Bestand, nicht neu): Im Hintergrund-Wake läuft `fetchRecentDays(...).timeout(budget)`. Der Timeout beendet nur das Warten, nicht den Abruf selbst. Der Abruf kann also weiterlaufen, nachdem der Arbeitszähler freigegeben ist, und dann parallel zu einem Reset schreiben.
+
+Kriterien:
+1. Der Abruf bekommt ein Abbruchsignal (Deadline oder Stopp-Check) und hört nach Ablauf des Budgets vor dem nächsten Request auf.
+2. Nach dem Timeout schreibt kein später Abruf mehr in den Cache.
+3. Test mit langsamem Fake-Client: Timeout, danach keine weiteren Requests und keine Cache-Schreibvorgänge.

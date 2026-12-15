@@ -191,18 +191,19 @@ Funde dabei:
   - PS-15: Datenbank, Garmin-Cache, Coach-Chats und Logs ziehen aus „Dokumente“ nach Application Support um, mit Migration. Ein Reset stoppt laufende Garmin-Arbeit.
   - PS-13/14: Feinschliff, teilweise.
 - **Welle 4:**
-  - PS-17 (Body-Battery- und Stress-Tageskurve): Analytics-Teil gemergt.
-  - PS-18 (fehlende Nächte gezielt nachladen): in Arbeit.
+  - PS-17 (Body-Battery- und Stress-Tageskurve): erledigt. Analytics parst `dailyStress` und dünnt auf 15 Minuten aus. Die App holt die Kurve für heute und gestern und zeichnet sie in der Body-Battery-Karte, mit Stress-Spur und VoiceOver-Text.
+  - PS-18 (fehlende Nächte gezielt nachladen): erledigt. Pro Sync werden höchstens 3 Tage ohne Nachtwerte nachgeladen, mit Wartezeit. Die UI zeigt „Nacht noch nicht bei Garmin“ statt leer.
+  - Beide sind unabhängig reviewt; alle Befunde sind behoben. Neu im Backlog: PS-19 (Bestand: Hintergrund-Abruf läuft nach dem Timeout weiter).
 - **Gepusht:** nur `feat/garmin-overnight`, `main` unberührt.
   - analytics bis `f780b68`.
-  - App bis `7ef2f12`. Die App pinnt `oskarrrrrrrrrr/analytics-garmin @ 01da3a2`, `kAlgoVersion` 142. Der Lock löst den Git-Pin auf, nicht mehr den lokalen Pfad.
+  - App bis `da4afbe` (danach nur Doku). Die App pinnt `oskarrrrrrrrrr/analytics-garmin @ f780b68`, `kAlgoVersion` 142. Der Lock löst den Git-Pin auf, nicht mehr den lokalen Pfad.
 - **Datenschutz vor dem Push:** Die Commit-Metadaten trugen eine private E-Mail-Adresse. Alle noch nicht gepushten Commits sind auf die GitHub-noreply-Adresse umgeschrieben; der Inhalt ist identisch (Tree-Diff leer). Beide Repos haben jetzt lokal `user.email` = noreply. Die lokalen Branches `backup/pre-noreply-feat` sind Sicherungen und wurden nicht gepusht.
 - **Tom-Sync:** nichts zu übernehmen.
 
 ### Tests (Mac)
-- analytics: 3267/3267 grün, MCP 72/72, `dart analyze` sauber.
+- analytics: 3267/3267 grün, MCP 72/72, Garmin-Tests nach PS-17 155/155, `dart analyze` sauber.
 - App: `flutter analyze` mit 0 Fehlern und 0 Warnungen.
-  - Volle Suite: 58 rote Tests, alle schon vor den Merges rot (Upstream: Guides, Skeleton, Pixel, Locale-Layouts). Vorher waren es rund 100, viele sind durch die Fixes dieser Nacht grün geworden.
+  - Volle Suite (Stand `da4afbe`, Git-Pin): 11562 grün, 52 rot, alle schon vor den Merges rot (Upstream: Guides, Skeleton, Pixel, Locale-Layouts). Vorher waren es rund 100.
   - Zwei weitere Tests sind nur unter hoher Last rot und einzeln grün.
 - iOS-Release-Build mit dem echten Git-Pin: erfolgreich.
 
@@ -215,7 +216,7 @@ Funde dabei:
 3. **PS-06:** Für die gelben Nächte aus dem lokalen Rückblick (Daten nur im Chat, nicht im Repo) sagen, ob du krank warst. Erst dann lässt sich die Trefferquote auf deinen Daten messen.
 4. **Live-Prüfung mit echtem Garmin-Konto:**
    - PS-10: Feedback-Chips auf der Körper-Check-Seite;
-   - PS-17: `dailyStress`-Kurve;
-   - PS-18: Nachladen fehlender Nächte.
+   - PS-17: ob die `dailyStress`-Antwort Feldnamen, Zeitzone und Lücken so liefert wie angenommen (Kurve auf „Heute“ ansehen);
+   - PS-18: ob eine fehlende Nacht beim Nachladen wirklich kommt. Hinweis: Wer nachts arbeitet und tagsüber schläft, gilt dabei als „Uhr nachts nicht getragen“.
 5. **Optional:** global `git config --global user.email` auf die noreply-Adresse setzen, damit auch andere Repos sie nutzen. Die Backup-Branches löschen, wenn alles passt.
 6. **Optional:** das Design der Coach-Leiste mit Codex `gpt-6.3-astra` (PS-14) nachholen, sobald das Codex-Limit wieder frei ist.
