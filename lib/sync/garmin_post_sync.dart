@@ -32,16 +32,17 @@ class GarminPostSync {
   @visibleForTesting
   static Future<void> Function(LocalRepository? repo) refreshWidget =
       WidgetService.refresh;
+  // Production default too, not only after [resetForTest]: the push must never
+  // raise the permission prompt from a Garmin sync (see [recoveryReadyNoPrompt]).
   @visibleForTesting
-  static Future<bool> Function() notifyRecoveryReady = () =>
-      maybeNotifyRecoveryReady();
+  static Future<bool> Function() notifyRecoveryReady = recoveryReadyNoPrompt;
   @visibleForTesting
   static Future<bool> Function() notifyKoerperRed = _koerperNoPrompt;
 
   @visibleForTesting
   static void resetForTest() {
     refreshWidget = WidgetService.refresh;
-    notifyRecoveryReady = _notifyNoPrompt;
+    notifyRecoveryReady = recoveryReadyNoPrompt;
     notifyKoerperRed = _koerperNoPrompt;
   }
 
@@ -50,7 +51,8 @@ class GarminPostSync {
 
   // Never prompts for permission: a Garmin sync runs inside the connect flow
   // or in a background wake, neither a moment to ask.
-  static Future<bool> _notifyNoPrompt() =>
+  @visibleForTesting
+  static Future<bool> recoveryReadyNoPrompt() =>
       maybeNotifyRecoveryReady(allowPermissionPrompt: false);
 
   /// Whether [res] wrote anything a surface could show. A sync that only
