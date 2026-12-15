@@ -15,6 +15,7 @@ import 'package:openstrap_edge/ui2/screens/rough_night.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
 
 import 'support/bundled_fonts.dart';
+import 'support/shown_text.dart';
 
 const _cases = {
   'G018': 'ecg_capture_body',
@@ -99,6 +100,19 @@ void _whole(WidgetTester t, String text) {
   expect(para.size.width, greaterThan(0));
 }
 
+/// [_whole] for a title that ScreenTitle/Section draw upper-cased and speak
+/// as written: find it drawn or spoken, check the drawn string is the whole
+/// title, then measure the paragraph under the Text's Semantics wrapper.
+void _wholeShown(WidgetTester t, String text) {
+  final shown = findShown(text);
+  expect(t.widget<Text>(shown).data, text.toUpperCase(), reason: text);
+  final para = t.renderObject<RenderParagraph>(
+    find.descendant(of: shown, matching: find.byType(RichText)),
+  );
+  expect(para.didExceedMaxLines, isFalse, reason: text);
+  expect(para.size.width, greaterThan(0));
+}
+
 void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
@@ -163,7 +177,7 @@ void main() {
           case 'G083':
             _whole(t, l.supplementYourRestingHRHasRisen59f637);
           case 'G089':
-            _whole(t, l.readinessDetailTitle);
+            _wholeShown(t, l.readinessDetailTitle);
             _whole(t, l.homeCaloriesEstimated);
           case 'G028':
             final frame = t.widget<ChartFrame>(find.byType(ChartFrame));
