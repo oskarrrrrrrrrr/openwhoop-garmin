@@ -142,12 +142,18 @@ void main() {
     () async {
       final store = GymProgramStore.read();
       final rows = _history(now);
-      final thin = GrowthCycle.fromRows(
-        now,
-        rows.take(6).toList(),
-      ).suggest(store.current, GymFocus.balanced, 2);
+      final thinCycle = GrowthCycle.fromRows(now, rows.take(6).toList());
+      // Three visits are too few for a trend: no plateau swap and no
+      // decline. The only change left is the set-count rule ("Two shorter
+      // logs can inform set counts"): one logged set against a target of
+      // three on the last two days.
+      expect(thinCycle.changes(store.current, GymFocus.balanced, 2), {
+        'bench_press': GymChange.shorter,
+        'leg_press': GymChange.shorter,
+      });
+      final thin = thinCycle.suggest(store.current, GymFocus.balanced, 2);
       expect(thin.swaps, isEmpty);
-      expect(thin.reduced, isEmpty);
+      expect(thin.reduced, {'bench_press', 'leg_press'});
       final draft = GrowthCycle.fromRows(
         now,
         rows,
@@ -359,15 +365,33 @@ void main() {
         expect(targets()['bench_press'], 3);
         await _tap(t, settings);
         await _tap(t, open);
+        // Training phases is a collapsed ExpansionTile; its options are not
+        // built until the section is opened.
+        expect(
+          find.text(de ? 'Sechs Wochen ab heute' : 'Six weeks from today'),
+          findsNothing,
+        );
+        await _tap(t, find.byKey(const ValueKey('gym-phases')));
         await _tap(
           t,
           find.text(de ? 'Sechs Wochen ab heute' : 'Six weeks from today'),
         );
+        // The undone change is still what the log suggests, and Preview
+        // applies every checked suggestion. Skip both so this preview
+        // carries only the six-week schedule.
+        for (final slot in ['bench_press', 'leg_press']) {
+          final pick = find.byKey(ValueKey('cycle-pick-$slot'));
+          expect(pick, findsOneWidget);
+          await _tap(t, pick);
+        }
         await _tap(t, find.text(de ? 'Vorschau' : 'Preview'));
         expect(GymProgramStore.read().current.cycleStart, isNull);
         await _tap(t, confirm);
         expect(GymProgramStore.read().current.cycleStart, todayLabel());
+        // Week 1 is one set lighter than the regular 3 of the undone plan.
         expect(targets()['bench_press'], 2);
+        expect(targets()['leg_press'], 2);
+        expect(targets()['cable_fly'], isNull);
         expect(
           find.text(de ? 'Woche 1 / 6 · Einstieg' : 'Week 1 / 6 · Intro'),
           findsOneWidget,
