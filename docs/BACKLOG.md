@@ -34,17 +34,17 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-07 | Trend-Bereich | P2 | L | PS-01, PS-04 | erledigt | `ps/trends` gemergt; HRV-Band aus Garmins gespeichertem Bereich | App: f6846c9, 96e6829, bbb633f |
 | PS-08 | Workout-Details | P2 | M | – | erledigt | `ps/workout-details` gemergt | App: 91e97a9 |
 | PS-09 | Morgen-Briefing vom Coach | P2 | M | PS-01, PS-03 | erledigt (iPhone-Check offen) | `ps/coach-briefing` gemergt, Körper-Check angeschlossen | App: dca7727, 73569ff |
-| PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | offen | – | – |
+| PS-10 | Körper-Check v2 (Störfaktoren, Lernen per Feedback) | P3 | M | PS-03, PS-06 | erledigt (Live-Prüfung offen) | Fehlalarm- und Krank-Feedback lokal; Störfaktoren aus Journal (Alkohol, Impfung, krank); Review-Fixes eingearbeitet | analytics: 23b8178, eda18d2 · App: ae0bd52, 485b81b |
 | PS-11 | Schlafregelmäßigkeit + Garmin-Schlaf-Teilscores | P3 | S | PS-01 | gemergt | `ps/schlaf-fitnessalter` gemergt | App: 6e73666 |
 | PS-12 | Fitness-Alter und VO₂max-Karte | P3 | S | PS-01 | erledigt | `ps/schlaf-fitnessalter` gemergt; Garmin-VO₂max (≤ 90 Tage) bevorzugt, Lauf-Median als Ersatz | App: 6e73666, 8de0456 |
-| PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | offen | – | – |
-| PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | offen | – | – |
-| PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | offen | – | – |
+| PS-13 | Feinschliff (l10n, Fehlertexte, Anleitungen, Zustände, Tokens) | P3 | M | P1, P2 | teilweise | Garmin-Hilfe, Fehlertexte, Guide-Anker (Start-Karte, HF-Zonen) gefixt; restliche Inline-Texte offen | App: ddbecde, 69a7080 |
+| PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | teilweise | Coach-Eingabe angeglichen; Astra-Design und iPhone-Vorher/Nachher offen | App: ddbecde |
+| PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | erledigt | DB, Garmin-Cache, Coach-Chats, Logs nach Application Support mit Migration; Reset stoppt Garmin-Arbeit vor dem Gate; späte Token-Speicherung verweigert | App: 76659a6, ae0bd52, 8114d93 |
 | PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | erledigt | analytics `ps/mcp-server` gemergt; Körper-Check-Engine standardmäßig aktiv, Aktivitätsnamen nie im Cache | analytics: 754980c, 63ff120 |
 
 ## Bahnen für parallele Subagenten
 
-**Stand 2026-12-14 abends: alle Bahnen gemergt** (analytics: garmin-felder, koerper-check-engine, koerper-check-validation, mcp-server · App: navigation, widgets-push, workout-details, trends, koerper-check-ui, heute-karten, coach-briefing, schlaf-fitnessalter). Offen: PS-06 eigener Rückblick, PS-10, PS-13, PS-14, PS-15.
+**Stand 2026-12-14 abends: alle Bahnen gemergt** (analytics: garmin-felder, koerper-check-engine, koerper-check-validation, mcp-server · App: navigation, widgets-push, workout-details, trends, koerper-check-ui, heute-karten, coach-briefing, schlaf-fitnessalter). PS-06 lokal ausgewertet (nur Aggregate, nichts im Repo), Krankheitsabgleich braucht Oskar. PS-10 und PS-15 umgesetzt, PS-13/PS-14 teilweise.
 
 **Gestartet 2026-12-14 (Watchdog-Start, Opus 5.5, je eigener Worktree, kein Bahn-Merge/-Push):** `ps/garmin-felder`, `ps/koerper-check-engine`, `ps/koerper-check-validation` (analytics-garmin) · `ps/navigation`, `ps/widgets-push`, `ps/workout-details`, `ps/trends` (openwhoop-garmin). Integration, Merge, Pin-Bump und App-Persistenz/Körper-Check-Karte macht der Orchestrator.
 
@@ -233,7 +233,7 @@ Abnahmekriterien:
 ## P3 · Bonus
 
 ### PS-10 · Körper-Check v2
-Prio P3 · Aufwand M · Abhängig von: PS-03, PS-06 · Status: offen · Bahn A
+Prio P3 · Aufwand M · Abhängig von: PS-03, PS-06 · Status: erledigt (Live-Prüfung offen) · Bahn A
 
 Abnahmekriterien:
 1. **Störfaktoren** dämpfen oder erklären eine Warnung:
@@ -263,7 +263,7 @@ Abnahmekriterien:
 3. Tests vorhanden.
 
 ### PS-13 · Feinschliff
-Prio P3 · Aufwand M · Abhängig von: P1, P2 · Status: offen
+Prio P3 · Aufwand M · Abhängig von: P1, P2 · Status: teilweise
 
 Abnahmekriterien:
 1. In den angefassten Garmin-, Coach-, Trend- und Ampel-Dateien laufen die Inline-Texte `de ? … : …` über l10n-Schlüssel.
@@ -273,7 +273,7 @@ Abnahmekriterien:
 5. Offene Upstream-Guide-Fehler: Start-Karte fr/hi/ru bei 1,3-facher Schrift (Wochentage brechen um) und der Anker von Schritt 1 im Herzfrequenzzonen-Guide, der auch auf „Day Strain“ passt.
 
 ### PS-14 · Coach-Leiste „Frag deinen Coach“
-Prio P3 · Aufwand S · Abhängig von: PS-04 · Status: offen · Bahn B
+Prio P3 · Aufwand S · Abhängig von: PS-04 · Status: teilweise · Bahn B
 
 Design-Subagent auf Codex `gpt-6.3-astra` (high). Ist er im Limit, übernimmt Opus 5.5 high.
 
@@ -288,7 +288,7 @@ Abnahmekriterien:
 4. Vorher- und Nachher-Screenshots vom iPhone in hell und dunkel, mit großer Schrift.
 
 ### PS-15 · Datenschutz: Garmin-Tagescache und Reset
-Prio P1 · Aufwand S · Abhängig von: PS-01 · Status: offen
+Prio P1 · Aufwand S · Abhängig von: PS-01 · Status: erledigt
 
 Gefunden im Review von PS-01. Der Garmin-Tagescache (`garmin_days_cache`) liegt im Ordner „Dokumente“ der App. Dieser Ordner ist über die Dateien-App sichtbar (UIFileSharingEnabled) und landet in Geräte-Backups. Die neuen Verlaufs-Auswertungen liegen schon in „Application Support“.
 
