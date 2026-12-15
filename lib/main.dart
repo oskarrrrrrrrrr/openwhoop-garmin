@@ -9,6 +9,7 @@ import 'notify/notification_service.dart';
 import 'coach/coach_config.dart';
 import 'state/app_state.dart';
 import 'state/prefs.dart';
+import 'state/wearable_preferences.dart';
 import 'state/clock_format.dart';
 import 'state/locale_controller.dart';
 import 'state/units_controller.dart';
@@ -137,6 +138,11 @@ Future<void> main() async {
   // Cache SharedPreferences so UI screens can synchronously RESTORE saved
   // selections (tab, range toggles) in initState with no async flash.
   await _safeInit('Prefs', Prefs.ensureLoaded);
+  // The data source (Garmin / band / both) decides Home's sync buttons, cards
+  // and pull-to-refresh on the very first frame. Loaded here so no screen
+  // reads the in-memory default before the stored (or, for an install that
+  // predates the switch, the inferred) source is known.
+  await _safeInit('WearablePreferences', WearablePreferences.instance.load);
 
   // Resolve appearance (persisted choice + OS brightness) BEFORE the first frame
   // so login/signup already paint in the right mode (Ember on Paper / Char).

@@ -2641,9 +2641,19 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   @override
   void dispose() {
+    WearablePreferences.instance.removeListener(_onSourceChanged);
     _syncTapTimer?.cancel();
     _lifecycle?.dispose();
     super.dispose();
+  }
+
+  /// The source decides the sync buttons, the setup card, the status line and
+  /// pull-to-refresh, all read straight from [WearablePreferences] during
+  /// build — so a load landing late, or a switch in Settings, must rebuild.
+  void _onSourceChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (widget.data == null) _load();
   }
 
   void _onHide() {
@@ -2699,6 +2709,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   @override
   void initState() {
     super.initState();
+    WearablePreferences.instance.addListener(_onSourceChanged);
     if (widget.data != null) {
       _d = widget.data;
       _loading = false;
