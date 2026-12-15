@@ -153,10 +153,7 @@ class _FirmwareFlashScreenState extends State<FirmwareFlashScreen> {
       backgroundColor: p.bg,
       body: StudioFade.safe(accent: C.domHealth,
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.x4),
-            child: NavBar(l?.devicesInstallImage ?? 'Install an image'),
-          ),
+          NavBar(l?.devicesInstallImage ?? 'Install an image'),
           Expanded(
             child: ListenableBuilder(
               listenable: f,

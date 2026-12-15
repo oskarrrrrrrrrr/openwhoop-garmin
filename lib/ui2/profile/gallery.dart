@@ -556,6 +556,9 @@ Map<String, Widget> componentCases() => {
       'apple_segmented': StatefulBuilder(builder: (c, setState) => AppleSegmented(
           items: const ['Today', 'Week', 'Goals'], index: 0, onTap: (_) {})),
       'link_row': const LinkRow('Help and guides', icon: LucideIcons.circleHelp, onTap: _noop),
+      // The quiet "back to today" chip under a date title (Today, band page).
+      'jump_chip': const JumpChip('Today', icon: LucideIcons.calendarCheck,
+          semanticLabel: 'Back to today', onTap: _noop),
       // The coach's tappable answers: a row of chips and a stack of cards, the
       // longest labels the parser lets through, so the 3.1x sweep sees them.
       // The coach's morning briefing on Today: a model text and the rule
@@ -2827,14 +2830,11 @@ class _FlowScreen extends StatelessWidget {
       backgroundColor: p.bg,
       body: StudioFade.safe(
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.x4),
-            child: NavBar(a.name,
+          NavBar(a.name,
                 sub: a.met == null
                     ? archLabel(r.arch).toUpperCase()
                     : '${archLabel(r.arch).toUpperCase()} · '
                         '${a.met!.toStringAsFixed(1)} MET'),
-          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),
@@ -2922,16 +2922,13 @@ class _GalleryScreenState extends State<GalleryScreen> {
       backgroundColor: p.bg,
       body: StudioFade.safe(
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.x4),
-            // The title is the label on the Settings row that opens it. A
-            // screen whose name changes with its tab is a screen nobody can
-            // be told to go to.
-            child: NavBar('Component gallery',
+          // The title is the label on the Settings row that opens it. A
+          // screen whose name changes with its tab is a screen nobody can
+          // be told to go to.
+          NavBar('Component gallery',
                 sub: flows
                     ? '${flowActivities.length} ACTIVITY FLOWS'
                     : '${cases.length} COMPONENTS'),
-          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x3),
             child: Column(children: [

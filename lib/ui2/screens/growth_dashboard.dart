@@ -17,6 +17,7 @@ import '../activity/growth_band.dart';
 import '../activity/today_session_card.dart';
 import '../grammar.dart';
 import '../koerper_check/koerper_check_card.dart';
+import '../koerper_check/koerper_check_loader.dart' show loadKoerperCheckForDay;
 import '../koerper_check/koerper_check_view_data.dart';
 import '../guides/help_entry.dart';
 import 'dashboard_habits.dart';
@@ -40,11 +41,20 @@ import '../../state/wearable_preferences.dart';
 import '../../ai/morning_briefing.dart' show MorningBriefing;
 import 'coach.dart' show CoachScreen, CoachSetup, coachReady;
 import 'morning_briefing_card.dart';
+import '../../data/local_repository.dart';
+import '../nudges.dart' show TelemetryNotice;
+import 'detected_activities.dart' show DetectedActivitiesCard;
+import 'day_timeline.dart' show DayTimelineScreen;
+import 'ai_briefing.dart' show AiBriefingScreen;
+import '../../l10n/display_text.dart' show uiText;
+import '../../theme/theme_switcher.dart' show themedRoute;
+import '../../ai/briefing.dart'
+    show Briefing, BriefingPeriod, BriefingStore, currentBriefingPeriod, resolveBriefingToShow;
 import 'home_screen.dart'
     show
         go,
+        prettyDay,
         HomeData,
-        openBandOverview,
         syncedThroughLine,
         RingTrio,
         denseDays,
@@ -59,11 +69,17 @@ class GrowthDashboard extends StatefulWidget {
   final bool active;
 
   /// Tonight's Körper-Check. Null hides the card (engine not wired yet).
+  /// A past day picked in the week strip reads its own verdict through
+  /// [koerperCheckForDay] instead.
   final KoerperCheckViewData? koerperCheck;
+
+  /// Seam for tests; [loadKoerperCheckForDay] by default.
+  final Future<KoerperCheckViewData?> Function(String day)? koerperCheckForDay;
   const GrowthDashboard({
     super.key,
     required this.active,
     this.koerperCheck,
+    this.koerperCheckForDay,
     required this.onFood,
     required this.onBand,
     this.onSleep,
@@ -87,7 +103,18 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
   Set<String> calendarDays = const {};
   DashboardHabits? habits;
   GarminTodayData? garmin;
+  KoerperCheckViewData? pastKoerper;
+
+  /// The day the whole page shows. [_picked] is null while that is today, so
+  /// the page follows midnight on its own; a day picked in the week strip
+  /// stays picked until "Today" is tapped.
   String day = todayLabel();
+  String? _picked;
+
+  /// Past days already read, so stepping back and forth (and the neighbours
+  /// prefetched after each step) paints at once instead of through spinners.
+  /// Cleared on every revision reload: a sync can change yesterday too.
+  final _pastMemo = <String, _PastDay>{};
   final failed = <String>{};
   final loaded = <String>{};
   Timer? midnight;
@@ -209,11 +236,58 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
     if (mounted) await reload();
   }
 
+  /// Show [id] on the whole page. Today (or a day after it) goes back to
+  /// following the clock.
+  void _pick(String id) {
+    final today = todayLabel();
+    final next = id.compareTo(today) >= 0 ? null : id;
+    if (next == _picked && (next ?? today) == day) return;
+    _picked = next;
+    _load();
+  }
+
   @override
-  Future<void> reload() async {
+  Future<void> reload() {
+    _pastMemo.clear();
+    return _load();
+  }
+
+  /// The past-day reads that cost the most, for [_pastMemo].
+  static Future<_PastDay> _readPast(LocalRepository? repo, String date,
+      AppLocalizations? l,
+      Future<KoerperCheckViewData?> Function(String) koerper) async {
+    final rings = repo == null ? null : await HomeData.loadForDay(repo, date, l);
+    final garmin = await GarminTodayData.load(date);
+    KoerperCheckViewData? kc;
+    try {
+      kc = await koerper(date);
+    } catch (_) {
+      kc = null; // the card is optional; the rest of the day still stands
+    }
+    return _PastDay(rings, garmin, kc);
+  }
+
+  /// Read the neighbours of [date] in the background, so the next step in
+  /// either direction is already in memory.
+  void _prefetch(String date, LocalRepository? repo, AppLocalizations? l) {
+    final d = DateTime.parse(date);
+    final today = todayLabel();
+    for (final by in const [-1, 1]) {
+      final id = dayLabelOf(DateTime(d.year, d.month, d.day + by));
+      if (id.compareTo(today) >= 0 || _pastMemo.containsKey(id)) continue;
+      _readPast(repo, id, l, widget.koerperCheckForDay ?? loadKoerperCheckForDay)
+          .then((v) => _pastMemo[id] = v, onError: (_) {});
+    }
+  }
+
+  Future<void> _load() async {
     final app = context.read<AppState>();
     final now = DateTime.now();
-    final date = dayLabelOf(now);
+    final today = dayLabelOf(now);
+    if (_picked != null && _picked!.compareTo(today) >= 0) _picked = null;
+    final date = _picked ?? today;
+    final isToday = date == today;
+    final memo = isToday ? null : _pastMemo[date];
     if (date != day) {
       setState(() {
         day = date;
@@ -223,33 +297,52 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         band = null;
         whoop = null;
         waterMl = null;
-        sparks = const {};
-        rings = null;
-        calendarDays = const {};
+        rings = memo?.rings;
         habits = null;
-        garmin = null;
+        garmin = memo?.garmin;
+        pastKoerper = memo?.koerper;
+        if (memo != null) loaded.addAll(const ['rings', 'garmin', 'koerper']);
       });
     }
+    // Localizations may only be read once the first frame has the element in
+    // the tree, and not across the awaits below.
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return;
+    final l = AppLocalizations.of(context);
     _sessionRefresh++;
     await Future.wait([
       _read('calendar', () async => (await app.repo?.availableDays() ?? <String>[]).toSet(),
           (v) => calendarDays = v),
       _read('habits', () => DashboardHabits.read(date), (v) => habits = v),
-      _read('garmin', () => GarminTodayData.load(date), (v) => garmin = v),
-      // The three WHOOP-style rings: the band home's own loader, so the
-      // dashboard and the band page can never disagree about a value.
-      _read('rings', () async {
-        final repo = app.repo;
-        // Not from initState's synchronous part: localizations may only be
-        // read once the first frame has the element in the tree.
-        await Future<void>.delayed(Duration.zero);
-        if (repo == null || !mounted) return null;
-        return HomeData.load(repo, AppLocalizations.of(context));
-      }, (v) => rings = v),
-      _read('band', () async {
-        final data = await app.repo?.getToday();
-        return data == null ? null : GrowthBand.fromToday(data, date);
-      }, (v) => band = v),
+      if (isToday) ...[
+        _read('garmin', () => GarminTodayData.load(date), (v) => garmin = v),
+        // The three WHOOP-style rings: the band home's own loader, so the
+        // dashboard and the band page can never disagree about a value.
+        _read('rings', () async {
+          final repo = app.repo;
+          if (repo == null || !mounted) return null;
+          return HomeData.load(repo, l);
+        }, (v) => rings = v),
+        _read('band', () async {
+          final data = await app.repo?.getToday();
+          return data == null ? null : GrowthBand.fromToday(data, date);
+        }, (v) => band = v),
+      ] else
+        // A past day: the band page's own per-day loader for the rings, the
+        // stored Garmin day, and that day's own Körper-Check verdict.
+        _read('past', () async {
+          final hit = _pastMemo[date];
+          if (hit != null) return hit;
+          final v = await _readPast(app.repo, date, l,
+              widget.koerperCheckForDay ?? loadKoerperCheckForDay);
+          _pastMemo[date] = v;
+          return v;
+        }, (v) {
+          rings = v.rings;
+          garmin = v.garmin;
+          pastKoerper = v.koerper;
+          loaded.addAll(const ['rings', 'garmin', 'koerper']);
+        }),
       _read('sparks', () async {
         final repo = app.repo;
         if (repo == null) return const <String, List<double?>>{};
@@ -282,13 +375,16 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           final data = profile['growth_goals'] == true
               ? await loadGrowthFood(profile, now)
               : null;
-          final today = data?.week.days.last ?? rollupDay(
-            date,
-            await NutritionDb.entriesForDay(await LocalDb.instance, date),
-            today: date,
-          );
+          final shown = data?.week.days
+                  .where((d) => d.date == date)
+                  .firstOrNull ??
+              rollupDay(
+                date,
+                await NutritionDb.entriesForDay(await LocalDb.instance, date),
+                today: today,
+              );
           return (
-            today,
+            shown,
             nutritionTarget(profile, data?.targets, 'protein_target'),
             nutritionTarget(profile, data?.targets, 'kcal_target'),
           );
@@ -300,6 +396,13 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         },
       ),
     ]);
+    if (!mounted) return;
+    // One failed past-day read is a failed read of each card it feeds: an
+    // honest "could not load", never a spinner that never ends.
+    if (failed.contains('past')) {
+      setState(() => failed.addAll(const ['rings', 'garmin']));
+    }
+    _prefetch(date, app.repo, l);
   }
 
   @override
@@ -308,7 +411,8 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
     final l = AppLocalizations.of(context);
     final lang = Localizations.localeOf(context).languageCode;
     final weight = context.read<AppState>().user?['weight_kg'];
-    final b = failed.contains('band') ? null : band;
+    final isToday = day == todayLabel();
+    final b = failed.contains('band') || !isToday ? null : band;
     final h = failed.contains('whoop') ? null : whoop;
     final imported = h?.days[day];
 
@@ -331,12 +435,22 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         b?.night == true && efficiency != null && !efficiency.isEmpty
         ? efficiency.value?.toDouble()
         : null;
-    final stepsVal = b != null && b.activity && !b.data.steps.isEmpty
-        ? b.data.steps.value?.round()
-        : null;
-    final activeKcal = b != null && b.activity && !b.data.calories.isEmpty
-        ? b.data.calories.value?.round()
-        : null;
+    // A past day has no live band payload: its stored day (the rings'
+    // per-day read) carries the same two counts, absent stays absent.
+    final stepsVal = isToday
+        ? (b != null && b.activity && !b.data.steps.isEmpty
+            ? b.data.steps.value?.round()
+            : null)
+        : (todayRings?.steps.isEmpty == false
+            ? todayRings!.steps.value?.round()
+            : null);
+    final activeKcal = isToday
+        ? (b != null && b.activity && !b.data.calories.isEmpty
+            ? b.data.calories.value?.round()
+            : null)
+        : (todayRings?.calories.isEmpty == false
+            ? todayRings!.calories.value?.round()
+            : null);
 
     final todayFood = failed.contains('food') ? null : food;
     final proteinTarget = this.proteinTarget;
@@ -394,7 +508,18 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       );
     }
 
-    final todayStamp = l?.healthToday ?? 'Today';
+    // The page's name is the day it shows: "Today", "Yesterday", else the
+    // date. The food card's stamp says the same.
+    final yesterday = () {
+      final t = DateTime.now();
+      return dayLabelOf(DateTime(t.year, t.month, t.day - 1));
+    }();
+    final todayStamp = isToday
+        ? (l?.healthToday ?? 'Today')
+        : day == yesterday
+            ? (l?.dayYesterday ?? 'Yesterday')
+            : prettyDay(day, l);
+    final garminMode = WearablePreferences.instance.source == WearableSourceMode.garmin;
 
     final keyRows = <Widget>[
       for (final signal in [NightSignal.resting, ...pinned])
@@ -497,11 +622,11 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
         // Top of Today: the Körper-Check, then the coach's morning briefing
         // (the same AppState briefing and coach hand-off as the band home),
         // then the rings.
-        if (widget.koerperCheck case final kc?) ...[
+        if ((isToday ? widget.koerperCheck : pastKoerper) case final kc?) ...[
           const SizedBox(height: S.x3),
-          KoerperCheckCard(data: kc),
+          KoerperCheckCard(key: ValueKey('koerper-check-$day'), data: kc),
         ],
-        if (day == todayLabel())
+        if (isToday)
           if (context.select<AppState, MorningBriefing?>(
                 (s) => s.morningBriefing)
               case final MorningBriefing b) ...[
@@ -529,7 +654,7 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
             dashboard: true,
             d: d,
             onOpen: (k) => openBandMetric(context, k, data: d, day: day,
-                isToday: true, imported: imported ?? const {}),
+                isToday: isToday, imported: imported ?? const {}),
           )
         else
           summaryState('rings', l?.homeRingNoSleep ?? 'No reading'),
@@ -540,11 +665,13 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           loaded: loaded.contains('garmin'),
           failed: failed.contains('garmin'),
           garminSignedIn: GarminConnectClient.instance.signedIn,
-          isToday: day == todayLabel(),
+          isToday: isToday,
           onOpen: openGarminMetric,
         ),
       ],
-      TodayBlock.band: [
+      // Garmin mode has no band page: the week strip above IS the day view
+      // that page used to be, so a second door to it would only duplicate it.
+      if (!garminMode) TodayBlock.band: [
         const SizedBox(height: S.x3),
         Surface(
           elevation: 0,
@@ -578,7 +705,9 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           ),
         ),
       ],
-      TodayBlock.workout: [
+      // Today's session plan is an instruction for today; a past day gets
+      // its workouts through the day breakdown below instead.
+      if (isToday) TodayBlock.workout: [
         const SizedBox(height: S.x3),
         TodaySessionCard(
           key: ValueKey(day),
@@ -601,7 +730,9 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
           }),
         ]
       ],
-      TodayBlock.shortcuts: [
+      // Quick logging writes to today; offered on a past day it would file
+      // an entry under a date other than the one on screen.
+      if (isToday) TodayBlock.shortcuts: [
         const SizedBox(height: S.x3),
         TodayShortcuts(onReturn: reload),
       ],
@@ -627,7 +758,9 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
                   todayFood?.entries.isNotEmpty == true
                       ? l?.nutritionLoggedNoEnergy(todayFood!.entries.length) ??
                             'Energy not recorded'
-                      : l?.nutritionEmptyTodayTitle ?? 'Nothing logged today',
+                      : isToday
+                          ? (l?.nutritionEmptyTodayTitle ?? 'Nothing logged today')
+                          : (l?.calendarNoData ?? 'No data'),
                 )
               else
                 Column(
@@ -733,29 +866,47 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
     });
     final firstRings = layout.firstOrNull == TodayBlock.rings && !bigText(context)
         && (imported != null || todayRings?.sleepMin.isEmpty == false);
+    final today = todayLabel();
     return healthPage(
       context,
-      lang == 'de' ? 'Hallo' : 'Hello',
+      todayStamp,
       actionWidth: bigText(context) ? 80 : 132,
       trailing: dashboardActions(context, history, week),
       onRefresh: _refreshToday,
       children: [
+        // The week strip drives the whole page: a tapped day, an arrow or a
+        // sideways swipe re-reads every card below for that day, from the
+        // local database (no sync per day). Future days are not selectable;
+        // days without stored data stay selectable but read as empty.
         calendarHeader(studioCalendar(
           trailing: calendarRefresh(context, _refreshToday),
-          selected: DateTime.parse(day), last: DateTime.parse(day),
+          selected: DateTime.parse(day), last: DateTime.parse(today),
           first: DateTime.parse((<String>[day, ...calendarDays]..sort()).first),
-          enabled: (d) => dayLabelOf(d) == day || calendarDays.contains(dayLabelOf(d)),
-          onDay: (d) {
-            final id = dayLabelOf(d);
-            if (id != day) openBandOverview(context, initialDay: id);
-          },
+          weekPaging: true,
+          empty: (d) => !loaded.contains('calendar')
+              ? false
+              : !calendarDays.contains(dayLabelOf(d)),
+          onDay: (d) => _pick(dayLabelOf(d)),
         ), scrollAway: true),
+        if (!isToday) ...[
+          const SizedBox(height: S.x2),
+          JumpChip(
+            l?.healthToday ?? 'Today',
+            key: const ValueKey('today-jump'),
+            semanticLabel: l?.homeBackToToday ?? 'Back to today',
+            icon: LucideIcons.calendarCheck,
+            onTap: () => _pick(today),
+          ),
+        ],
         ListenableBuilder(
           listenable: Listenable.merge([WearablePreferences.instance, GarminConnectClient.instance]),
           builder: (context, _) => WearablePreferences.instance.source == WearableSourceMode.whoop
               ? const SizedBox.shrink()
               : Align(alignment: Alignment.centerLeft, child: syncedThroughLine(context, day, l)),
         ),
+        // Both lived only on the band page, which Garmin mode no longer has.
+        const TelemetryNotice(),
+        if (isToday) const DetectedActivitiesCard(),
         if (!firstRings) shortcuts,
         if (importing) ...[
           const SizedBox(height: S.x2),
@@ -775,10 +926,24 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
               refresh: _sessionRefresh,
             )
           else
-            ...sections[section]!,
+            ...?sections[section],
           if(firstRings && section==TodayBlock.rings)...[
             const SizedBox(height:S.x2),shortcuts,
           ],
+        ],
+        // The day hour by hour, workouts included — the band page's door,
+        // now for whichever day the strip has selected.
+        const SizedBox(height: S.x4),
+        detailLinkRow(context, LucideIcons.chartGantt,
+            l?.homeBreakdownTitle ?? 'Breakdown of your day',
+            l?.homeBreakdownSubtitle ?? 'Hour by hour',
+            () => go(context, DayTimelineScreen(day: isToday ? null : day))),
+        // The band page's way into the briefing screen, so Garmin mode (which
+        // no longer has that page) keeps it. Today only: a briefing is
+        // written for the current morning or evening, not for a past day.
+        if (isToday) ...[
+          const SizedBox(height: S.x2),
+          _briefingDoor(context, day),
         ],
         if (failed.isNotEmpty)
           TextButton.icon(
@@ -799,4 +964,43 @@ class _GrowthDashboardState extends State<GrowthDashboard> with RevisionReload {
       ],
     );
   }
+
+  /// Resolved at build and again at tap time, as on the band page: the
+  /// morning/evening choice moves at 17:00 while Today sits in the shell.
+  Widget _briefingDoor(BuildContext c, String day) {
+    final l = AppLocalizations.of(c);
+    ({BriefingPeriod period, Briefing? briefing}) now() {
+      final period = currentBriefingPeriod(DateTime.now());
+      return resolveBriefingToShow(
+        period,
+        BriefingStore.read(period, day: day),
+        BriefingStore.read(BriefingPeriod.morning, day: day),
+      );
+    }
+
+    final String? line = now().briefing?.oneLiner;
+    return detailLinkRow(
+      c,
+      LucideIcons.sparkles,
+      l?.homeBriefingTitle ?? 'Briefing',
+      line == 'Nothing stood out tonight.'
+          ? uiText(c, line!)
+          : line ?? (l?.homeBriefingSubtitleEmpty ?? 'Tap to write today\'s summary'),
+      () async {
+        final screen = AiBriefingScreen(period: now().period);
+        await Navigator.of(c).push(themedRoute<void>((_) => screen,
+            name: screen.runtimeType.toString()));
+        if (mounted) setState(() {});
+      },
+    );
+  }
+}
+
+/// The costly reads of one past day, kept by [_GrowthDashboardState] so a step
+/// back and forth in the week strip paints without a spinner.
+class _PastDay {
+  final HomeData? rings;
+  final GarminTodayData? garmin;
+  final KoerperCheckViewData? koerper;
+  const _PastDay(this.rings, this.garmin, this.koerper);
 }

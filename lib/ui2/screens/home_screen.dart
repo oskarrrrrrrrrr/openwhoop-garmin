@@ -3012,12 +3012,11 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
         // A failed read of a day stepped back onto has no stepper on this
         // path, so this is the way home.
         if (_day != null && _day != todayLabel())
-          Align(
-            alignment: Alignment.centerLeft,
-            child: TextButton(
-              onPressed: () => _goDay(todayLabel()),
-              child: Text(l?.homeBackToToday ?? 'Back to today'),
-            ),
+          JumpChip(
+            l?.homeBackToToday ?? 'Back to today',
+            key: const ValueKey('home-back-to-today'),
+            icon: LucideIcons.calendarCheck,
+            onTap: () => _goDay(todayLabel()),
           ),
         if (!_loading && !_failed && imported.isEmpty && widget.data == null) ...[
           const SizedBox(height: S.x3),
@@ -3096,10 +3095,19 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       ...?_bodyWatch(c, d, todayLabel(widget.now)),
       // ── greeting ──
       if (widget.bandOverview)
-        Padding(padding: const EdgeInsets.symmetric(vertical: S.x2),
-          child: Wrap(spacing: S.x3, runSpacing: S.x1, children: [
-            calendarRefresh(c, _pullToSync),
-            if (showSyncStatus) syncedThroughLine(c, d.dayId, l),
+        // The status text starts on the content edge; the refresh control
+        // sits at the end of the same line, where the calendar keeps its own
+        // controls — a 44-pt button in front of the text pushed it inwards.
+        Padding(padding: const EdgeInsets.symmetric(vertical: S.x1),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: showSyncStatus ? syncedThroughLine(c, d.dayId, l) : const SizedBox.shrink(),
+              )),
+              const SizedBox(width: S.x2),
+              calendarRefresh(c, _pullToSync),
+            ]),
             ?batteryLine(c),
           ]))
       else
@@ -3155,14 +3163,15 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
       ],
       ...dayNavRow(_day ?? d.dayId, _days, _goDay, always: widget.bandOverview),
       // Stepped back through the record: one tap home.
-      if (!isToday)
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton(
-            onPressed: () => _goDay(todayLabel()),
-            child: Text(l?.homeBackToToday ?? 'Back to today'),
-          ),
+      if (!isToday) ...[
+        JumpChip(
+          l?.homeBackToToday ?? 'Back to today',
+          key: const ValueKey('home-back-to-today'),
+          icon: LucideIcons.calendarCheck,
+          onTap: () => _goDay(todayLabel()),
         ),
+        const SizedBox(height: S.x3),
+      ],
       // A sync or a derive in flight on an ordinary morning. It used to show
       // only on a bare day, so yesterday's rings sat on screen during a sync
       // with nothing but a grey "Synced through" line to say anything moved.

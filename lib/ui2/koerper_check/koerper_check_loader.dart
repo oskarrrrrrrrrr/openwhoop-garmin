@@ -6,6 +6,7 @@
 // so the card follows a new night like the rest of Today.
 
 import 'package:flutter/widgets.dart';
+import 'package:openstrap_analytics/garmin.dart' show KoerperCheckHistory;
 
 import '../../data/day_label.dart';
 import '../../import/garmin_ingest.dart';
@@ -24,6 +25,23 @@ Future<KoerperCheckViewData?> loadTodayKoerperCheck({DateTime? now}) async {
   final t = now ?? DateTime.now();
   final yesterday = dayLabelOf(DateTime(t.year, t.month, t.day - 1));
   return v.date.compareTo(yesterday) < 0 ? null : v;
+}
+
+/// The Körper-Check of [day] itself, for a past day picked on Today. The
+/// history is cut at [day], so the trends end there too and nothing from a
+/// later night leaks in. Null when [day] has no verdict of its own — never the
+/// nearest other night's light under [day]'s date.
+Future<KoerperCheckViewData?> loadKoerperCheckForDay(String day) async {
+  final history = await GarminIngest.loadKoerperCheckHistory();
+  if (history == null) return null;
+  final upTo = [
+    for (final d in history.days)
+      if (d.date.compareTo(day) <= 0) d,
+  ];
+  if (upTo.isEmpty || upTo.last.date != day) return null;
+  return koerperCheckViewDataFromEngine(
+    KoerperCheckHistory(days: upTo, trends: history.trends),
+  );
 }
 
 class KoerperCheckToday extends StatefulWidget {

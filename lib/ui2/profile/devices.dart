@@ -344,10 +344,7 @@ class _SignalPriorityScreenState extends State<SignalPriorityScreen> {
       backgroundColor: p.bg,
       body: StudioFade.safe(accent: C.domHealth,
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.x4),
-            child: NavBar(l?.devicesWhichSourceWins ?? 'Which source wins'),
-          ),
+          NavBar(l?.devicesWhichSourceWins ?? 'Which source wins'),
           if (_loading)
             const Expanded(child: Center(child: CircularProgressIndicator.adaptive()))
           else
@@ -2555,10 +2552,7 @@ class DeviceDetailView extends StatelessWidget {
       backgroundColor: p.bg,
       body: StudioFade.safe(accent: C.domHealth,
         child: Column(children: [
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: S.x4),
-            child: NavBar(''),
-          ),
+          const NavBar(''),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),

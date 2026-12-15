@@ -71,8 +71,8 @@
   "wearableShowEstimatesAction": "แสดงค่าประมาณ",
   "wearableDeviceValueLabel": "ค่าจากอุปกรณ์",
   "diagnosticsSaveFailed": "ปิดการวินิจฉัยสำหรับเซสชันนี้แล้ว ลองปิดอีกครั้งเพื่อบันทึกการตั้งค่า",
-  "diagnosticsKeepOn": "เปิดการวินิจฉัยต่อ",
-  "diagnosticsTurnOff": "ปิดการวินิจฉัย",
+  "diagnosticsKeepOn": "เปิดไว้",
+  "diagnosticsTurnOff": "ปิด",
   "diagnosticsDetails": "Firebase รับข้อมูลรุ่นโทรศัพท์ เวอร์ชันระบบและแอป ระดับแบตเตอรี่ สถานะการเชื่อมต่อสายรัด และเวลาในการประมวลผลเพื่อวินิจฉัยปัญหา",
   "diagnosticsActive": "เปิดการวินิจฉัยอยู่",
   "coachSkinTempZ": "อุณหภูมิผิว (ส่วนเบี่ยงเบนมาตรฐาน)",
@@ -15900,6 +15900,10 @@
   "@activityNutritionSub": {
     "description": "Activity tab: subtitle of the Nutrition door."
   },
+  "calendarPreviousWeek": "สัปดาห์ก่อนหน้า",
+  "calendarNextWeek": "สัปดาห์ถัดไป",
+  "calendarNoData": "ไม่มีข้อมูล",
+  "dayYesterday": "เมื่อวาน",
   "homeBackToToday": "กลับไปวันนี้",
   "@homeBackToToday": {
     "description": "Today tab: button shown after stepping back to an earlier day."

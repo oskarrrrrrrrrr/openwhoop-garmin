@@ -54,6 +54,8 @@ Widget studioCalendar({
   bool meals = false,
   Widget? trailing,
   String? boundary,
+  bool weekPaging = false,
+  bool Function(DateTime)? empty,
 }) => _StudioCalendar(
   selected,
   onDay,
@@ -65,6 +67,8 @@ Widget studioCalendar({
   meals,
   trailing,
   boundary,
+  weekPaging,
+  empty,
 );
 
 class _StudioCalendar extends StatefulWidget {
@@ -79,6 +83,8 @@ class _StudioCalendar extends StatefulWidget {
     this.meals,
     this.trailing,
     this.boundary,
+    this.weekPaging,
+    this.empty,
   );
   final DateTime selected, last;
   final DateTime? first;
@@ -89,6 +95,16 @@ class _StudioCalendar extends StatefulWidget {
   final bool meals;
   final Widget? trailing;
   final String? boundary;
+
+  /// The collapsed week pages by a week: visible arrows beside [trailing]
+  /// (VoiceOver cannot swipe) and a sideways swipe on the strip. A page moves
+  /// the SELECTION by seven days, clamped to [first]..[last], so the screen
+  /// below always shows the day the strip has selected.
+  final bool weekPaging;
+
+  /// A selectable day with nothing recorded: drawn lighter, without the data
+  /// dot, and announced as "no data". Null draws every day alike.
+  final bool Function(DateTime)? empty;
 
   @override
   State<_StudioCalendar> createState() => _CalendarState();
@@ -256,6 +272,28 @@ class _CalendarState extends State<_StudioCalendar>
     reload();
   }
 
+  /// Direction of the last week page, for the strip's slide.
+  int _paged = 0;
+
+  /// The day a week page lands on, or null when there is nowhere to go.
+  DateTime? _weekTarget(int by) {
+    final s = DateUtils.dateOnly(widget.selected);
+    var t = DateTime(s.year, s.month, s.day + 7 * by);
+    final last = DateUtils.dateOnly(widget.last);
+    final first = widget.first == null ? null : DateUtils.dateOnly(widget.first!);
+    if (t.isAfter(last)) t = last;
+    if (first != null && t.isBefore(first)) t = first;
+    return DateUtils.isSameDay(t, s) ? null : t;
+  }
+
+  void _week(int by) {
+    if (month != null) return;
+    final t = _weekTarget(by);
+    if (t == null) return;
+    setState(() => _paged = by);
+    widget.onDay(t);
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = P.of(context);
@@ -303,6 +341,7 @@ class _CalendarState extends State<_StudioCalendar>
               !day.isBefore(DateUtils.dateOnly(widget.first!))) &&
           (widget.enabled?.call(day) ?? true);
       final id = dayLabelOf(day);
+      final blank = active && (widget.empty?.call(day) ?? false);
       final recorded = entries[id] ?? const <CalendarEntry>[];
       final done = recorded.any((e) => e.done);
       final marks = <CalendarMark>[
@@ -317,6 +356,10 @@ class _CalendarState extends State<_StudioCalendar>
             _workoutMark(context, e, de),
       ];
       final tones = marks.map((m) => m.color).toSet().toList();
+      // With [empty] given, a day that has data says so with a quiet dot.
+      if (widget.empty != null && active && !blank && tones.isEmpty) {
+        tones.add(chosen ? p.ink2 : p.ink3);
+      }
       return Semantics(
         selected: chosen,
         enabled: active,
@@ -327,6 +370,7 @@ class _CalendarState extends State<_StudioCalendar>
           semanticLabel: [
             dates.formatFullDate(day),
             if (current) l?.healthToday ?? 'Today',
+            if (blank) l?.calendarNoData ?? 'No data',
             ...marks.map((m) => m.label).toSet(),
           ].join(', '),
           onTap: !active
@@ -365,9 +409,11 @@ class _CalendarState extends State<_StudioCalendar>
                                 : FontWeight.w500,
                             color: chosen
                                 ? p.onInk
+                                : blank
+                                ? p.ink2
                                 : active
                                 ? p.ink
-                                : p.ink3,
+                                : p.ink3.withValues(alpha: .55),
                           ),
                         ),
                 ),
@@ -393,7 +439,8 @@ class _CalendarState extends State<_StudioCalendar>
       );
     }
 
-    final grid = Column(
+    Widget grid = Column(
+      key: ValueKey('calendar-rows-${dayLabelOf(start)}-$rows'),
       children: [
         for (var row = 0; row < rows; row++)
           Row(
@@ -403,6 +450,28 @@ class _CalendarState extends State<_StudioCalendar>
           ),
       ],
     );
+    if (widget.weekPaging && !expandedGrid) {
+      // The new week slides in from the side it was paged from. Reduce
+      // Motion makes the duration zero, so the strip simply swaps.
+      final dir = _paged.toDouble();
+      final shownKey = grid.key;
+      grid = AnimatedSwitcher(
+        duration: motion(context, Motion.base),
+        transitionBuilder: (child, animation) {
+          final incoming = child.key == shownKey;
+          final from = Offset((incoming ? dir : -dir) * .35, 0);
+          return FadeTransition(
+            opacity: animation,
+            child: SlideTransition(
+              position: Tween(begin: from, end: Offset.zero).animate(
+                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic)),
+              child: child,
+            ),
+          );
+        },
+        child: grid,
+      );
+    }
     // Keep the last week accessible on short landscape screens. The title,
     // month controls, weekdays and bottom navigation stay outside the grid.
     final available =
@@ -416,10 +485,28 @@ class _CalendarState extends State<_StudioCalendar>
         rows == 1 || clipped || !DateUtils.isSameMonth(anchor, selected)
         ? -1.0
         : 2 * selectedRow / (rows - 1) - 1;
+    Widget weekArrow(int by) {
+      final can = _weekTarget(by) != null;
+      return Pressable(
+        key: ValueKey('calendar-week-$by'),
+        semanticLabel: by < 0
+            ? (l?.calendarPreviousWeek ?? 'Previous week')
+            : (l?.calendarNextWeek ?? 'Next week'),
+        onTap: can ? () => _week(by) : null,
+        child: ExcludeSemantics(
+          child: HealthIcon(
+            by < 0 ? LucideIcons.chevronLeft : LucideIcons.chevronRight,
+            size: 20,
+            color: can ? p.ink : p.ink3,
+          ),
+        ),
+      );
+    }
     return calendarGestures(
       context: context,
       expand: _expand,
       changeMonth: open ? _move : null,
+      changeWeek: widget.weekPaging ? _week : null,
       child: Column(
         children: [
           Row(
@@ -488,8 +575,10 @@ class _CalendarState extends State<_StudioCalendar>
                       color: _allowed(by) ? p.ink : p.ink3,
                     ),
                   )
-              else if (widget.trailing != null)
-                widget.trailing!,
+              else ...[
+                if (widget.weekPaging) ...[weekArrow(-1), weekArrow(1)],
+                ?widget.trailing,
+              ],
             ],
           ),
           MediaQuery.withClampedTextScaling(

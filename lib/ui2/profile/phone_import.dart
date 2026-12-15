@@ -203,10 +203,7 @@ class _PhoneImportState extends State<PhoneImport> {
       body: StudioFade.safe(accent: C.domHealth,
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: S.x4),
-              child: NavBar(l?.phoneImportNavTitle ?? 'From your phone'),
-            ),
+            NavBar(l?.phoneImportNavTitle ?? 'From your phone'),
             // Spinner and result sit above the list so a refusal or an empty
             // result is seen without scrolling past both sections.
             Padding(
