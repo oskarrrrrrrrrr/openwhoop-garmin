@@ -29,6 +29,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:openstrap_analytics/onehz.dart' as ana;
 
+import '../../data/day_label.dart' show dayLabelOf;
 import '../../l10n/app_localizations.dart';
 import '../../l10n/decimal_text.dart' show displayFixed;
 import '../ui2.dart';
@@ -118,9 +119,19 @@ class FitnessAgeData {
     String? sex,
   }) {
     final cutoff = nowSec - ana.vo2maxStandingWindowDays * 86400;
+    // Garmin's points sit at local noon of their day, so "not in the future"
+    // is a day comparison: a VO2max measured this morning is today's even
+    // before 12:00 (an epoch `<= nowSec` dropped it until noon).
+    String dayOf(int sec) =>
+        dayLabelOf(DateTime.fromMillisecondsSinceEpoch(sec * 1000));
+    final today = dayOf(nowSec);
     final garminPts = [
       for (final p in garmin)
-        if (p.v.isFinite && p.v > 0 && p.t >= cutoff && p.t <= nowSec) p,
+        if (p.v.isFinite &&
+            p.v > 0 &&
+            p.t >= cutoff &&
+            dayOf(p.t).compareTo(today) <= 0)
+          p,
     ]..sort((a, b) => a.t.compareTo(b.t));
     final pts = [...estimates]..sort((a, b) => a.t.compareTo(b.t));
     final double? vo2;
