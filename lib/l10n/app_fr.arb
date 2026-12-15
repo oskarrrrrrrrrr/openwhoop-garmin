@@ -4722,5 +4722,8 @@
   "garminNightGapRetryingTitle": "Nuit pas encore chez Garmin",
   "garminNightGapRetryingBody": "Ta montre a enregistré la journée, mais aucune nuit n’est encore arrivée chez Garmin. Peut-être que la montre n’a pas été portée cette nuit-là. L’app réessaie d’elle-même.",
   "garminNightGapExhaustedTitle": "Aucune donnée de nuit de Garmin",
-  "garminNightGapExhaustedBody": "Garmin n’a aucune nuit pour ce jour : la montre n’a pas été portée cette nuit-là, ou la nuit n’est jamais arrivée, même après plusieurs tentatives."
+  "garminNightGapExhaustedBody": "Garmin n’a aucune nuit pour ce jour : la montre n’a pas été portée cette nuit-là, ou la nuit n’est jamais arrivée, même après plusieurs tentatives.",
+  "garminBodyBatteryCurveSummary": "Body Battery {level}, rechargée de {charged}, dépensée de {drained}, à {time}",
+  "garminBodyBatteryCurveSummaryShort": "Body Battery {level}, à {time}",
+  "garminBodyBatteryCurveGaps": "La courbe s’interrompt là où Garmin n’a enregistré aucune valeur"
 }

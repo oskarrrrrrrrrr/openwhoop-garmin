@@ -4722,5 +4722,8 @@
   "garminNightGapRetryingTitle": "रात अभी Garmin तक नहीं पहुँची",
   "garminNightGapRetryingBody": "आपकी घड़ी ने दिन रिकॉर्ड किया, लेकिन रात अभी Garmin तक नहीं पहुँची है। हो सकता है उस रात घड़ी नहीं पहनी गई थी। ऐप अपने आप फिर से कोशिश करता है।",
   "garminNightGapExhaustedTitle": "Garmin से रात का डेटा नहीं मिला",
-  "garminNightGapExhaustedBody": "Garmin के पास इस दिन की रात नहीं है: या तो उस रात घड़ी नहीं पहनी गई थी, या कई कोशिशों के बाद भी रात नहीं पहुँची।"
+  "garminNightGapExhaustedBody": "Garmin के पास इस दिन की रात नहीं है: या तो उस रात घड़ी नहीं पहनी गई थी, या कई कोशिशों के बाद भी रात नहीं पहुँची।",
+  "garminBodyBatteryCurveSummary": "Body Battery {level}, {charged} चार्ज हुई, {drained} खर्च हुई, {time} तक",
+  "garminBodyBatteryCurveSummaryShort": "Body Battery {level}, {time} तक",
+  "garminBodyBatteryCurveGaps": "जहाँ Garmin ने कोई मान दर्ज नहीं किया, वहाँ वक्र में खाली जगह है"
 }

@@ -20206,5 +20206,11 @@
   "garminNightGapExhaustedBody": "Garmin has no night for this day: the watch was not worn that night, or the night never arrived, even after several tries.",
   "@garminNightGapExhaustedBody": {
     "description": "Body of the sleep card for a past Garmin day without a night: the watch was off overnight (no HR samples), or the night never arrived after several fetches (PS-18)"
-  }
+  },
+  "garminBodyBatteryCurveSummary": "Body Battery {level}, charged {charged}, drained {drained}, as of {time}",
+  "@garminBodyBatteryCurveSummary": {"description": "VoiceOver summary of the Garmin Body Battery card with its intraday curve (PS-17): current level, Garmin's charged and drained totals, time of the last point", "placeholders": {"level": {"type": "int"}, "charged": {"type": "int"}, "drained": {"type": "int"}, "time": {"type": "String"}}},
+  "garminBodyBatteryCurveSummaryShort": "Body Battery {level}, as of {time}",
+  "@garminBodyBatteryCurveSummaryShort": {"description": "VoiceOver summary of the Garmin Body Battery card with its intraday curve when Garmin sent no charged/drained totals (PS-17)", "placeholders": {"level": {"type": "int"}, "time": {"type": "String"}}},
+  "garminBodyBatteryCurveGaps": "The curve has breaks where Garmin recorded no value",
+  "@garminBodyBatteryCurveGaps": {"description": "VoiceOver note on the Garmin Body Battery card: the intraday curve has gaps (watch off or no data) (PS-17)"}
 }

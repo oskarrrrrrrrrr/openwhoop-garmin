@@ -1744,7 +1744,13 @@ Map<String, Widget> _stateCases() => {
       // data, so the degraded layouts are pictures too.
       'garmin_body_battery': const BodyBatteryCard(
           data: BodyBatteryView(max: 88, min: 21, charged: 54, drained: 47,
-              curve: [(0, 30), (3600, 60), (7200, 72)])),
+              curve: [(0, 30), (900, 60), (1800, 72)])),
+      // PS-17: Garmin's intraday curve on 15-min buckets, with a gap where
+      // the watch was off, and the faint stress lane underneath.
+      'garmin_body_battery_intraday': BodyBatteryCard(
+          data: _galleryIntradayBodyBattery(),
+          now: DateTime.fromMillisecondsSinceEpoch(
+              _galleryIntradayStartSec * 1000 + 40 * 900 * 1000)),
       'garmin_body_battery_peak_only': const BodyBatteryCard(
           data: BodyBatteryView(max: 80, min: 15)),
       'garmin_stress': const StressCard(
@@ -3112,3 +3118,25 @@ const EcgReading _ecgDemoReading = EcgReading(
 );
 
 void _noop() {}
+
+
+/// Synthetic intraday day for the gallery: a morning start, a two-hour gap,
+/// an afternoon drain. Not anyone's data.
+const _galleryIntradayStartSec = 1767250800; // a fixed synthetic morning
+
+BodyBatteryView _galleryIntradayBodyBattery() {
+  const b = BodyBatteryView.bucketSec;
+  final bb = <(int, double)>[
+    for (var i = 0; i < 16; i++)
+      (_galleryIntradayStartSec + i * b, (78 - i * 1.5).roundToDouble()),
+    for (var i = 24; i < 40; i++)
+      (_galleryIntradayStartSec + i * b, (58 - (i - 24) * 1.2).roundToDouble()),
+  ];
+  final stress = <(int, double)>[
+    for (var i = 0; i < 40; i++)
+      if (i < 16 || i >= 24)
+        (_galleryIntradayStartSec + i * b, (20 + (i * 7) % 45).toDouble()),
+  ];
+  return BodyBatteryView(max: 78, min: 39, charged: 12, drained: 51,
+      curve: bb, stressCurve: stress);
+}

@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:openstrap_analytics/garmin.dart' show kGarminIntradayBucketMs;
 
 import '../../data/db.dart';
 import '../../l10n/app_localizations.dart';
@@ -24,7 +25,8 @@ abstract final class GarminTodayKeys {
   static const bodyBatteryCharged = 'body_battery_charged';
   static const bodyBatteryDrained = 'body_battery_drained';
   static const bodyBatteryAtWake = 'body_battery_at_wake';
-  static const bodyBatteryCurve = 'body_battery_curve'; // series
+  static const bodyBatteryCurve = 'body_battery_curve'; // series, today
+  static const stressCurve = 'stress_curve'; // series, today
   static const stressAvg = 'stress'; // today, Garmin days only
   static const stressRestSec = 'stress_rest_sec';
   static const stressLowSec = 'stress_low_sec';
@@ -61,9 +63,39 @@ HrvStatus? hrvStatusOf(double? code) => switch (code?.round()) {
 
 class BodyBatteryView {
   final double? max, min, charged, drained, atWake;
+
+  /// Garmin's intraday Body Battery (PS-17): `(epochSeconds, level)`, one
+  /// point per [bucketSec] bucket; a missing bucket is a gap.
   final List<(int, double)> curve;
+
+  /// Garmin's intraday stress on the same buckets, drawn faintly under the
+  /// curve. Never makes the card non-empty on its own.
+  final List<(int, double)> stressCurve;
   const BodyBatteryView({this.max, this.min, this.charged, this.drained,
-      this.atWake, this.curve = const []});
+      this.atWake, this.curve = const [], this.stressCurve = const []});
+
+  /// Storage resolution of the intraday curves (analytics' default bucket).
+  static const bucketSec = kGarminIntradayBucketMs ~/ 1000;
+
+  /// [curve] split into continuous runs: a new run starts after a bucket
+  /// without a point (watch off, not synced yet). Same rule as analytics'
+  /// `garminCurveSegments`.
+  List<List<(int, double)>> get curveSegments => segmentsOf(curve);
+
+  static List<List<(int, double)>> segmentsOf(List<(int, double)> pts) {
+    if (pts.isEmpty) return const [];
+    final out = <List<(int, double)>>[];
+    var run = <(int, double)>[pts.first];
+    for (var i = 1; i < pts.length; i++) {
+      if (pts[i].$1 ~/ bucketSec - pts[i - 1].$1 ~/ bucketSec > 1) {
+        out.add(run);
+        run = <(int, double)>[];
+      }
+      run.add(pts[i]);
+    }
+    out.add(run);
+    return out;
+  }
 
   /// The latest reading only comes from the curve; without one the card shows
   /// the day's peak, labelled as the peak, never as "current".
@@ -129,6 +161,7 @@ class GarminTodayData {
         drained: s[GarminTodayKeys.bodyBatteryDrained],
         atWake: s[GarminTodayKeys.bodyBatteryAtWake],
         curve: _points(series?[GarminTodayKeys.bodyBatteryCurve]),
+        stressCurve: _points(series?[GarminTodayKeys.stressCurve]),
       ),
       stress: StressView(
         avg: garminDay ? s[GarminTodayKeys.stressAvg] : null,
@@ -156,7 +189,9 @@ class GarminTodayData {
     for (final e in raw) {
       if (e is! Map) continue;
       final t = e['t'], v = e['v'];
-      if (t is num && v is num && v.isFinite) out.add((t.toInt(), v.toDouble()));
+      if (t is num && v is num && v.isFinite && v >= 0 && v <= 100) {
+        out.add((t.toInt(), v.toDouble()));
+      }
     }
     out.sort((a, b) => a.$1.compareTo(b.$1));
     return out;
@@ -310,13 +345,19 @@ class BodyBatteryCard extends StatelessWidget {
         : (isToday
             ? (l?.garminBodyBatteryPeak ?? 'Peak today')
             : (l?.garminBodyBatteryDayPeak ?? 'Day peak'));
-    final asOf = at == null || isFresh
+    final atText = at == null
         ? null
-        : (l?.garminBodyBatteryAsOf(MaterialLocalizations.of(context)
-                .formatTimeOfDay(TimeOfDay.fromDateTime(at),
-                    alwaysUse24HourFormat:
-                        MediaQuery.alwaysUse24HourFormatOf(context))) ??
-            '');
+        : MaterialLocalizations.of(context).formatTimeOfDay(
+            TimeOfDay.fromDateTime(at),
+            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context));
+    final asOfFull = atText == null
+        ? null
+        : (l?.garminBodyBatteryAsOf(atText) ?? 'As of $atText');
+    // With the intraday chart (PS-17) the time always shows, under the
+    // chart; without it, only an old reading names its time.
+    final showChart = d.curve.length >= 2;
+    final asOf = showChart || isFresh ? null : asOfFull;
+    final segments = showChart ? d.curveSegments : const <List<(int, double)>>[];
     final parts = <String>[
       if (ringValue != null) '$ringLabel ${_n(ringValue)}',
       if (asOf != null && asOf.isNotEmpty) asOf,
@@ -327,6 +368,22 @@ class BodyBatteryCard extends StatelessWidget {
       if (current == null && d.min != null)
         '${l?.garminBodyBatteryLow ?? 'Low'} ${_n(d.min!)}',
     ];
+    final String semantics;
+    if (showChart && current != null && atText != null) {
+      final loc = l ?? lookupAppLocalizations(const Locale('en'));
+      final level = current.round();
+      final summary = d.charged != null && d.drained != null
+          ? loc.garminBodyBatteryCurveSummary(
+              level, d.charged!.round(), d.drained!.round(), atText)
+          : loc.garminBodyBatteryCurveSummaryShort(level, atText);
+      semantics = [
+        summary,
+        if (segments.length > 1) loc.garminBodyBatteryCurveGaps,
+      ].join('. ');
+    } else {
+      semantics =
+          '${l?.garminBodyBatteryTitle ?? 'Body Battery'}: ${parts.join(', ')}';
+    }
     return _GarminCard(
       title: l?.garminBodyBatteryTitle ?? 'Body Battery',
       icon: LucideIcons.batteryCharging,
@@ -335,8 +392,7 @@ class BodyBatteryCard extends StatelessWidget {
       failed: failed,
       empty: d.isEmpty,
       emptyText: _noData(l, isToday),
-      semantics:
-          '${l?.garminBodyBatteryTitle ?? 'Body Battery'}: ${parts.join(', ')}',
+      semantics: semantics,
       onTap: onTap,
       body: () {
         final stats = Wrap(
@@ -372,15 +428,40 @@ class BodyBatteryCard extends StatelessWidget {
                 const SizedBox(width: S.x4),
                 Expanded(child: stats),
               ]),
-            if (d.curve.length >= 2) ...[
+            if (showChart) ...[
               const SizedBox(height: S.x3),
               SizedBox(
                 key: const ValueKey('body-battery-curve'),
-                height: 40,
+                height: d.stressCurve.isEmpty
+                    ? _CurvePainter.lineHeight
+                    : _CurvePainter.lineHeight +
+                        _CurvePainter.bandGap +
+                        _CurvePainter.bandHeight,
                 child: CustomPaint(
-                  painter: _CurvePainter(d.curve, p.on(C.teal)),
+                  painter: _CurvePainter(
+                    segments,
+                    d.stressCurve,
+                    p.on(C.teal),
+                    p.on(C.orange).withValues(alpha: 0.4),
+                  ),
                   size: Size.infinite,
                 ),
+              ),
+              const SizedBox(height: S.x1),
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: S.x3,
+                runSpacing: S.x1,
+                children: [
+                  if (d.stressCurve.isNotEmpty)
+                    _Stat(l?.garminStressTitle ?? 'Stress', '',
+                        p.on(C.orange).withValues(alpha: 0.4)),
+                  if (asOfFull != null)
+                    Text(asOfFull,
+                        key: const ValueKey('body-battery-as-of'),
+                        style: F.cap.copyWith(color: p.ink2)),
+                ],
               ),
             ],
           ],
@@ -636,35 +717,75 @@ class _RingPainter extends CustomPainter implements GuideRing {
       o.frac != frac || o.color != color || o.track != track;
 }
 
+/// Body Battery as one line per continuous run (a gap is a break, never a
+/// bridged line; a lone point is a dot), with Garmin's stress as a faint
+/// bar lane underneath on the same time axis.
 class _CurvePainter extends CustomPainter implements GuidePlot {
   @override
   Color get guideLineColor => color;
 
-  final List<(int, double)> pts;
-  final Color color;
-  _CurvePainter(this.pts, this.color);
+  static const lineHeight = 40.0;
+  static const bandGap = 4.0;
+  static const bandHeight = 10.0;
+
+  final List<List<(int, double)>> segments;
+  final List<(int, double)> stress;
+  final Color color, stressColor;
+  _CurvePainter(this.segments, this.stress, this.color, this.stressColor);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final t0 = pts.first.$1, t1 = pts.last.$1;
-    final span = math.max(1, t1 - t0);
-    final path = Path();
-    for (var i = 0; i < pts.length; i++) {
-      final x = (pts[i].$1 - t0) / span * size.width;
-      final y = size.height * (1 - pts[i].$2.clamp(0, 100) / 100);
-      i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
+    if (segments.isEmpty) return;
+    var t0 = segments.first.first.$1, t1 = segments.last.last.$1;
+    if (stress.isNotEmpty) {
+      t0 = math.min(t0, stress.first.$1);
+      t1 = math.max(t1, stress.last.$1);
     }
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2
-        ..strokeJoin = StrokeJoin.round
-        ..color = color,
-    );
+    final span = math.max(1, t1 - t0);
+    double x(int t) => (t - t0) / span * size.width;
+    final lineH = stress.isEmpty
+        ? size.height
+        : math.max(0.0, size.height - bandGap - bandHeight);
+    // Inset by half the stroke so 0 and 100 are not clipped.
+    double y(double v) => 1 + (lineH - 2) * (1 - v.clamp(0, 100) / 100);
+
+    final line = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2
+      ..strokeJoin = StrokeJoin.round
+      ..strokeCap = StrokeCap.round
+      ..color = color;
+    for (final seg in segments) {
+      if (seg.length == 1) {
+        canvas.drawCircle(Offset(x(seg.first.$1), y(seg.first.$2)), 1.5,
+            Paint()..color = color);
+        continue;
+      }
+      final path = Path()..moveTo(x(seg.first.$1), y(seg.first.$2));
+      for (var i = 1; i < seg.length; i++) {
+        path.lineTo(x(seg[i].$1), y(seg[i].$2));
+      }
+      canvas.drawPath(path, line);
+    }
+
+    if (stress.isEmpty) return;
+    final bottom = size.height;
+    final band = Paint()..color = stressColor;
+    final w = BodyBatteryView.bucketSec / span * size.width;
+    for (final (t, v) in stress) {
+      final left = x(t);
+      final right = math.min(size.width, left + math.max(1.0, w));
+      final h = math.max(1.0, bandHeight * v.clamp(0, 100) / 100);
+      canvas.drawRect(Rect.fromLTRB(left, bottom - h, right, bottom), band);
+    }
   }
 
   @override
-  bool shouldRepaint(_CurvePainter o) => o.pts != pts || o.color != color;
+  bool shouldRepaint(_CurvePainter o) =>
+      o.segments != segments ||
+      o.stress != stress ||
+      o.color != color ||
+      o.stressColor != stressColor;
 }
 
 class _BandPainter extends CustomPainter implements GuidePlot {

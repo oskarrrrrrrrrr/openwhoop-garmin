@@ -18229,5 +18229,8 @@
   "garminNightGapRetryingTitle": "ข้อมูลกลางคืนยังไม่ถึง Garmin",
   "garminNightGapRetryingBody": "นาฬิกาบันทึกข้อมูลกลางวันแล้ว แต่ข้อมูลกลางคืนยังไม่ถึง Garmin อาจเป็นเพราะไม่ได้สวมนาฬิกาในคืนนั้น แอปจะลองใหม่เอง",
   "garminNightGapExhaustedTitle": "ไม่มีข้อมูลกลางคืนจาก Garmin",
-  "garminNightGapExhaustedBody": "Garmin ไม่มีข้อมูลกลางคืนของวันนี้ อาจเป็นเพราะไม่ได้สวมนาฬิกาในคืนนั้น หรือข้อมูลไม่มาถึงแม้จะลองหลายครั้งแล้ว"
+  "garminNightGapExhaustedBody": "Garmin ไม่มีข้อมูลกลางคืนของวันนี้ อาจเป็นเพราะไม่ได้สวมนาฬิกาในคืนนั้น หรือข้อมูลไม่มาถึงแม้จะลองหลายครั้งแล้ว",
+  "garminBodyBatteryCurveSummary": "Body Battery {level} ชาร์จ {charged} ใช้ไป {drained} ณ {time}",
+  "garminBodyBatteryCurveSummaryShort": "Body Battery {level} ณ {time}",
+  "garminBodyBatteryCurveGaps": "เส้นกราฟเว้นช่วงไว้ตรงที่ Garmin ไม่ได้บันทึกค่า"
 }

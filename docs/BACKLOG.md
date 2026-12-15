@@ -312,6 +312,8 @@ Kriterien:
 2. Die App ruft `dailyStress` nur für heute und gestern ab (wenige Zusatz-Requests), speichert die Kurve im Tagescache und zeichnet sie in der Body-Battery-Karte (Lücken sichtbar, Tokens, VoiceOver-Zusammenfassung).
 3. Tests für Parser, Ausdünnung, Cache-Rundlauf und Karte. Live-Abgleich mit echtem Konto: Oskar.
 
+Umgesetzt (App): `GarminConnectClient.fetchRecentDays` holt `dailyStress` nur für heute und gestern (zwei Zusatz-Requests pro Sync, auch beim 90-Tage-Backfill; nie beim Nachladen fehlender Nächte). Fehler, 404, 429 oder Zeitüberschreitung landen nur in den Teilfehlern, Tag und Sync laufen weiter; der Stopp-Check vor und nach dem Request bricht bei einem Reset ab. Die Kurven liegen im Tagescache (`intraday`, höchstens 96 Punkte je Kurve, nur an Tagen mit Kurve) und werden beim Zusammenführen per `mergedWith` übernommen, also behält ein älterer Tag seine Kurve. `_writeDay` schreibt sie als `series.body_battery_curve` und `series.stress_curve` in den Tages-Payload. Die Body-Battery-Karte zeichnet die Kurve mit Lücken als Unterbrechung, darunter Stress als blasse Balkenspur, dazu „Stand hh:mm“ und eine VoiceOver-Zusammenfassung (Stand, aufgeladen, verbraucht, Uhrzeit, Hinweis auf Lücken). Ohne Kurve bleibt die Karte unverändert. Tests: `test/garmin_intraday_curve_test.dart`. Offen: Feldnamen, Zeitzone und Lücken der echten Antwort prüft nur ein echtes Konto.
+
 ### PS-18 · Schlaf-Lücken schließen
 Prio P0 · Aufwand M · Abhängig von: PS-01 · Status: offen
 

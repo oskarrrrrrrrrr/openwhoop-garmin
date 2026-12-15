@@ -10640,5 +10640,10 @@
   "garminNightGapRetryingTitle": "Ночь ещё не в Garmin",
   "garminNightGapRetryingBody": "Часы записали день, но ночь ещё не дошла до Garmin. Возможно, часы не были надеты ночью. Приложение само попробует снова.",
   "garminNightGapExhaustedTitle": "Нет данных о ночи от Garmin",
-  "garminNightGapExhaustedBody": "У Garmin нет ночи за этот день: часы не были надеты ночью, или ночь так и не пришла даже после нескольких попыток."
+  "garminNightGapExhaustedBody": "У Garmin нет ночи за этот день: часы не были надеты ночью, или ночь так и не пришла даже после нескольких попыток.",
+  "garminBodyBatteryCurveSummary": "Body Battery {level}, заряд {charged}, расход {drained}, на {time}",
+  "@garminBodyBatteryCurveSummary": {"description": "VoiceOver summary of the Garmin Body Battery card with its intraday curve (PS-17): current level, Garmin's charged and drained totals, time of the last point", "placeholders": {"level": {"type": "int"}, "charged": {"type": "int"}, "drained": {"type": "int"}, "time": {"type": "String"}}},
+  "garminBodyBatteryCurveSummaryShort": "Body Battery {level}, на {time}",
+  "@garminBodyBatteryCurveSummaryShort": {"description": "VoiceOver summary of the Garmin Body Battery card with its intraday curve when Garmin sent no charged/drained totals (PS-17)", "placeholders": {"level": {"type": "int"}, "time": {"type": "String"}}},
+  "garminBodyBatteryCurveGaps": "В кривой есть разрывы там, где Garmin не записал значений"
 }

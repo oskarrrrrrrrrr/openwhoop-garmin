@@ -4722,5 +4722,8 @@
   "garminNightGapRetryingTitle": "夜间数据尚未到达 Garmin",
   "garminNightGapRetryingBody": "手表记录了白天的数据，但夜间数据尚未到达 Garmin。也许那晚没有佩戴手表。应用会自动重试。",
   "garminNightGapExhaustedTitle": "Garmin 没有夜间数据",
-  "garminNightGapExhaustedBody": "Garmin 没有这一天的夜间数据：可能那晚没有佩戴手表，或者多次尝试后夜间数据仍未到达。"
+  "garminNightGapExhaustedBody": "Garmin 没有这一天的夜间数据：可能那晚没有佩戴手表，或者多次尝试后夜间数据仍未到达。",
+  "garminBodyBatteryCurveSummary": "Body Battery {level}，充电 {charged}，消耗 {drained}，截至 {time}",
+  "garminBodyBatteryCurveSummaryShort": "Body Battery {level}，截至 {time}",
+  "garminBodyBatteryCurveGaps": "曲线中断处表示 Garmin 未记录数值"
 }
