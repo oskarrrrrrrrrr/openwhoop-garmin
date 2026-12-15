@@ -2000,7 +2000,11 @@ import 'vendor_sleep.dart';
 // next midnight belongs to the next day only. Band days move through
 // active minutes when their floor was first frozen out of order; stored day
 // output only.
-const int kAlgoVersion = 141;
+// 141 → 142 (analytics repinned to analytics-garmin @ 01da3a2): the Garmin
+// fork carries its main's onehz changes (sleep util, anomaly, skin temp, HR
+// zones, calories) next to the Garmin-only code, so every stored day is
+// derived again rather than served as if the old analytics produced it.
+const int kAlgoVersion = 142;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -2198,7 +2202,9 @@ const int kAlgoVersion = 141;
 // same.
 // REPIN @ 7022509: optional, on-demand Edge estimates on top of b92686a.
 // No persisted metric or daily derivation is changed by the new API.
-const String kAnalyticsPin = '70225090ea33bbf1a9b23086ab601c12fc386996';
+// REPIN @ 01da3a2: analytics-garmin feat/garmin-overnight (Garmin details,
+// Körper-Check, validation tool, MCP server), for v142.
+const String kAnalyticsPin = '01da3a2fefbfd2b61abc11249ca6ba5619aaee7b';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both

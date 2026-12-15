@@ -71,7 +71,7 @@ void main() {
         'pubspec.lock disagrees with pubspec.yaml and the pin constants — a '
         'partial repin. Move all three together, or a build resolves a '
         'sibling nobody reasoned about';
-    const analyticsUrl = 'https://github.com/Tomadm21/analytics.git';
+    const analyticsUrl = 'https://github.com/oskarrrrrrrrrr/analytics-garmin.git';
     expect((deps['openstrap_analytics'] as Map)['git']['url'], analyticsUrl);
     expect(lockRef('openstrap_analytics', 'url'), analyticsUrl);
     expect((locked['openstrap_analytics'] as Map)['source'], 'git');

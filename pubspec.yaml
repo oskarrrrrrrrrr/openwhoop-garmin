@@ -289,7 +289,7 @@ dependencies:
       ref: c0341bc3444388b3c0a489c54cc50e617ebd467c
   openstrap_analytics:
     git:
-      url: https://github.com/Tomadm21/analytics.git
+      url: https://github.com/oskarrrrrrrrrr/analytics-garmin.git
       # analytics main @ #34 merge. Two hops in one: #32 (the HR-onset bypass
       # for low-limb-swing cardio) had already merged and this pin was still
       # sitting on its PR-branch head, and #34 lands the sleep-stager rewrite.
@@ -546,7 +546,10 @@ dependencies:
       # analytics main @ #113 merge: hmm stager and lutealFlags moved in from edge.
       # Logic unchanged, so WHOOP output is unchanged.
       # Edge estimates on top of #113. No changes to the daily pipeline.
-      ref: 70225090ea33bbf1a9b23086ab601c12fc386996
+      # analytics-garmin feat/garmin-overnight @ 01da3a2: Garmin detail fields,
+      # Körper-Check engine with false-alarm feedback, illness validation tool,
+      # MCP server; carries the fork's main onehz changes, so kAlgoVersion 142.
+      ref: 01da3a2fefbfd2b61abc11249ca6ba5619aaee7b
 
   # BLE — flutter_blue_plus is the maintained cross-platform GATT client.
   flutter_blue_plus: ^1.36.8
@@ -705,7 +708,8 @@ dev_dependencies:
     sdk: flutter
   flutter_lints: ^6.0.0
   # DB part guards inspect declarations and SQL arguments through the Dart AST.
-  analyzer: ^10.0.1
+  # ^14.7: the ^10 line no longer resolves next to Flutter 3.50's test_api.
+  analyzer: ^14.7.0
   test: ^1.25.8
   # no_runtime_font_fetch_test parses pubspec.yaml to assert every family the
   # type scale uses is bundled rather than fetched at runtime.

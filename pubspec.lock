@@ -968,9 +968,11 @@ packages:
   openstrap_analytics:
     dependency: "direct main"
     description:
-      path: "../analytics-garmin"
-      relative: true
-    source: path
+      path: "."
+      ref: "01da3a2fefbfd2b61abc11249ca6ba5619aaee7b"
+      resolved-ref: "01da3a2fefbfd2b61abc11249ca6ba5619aaee7b"
+      url: "https://github.com/oskarrrrrrrrrr/analytics-garmin.git"
+    source: git
     version: "1.0.0"
   openstrap_protocol:
     dependency: "direct main"
