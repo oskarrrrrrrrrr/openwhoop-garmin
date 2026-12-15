@@ -2204,7 +2204,9 @@ const int kAlgoVersion = 142;
 // No persisted metric or daily derivation is changed by the new API.
 // REPIN @ 01da3a2: analytics-garmin feat/garmin-overnight (Garmin details,
 // Körper-Check, validation tool, MCP server), for v142.
-const String kAnalyticsPin = '01da3a2fefbfd2b61abc11249ca6ba5619aaee7b';
+// REPIN @ f780b68: + intraday Body Battery / stress curves, display only, still
+// v142 (that version has not shipped).
+const String kAnalyticsPin = 'f780b6827ec4215f13844f9e200c380f130ef608';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both

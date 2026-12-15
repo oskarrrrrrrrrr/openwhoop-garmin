@@ -549,7 +549,8 @@ dependencies:
       # analytics-garmin feat/garmin-overnight @ 01da3a2: Garmin detail fields,
       # Körper-Check engine with false-alarm feedback, illness validation tool,
       # MCP server; carries the fork's main onehz changes, so kAlgoVersion 142.
-      ref: 01da3a2fefbfd2b61abc11249ca6ba5619aaee7b
+      # @ f780b68: adds intraday Body Battery / stress curves (display only).
+      ref: f780b6827ec4215f13844f9e200c380f130ef608
 
   # BLE — flutter_blue_plus is the maintained cross-platform GATT client.
   flutter_blue_plus: ^1.36.8
