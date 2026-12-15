@@ -783,14 +783,19 @@ List<SkeletonShape> skeletonOfParagraph(RenderParagraph paragraph, Color scaffol
 }
 
 /// The opaque surface already painted beneath an element. No fill is added.
+///
+/// A box filled with a gradient counts with the gradient's colour where [element]
+/// sits: a [Surface] paints `P.panel` (graphite -> card), not a flat colour, and
+/// skipping it toned every card's bars from the scaffold behind the card.
 Color placeholderSurfaceOf(Element element, Color fallback) {
   final layers = <Color>[];
   element.visitAncestorElements((a) {
     final w = a.widget;
-    final color = w is DecoratedBox && w.decoration is BoxDecoration
-        ? (w.decoration as BoxDecoration).color
-        : w is DecoratedBox && w.decoration is ShapeDecoration
-            ? (w.decoration as ShapeDecoration).color
+    final decoration = w is DecoratedBox ? w.decoration : null;
+    final color = decoration is BoxDecoration
+        ? decoration.color ?? _gradientColourAt(decoration.gradient, a, element)
+        : decoration is ShapeDecoration
+            ? decoration.color ?? _gradientColourAt(decoration.gradient, a, element)
             : w is ColoredBox ? w.color : null;
     if (color != null) layers.add(color);
     return color == null || color.a < 1;
@@ -798,6 +803,39 @@ Color placeholderSurfaceOf(Element element, Color fallback) {
   var color = fallback;
   for (final layer in layers.reversed) { color = Color.alphaBlend(layer, color); }
   return color;
+}
+
+/// The colour [gradient] paints under the centre of [element], inside the box [boxElement]
+/// fills with it. A linear gradient is evaluated along its axis; any other gradient, or a box
+/// not laid out yet, counts as the colour halfway through its stops.
+Color? _gradientColourAt(Gradient? gradient, Element boxElement, Element element) {
+  if (gradient == null || gradient.colors.isEmpty) return null;
+  final colors = gradient.colors;
+  if (colors.length == 1) return colors.single;
+  final stops = gradient.stops ?? [for (var i = 0; i < colors.length; i++) i / (colors.length - 1)];
+  Color at(double t) {
+    if (t <= stops.first) return colors.first;
+    for (var i = 1; i < colors.length; i++) {
+      if (t <= stops[i]) {
+        final span = stops[i] - stops[i - 1];
+        return Color.lerp(colors[i - 1], colors[i], span <= 0 ? 1 : (t - stops[i - 1]) / span)!;
+      }
+    }
+    return colors.last;
+  }
+  final box = laidOutBox(boxElement);
+  final object = laidOutBox(element);
+  if (gradient is! LinearGradient || box == null || object == null) return at(.5);
+  final direction = Directionality.maybeOf(boxElement) ?? TextDirection.ltr;
+  final rect = Offset.zero & box.size;
+  final begin = gradient.begin.resolve(direction).withinRect(rect);
+  final end = gradient.end.resolve(direction).withinRect(rect);
+  final point = MatrixUtils.transformPoint(object.getTransformTo(box), object.size.center(Offset.zero));
+  final axis = end - begin;
+  final length = axis.distanceSquared;
+  if (length == 0) return at(.5);
+  final along = point - begin;
+  return at(((along.dx * axis.dx + along.dy * axis.dy) / length).clamp(0.0, 1.0));
 }
 
 /// Difference-white at kPlaceholderStrength, evaluated before the shared value
