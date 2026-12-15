@@ -4,6 +4,7 @@
 
 import '../../../data/day_label.dart';
 import '../../../data/db.dart';
+import '../../../data/local_repository_impl.dart' show LocalRepositoryImpl;
 import '../../../import/garmin_ingest.dart';
 import 'trends_model.dart';
 
@@ -56,8 +57,18 @@ class StoredHrvStatusBands implements HrvStatusBandSource {
 /// [TrendData.lookbackDays] days. Three years of history stay a few thousand
 /// rows because the longest range never needs more than two years plus the
 /// band warm-up.
+///
+/// Same values the detail charts draw (`getChart`): a day whose method is
+/// `estimated` or `unavailable` is not a measured point, and today's
+/// readiness is the number the ring serves — the frozen morning pin, or
+/// nothing while the night is held back — never the raw re-derived row.
 class LocalTrendsSource implements TrendsSource {
-  const LocalTrendsSource();
+  const LocalTrendsSource({
+    this.readinessToday = LocalRepositoryImpl.todayReadinessServing,
+  });
+
+  /// The ring's rule for today's readiness. Swappable for tests.
+  final Future<({String day, int? pin, bool held})> Function() readinessToday;
 
   @override
   Future<TrendData> load(String today) async {
@@ -65,9 +76,11 @@ class LocalTrendsSource implements TrendsSource {
     final from = dayLabelBefore(today, TrendData.lookbackDays) ?? today;
     final keys = [for (final m in TrendMetric.values) m.key];
     final rows = await db.rawQuery(
-      'SELECT date, key, value FROM metric_series '
-      'WHERE key IN (${List.filled(keys.length, '?').join(',')}) '
-      'AND date >= ? AND date <= ? AND value IS NOT NULL',
+      'SELECT m.date, m.key, m.value FROM metric_series m '
+      'LEFT JOIN metric_method mm ON mm.date = m.date AND mm.key = m.key '
+      'WHERE m.key IN (${List.filled(keys.length, '?').join(',')}) '
+      'AND m.date >= ? AND m.date <= ? AND m.value IS NOT NULL '
+      "AND (mm.class IS NULL OR mm.class NOT IN ('estimated', 'unavailable'))",
       [...keys, from, today],
     );
     final out = {for (final k in keys) k: <String, double>{}};
@@ -76,6 +89,15 @@ class LocalTrendsSource implements TrendsSource {
       if (d is! String || k is! String || v is! num) continue;
       final x = v.toDouble();
       if (x.isFinite) out[k]?[d] = x;
+    }
+    final serve = await readinessToday();
+    final readiness = out[TrendMetric.recovery.key]!;
+    if (serve.day.compareTo(from) >= 0 && serve.day.compareTo(today) <= 0) {
+      if (serve.pin case final pin?) {
+        readiness[serve.day] = pin.toDouble();
+      } else if (serve.held) {
+        readiness.remove(serve.day);
+      }
     }
     return TrendData(today, out);
   }

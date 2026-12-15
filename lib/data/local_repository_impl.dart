@@ -2509,23 +2509,12 @@ class LocalRepositoryImpl extends LocalRepository {
     // which is the pin's whole reason for existing — so Readiness detail drew
     // 74 in the ring and 69 as today's point in the chart underneath it. One
     // day, one readiness number.
-    final pinDay = _todayLocalLabel();
-    final pinValue =
-        key == 'readiness' ? await LocalDb.headlinePinFor(pinDay) : null;
-    final pin = pinValue == null ? null : (day: pinDay, value: pinValue);
+    final serve = key == 'readiness' ? await todayReadinessServing() : null;
+    final pin = serve?.pin == null ? null : (day: serve!.day, value: serve.pin!);
     // #448: every derive writes today's readiness, partial night or not, and a
     // held night has no pin yet. Leave today's point out while getToday holds
     // it back, or the chart plots the number the ring above it refuses.
-    String? heldDay;
-    if (key == 'readiness') {
-      final fresh = await _freshness('today');
-      final recheckAt = (fresh?['overnight_recheck_at'] as num?)?.toInt();
-      if (recheckAt != null &&
-          _nowSec() < recheckAt &&
-          fresh?['today_day']?.toString() == _todayLocalLabel()) {
-        heldDay = _todayLocalLabel();
-      }
-    }
+    final heldDay = serve != null && serve.held ? serve.day : null;
 
     // ONE read of metric_series_version, two consumers. `_algoBreaks` used to
     // fetch it privately; `coverage_devices` rides on the same rows because it
@@ -2614,6 +2603,26 @@ class LocalRepositoryImpl extends LocalRepository {
   }
 
   int _nowSec() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+  /// How the ring serves TODAY's readiness, for every reader that plots or
+  /// averages it next to the ring (Readiness detail's chart, Trends).
+  ///
+  /// [pin]: the frozen morning headline when it is pinned to today — it wins
+  /// over `metric_series`, which every later re-derive of the day rewrites.
+  /// [held]: the night is still held back (`overnight_recheck_at` ahead), so
+  /// the ring shows no number and neither may a chart.
+  static Future<({String day, int? pin, bool held})>
+      todayReadinessServing() async {
+    final day = LocalDb.localDayLabelNow();
+    final pin = await LocalDb.headlinePinFor(day);
+    final fresh =
+        _decode((await LocalDb.computeFreshness('today'))?['payload_json']);
+    final recheckAt = (fresh?['overnight_recheck_at'] as num?)?.toInt();
+    final held = recheckAt != null &&
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 < recheckAt &&
+        fresh?['today_day']?.toString() == day;
+    return (day: day, pin: pin, held: held);
+  }
 
   /// Dates where `metric_series`'s algo version changes, with the versions on
   /// either side: `[{t, from, to}]`. The FIRST stamped day is not a break —

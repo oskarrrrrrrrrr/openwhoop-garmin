@@ -168,6 +168,20 @@ VoidCallback? syncOf(BuildContext c) {
   }
 }
 
+/// What pull-to-refresh syncs. Garmin when the source includes it and the
+/// account is usable; the band (or paired sensors) when the source includes it
+/// and something is paired. In "both" that is BOTH: the band's backlog stays
+/// on the band otherwise, which is what [syncOf]'s band branch exists for.
+({bool garmin, bool band}) pullSyncPlan(
+  WearableSourceMode src, {
+  required bool garminReady,
+  required bool bandSource,
+}) =>
+    (
+      garmin: src != WearableSourceMode.whoop && garminReady,
+      band: src != WearableSourceMode.garmin && bandSource,
+    );
+
 /// The card Home shows instead of "Sync the band" when no source is configured,
 /// or null when a source is active (or there is no AppState above us).
 /// In Garmin mode, never shows misleading WHOOP BLE pairing prompts — instead
@@ -2641,9 +2655,19 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
 
   @override
   void dispose() {
+    WearablePreferences.instance.removeListener(_onSourceChanged);
     _syncTapTimer?.cancel();
     _lifecycle?.dispose();
     super.dispose();
+  }
+
+  /// The source decides the sync buttons, the setup card, the status line and
+  /// pull-to-refresh, all read straight from [WearablePreferences] during
+  /// build — so a load landing late, or a switch in Settings, must rebuild.
+  void _onSourceChanged() {
+    if (!mounted) return;
+    setState(() {});
+    if (widget.data == null) _load();
   }
 
   void _onHide() {
@@ -2699,6 +2723,7 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
   @override
   void initState() {
     super.initState();
+    WearablePreferences.instance.addListener(_onSourceChanged);
     if (widget.data != null) {
       _d = widget.data;
       _loading = false;
@@ -3376,27 +3401,33 @@ class _HomeScreenState extends State<HomeScreen> with RevisionReload {
     }
     final isToday = _day == null || _day == todayLabel();
     if (app != null && isToday && widget.data == null) {
-      final src = WearablePreferences.instance.source;
       final garmin = GarminConnectClient.instance;
-      if (src != WearableSourceMode.whoop &&
-          garmin.signedIn &&
-          !garmin.authFailed) {
-        try {
-          await app.syncGarmin(days: 3).timeout(const Duration(seconds: 90));
-        } catch (_) {
-          // A failed sync still re-reads what is stored locally.
-        }
-      } else if (src != WearableSourceMode.garmin && app.hasSource) {
-        _tapSync(() {});
-        // ponytail: the spinner lets go after 90 s; a long backlog keeps going
-        // in the background and the syncing card stays up until it ends.
-        try {
-          await (app.isPaired ? app.syncNow() : syncPairedSensors())
-              .timeout(const Duration(seconds: 90));
-        } catch (_) {
-          // A timeout or a failed sync still re-reads what did land.
-        }
-      }
+      final plan = pullSyncPlan(
+        WearablePreferences.instance.source,
+        garminReady: garmin.signedIn && !garmin.authFailed,
+        bandSource: app.hasSource,
+      );
+      final runs = <Future<void>>[
+        if (plan.garmin)
+          app.syncGarmin(days: 3).timeout(const Duration(seconds: 90)).then(
+              (_) {}, onError: (_) {
+            // A failed sync still re-reads what is stored locally.
+          }),
+        if (plan.band) ...[
+          () {
+            _tapSync(() {});
+            // ponytail: the spinner lets go after 90 s; a long backlog keeps
+            // going in the background and the syncing card stays up until it
+            // ends.
+            return (app!.isPaired ? app.syncNow() : syncPairedSensors())
+                .timeout(const Duration(seconds: 90))
+                .then((_) {}, onError: (_) {
+              // A timeout or a failed sync still re-reads what did land.
+            });
+          }(),
+        ],
+      ];
+      await Future.wait(runs);
     }
     await _load();
   }

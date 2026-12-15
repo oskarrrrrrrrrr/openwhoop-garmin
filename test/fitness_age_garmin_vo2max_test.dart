@@ -23,6 +23,30 @@ Widget _host(Widget child) => MaterialApp(
 
 void main() {
   group('source choice', () {
+    test("this morning's Garmin VO2max (stored at local noon) counts before noon (review P2-15)",
+        () {
+      final morning = DateTime(2026, 12, 15, 8);
+      final noon = DateTime(2026, 12, 15, 12);
+      final d = FitnessAgeData.compute(
+        _runs,
+        garmin: [(t: noon.millisecondsSinceEpoch ~/ 1000, v: 51.0)],
+        nowSec: morning.millisecondsSinceEpoch ~/ 1000,
+      );
+      expect(d.source, Vo2Source.garmin);
+      expect(d.vo2max, 51.0);
+    });
+
+    test("tomorrow's point still does not count", () {
+      final morning = DateTime(2026, 12, 15, 8);
+      final tomorrow = DateTime(2026, 12, 16, 12);
+      final d = FitnessAgeData.compute(
+        _runs,
+        garmin: [(t: tomorrow.millisecondsSinceEpoch ~/ 1000, v: 51.0)],
+        nowSec: morning.millisecondsSinceEpoch ~/ 1000,
+      );
+      expect(d.source, isNot(Vo2Source.garmin));
+    });
+
     test("Garmin's latest value wins over the run median", () {
       final d = FitnessAgeData.compute(
         _runs,

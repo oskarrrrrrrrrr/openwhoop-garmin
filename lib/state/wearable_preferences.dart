@@ -114,7 +114,16 @@ class WearablePreferences extends ChangeNotifier {
 
   Future<void> _doLoad() async {
     final prefs = await SharedPreferences.getInstance();
-    _source = WearableSourceMode.parse(prefs.getString(_kSource));
+    final storedSource = prefs.getString(_kSource);
+    if (storedSource == null) {
+      // No choice on record: an install that predates the source switch (a
+      // band user updating from `main`), or a fresh install. Decide ONCE and
+      // persist it, so later onboarding/import steps never re-infer it.
+      _source = inferLegacySource(prefs);
+      await prefs.setString(_kSource, _source.name);
+    } else {
+      _source = WearableSourceMode.parse(storedSource);
+    }
     _readinessMode = GarminReadinessMode.parse(prefs.getString(_kReadiness));
     _sleepScoreMode =
         GarminSleepScoreMode.parse(prefs.getString(_kSleepScore));
@@ -122,6 +131,48 @@ class WearablePreferences extends ChangeNotifier {
     _autoSyncOnOpen = prefs.getBool(_kAutoSync) ?? true;
     _strictNocturnalOnly = prefs.getBool(_kStrictNocturnal) ?? true;
     notifyListeners();
+  }
+
+  /// Prefs keys owned elsewhere, read here only to infer a missing source:
+  /// `PairedDevice._kRemoteId` (the paired band's prefs mirror),
+  /// `AppState._kOnboard` (set once the welcome screen was answered) and
+  /// `GarminConnectClient._kLastSyncPref` (a Garmin sync ever completed).
+  static const legacyPairedRemoteIdKey = 'paired_remote_id';
+  static const legacyOnboardChoiceKey = 'onboarding_choice';
+  static const legacyGarminLastSyncKey = 'garmin_last_sync_ms';
+
+  /// The source for an install with no stored `wearable_source_mode`.
+  ///
+  /// The source switch shipped with the Garmin fork; before it every install
+  /// was a band install. So a paired band, or a finished onboarding, means
+  /// an existing band user who must keep syncing their band after the
+  /// update — not land in Garmin mode. A paired band that also has a Garmin
+  /// sync on record keeps both. Only an install with neither (a fresh one,
+  /// still before the welcome screen) gets this fork's Garmin default.
+  static WearableSourceMode inferLegacySource(SharedPreferences prefs) {
+    final pairedId = prefs.getString(legacyPairedRemoteIdKey);
+    final paired = pairedId != null && pairedId.isNotEmpty;
+    final garminSynced = prefs.getInt(legacyGarminLastSyncKey) != null;
+    if (paired) {
+      return garminSynced ? WearableSourceMode.both : WearableSourceMode.whoop;
+    }
+    if (garminSynced) return WearableSourceMode.garmin;
+    if (prefs.getString(legacyOnboardChoiceKey) != null) {
+      return WearableSourceMode.whoop;
+    }
+    return WearableSourceMode.garmin;
+  }
+
+  /// Test seam: forget the cached load so the next [load] re-reads prefs.
+  @visibleForTesting
+  void debugResetForTest() {
+    _loadFuture = null;
+    _source = WearableSourceMode.garmin;
+    _readinessMode = GarminReadinessMode.openstrap;
+    _sleepScoreMode = GarminSleepScoreMode.openstrap;
+    _syncWindowDays = 14;
+    _autoSyncOnOpen = true;
+    _strictNocturnalOnly = true;
   }
 
   Future<void> setSource(WearableSourceMode mode) async {

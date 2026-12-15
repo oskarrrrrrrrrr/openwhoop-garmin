@@ -121,7 +121,21 @@ When you tap “Read WHOOP screenshot”, the iOS photo picker gives Edge access
 
 **Optional food camera and keyboard dictation on iOS**
 
-When you choose the food camera, the app requests camera access. Apple Vision processes the picture in memory on your iPhone. The app shows possible food names and packaging text for review. It does not save or upload the picture or any unused suggestions. The form can receive your selected text and a portion you confirm. On a plate photo, you can count pieces or mark two areas of the same food and enter the known weight of one portion. Edge estimates the other weight by area only after you confirm comparable thickness and perspective. The image, outlines and reference weight stay in memory. The diary stores the accepted quantity and marks area estimates. When you review amounts written in the text, the app can match foods and units to your own local recipes and foods. You confirm the portions before the app saves them. The app does not infer nutrients from the image. Keyboard dictation follows your keyboard and iOS settings. The app receives the entered text and has no access to the audio.
+When you choose the food camera, the app requests camera access. Apple Vision processes the picture in memory on your iPhone. The app shows possible food names and packaging text for review. It does not save or upload the picture or any unused suggestions. The form can receive your selected text and a portion you confirm. On a plate photo, you can count pieces or mark two areas of the same food and enter the known weight of one portion. Edge estimates the other weight by area only after you confirm comparable thickness and perspective. The image, outlines and reference weight stay in memory. The diary stores the accepted quantity and marks area estimates. When you review amounts written in the text, the app can match foods and units to your own local recipes and foods. You confirm the portions before the app saves them. The app does not infer nutrients from the image. Keyboard dictation in the food form follows your keyboard and iOS settings. There the app receives the entered text and has no access to the audio. The coach's microphone button works differently; see "Coach dictation on iOS" below.
+
+**Coach dictation on iOS**
+
+The coach's microphone button lets you speak a question instead of typing it.
+It is used only when you tap it, and iOS asks for microphone and speech
+recognition permission the first time. While you speak, the app streams the
+audio to Apple's speech recognition, which is not limited to the device, so
+Apple may process your speech on its servers under Apple's own privacy terms.
+The app receives only the transcribed text, which appears in the message field
+for you to edit or send. The app does not record or store the audio and sends
+it nowhere except Apple's recognition, and the transcript goes nowhere until
+you send the message. What happens
+to a sent message is described under "AI Coach" below. The button
+is not offered on Android.
 
 **Barcode lookup for food logging**
 The food log can read a barcode with the camera and fill in the nutrition

@@ -913,16 +913,18 @@ class _CoachScreenState extends State<CoachScreen> {
                           ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                _RoundButton(
-                  icon: listening ? LucideIcons.square : LucideIcons.mic,
-                  semanticLabel: listening
-                      ? l.coachVoiceStop
-                      : l.coachVoiceStart,
-                  filled: listening,
-                  color: listening ? C.red : null,
-                  onTap: _busy ? null : _toggleVoice,
-                ),
+                if (coachVoiceSupported(defaultTargetPlatform)) ...[
+                  const SizedBox(width: 6),
+                  _RoundButton(
+                    icon: listening ? LucideIcons.square : LucideIcons.mic,
+                    semanticLabel: listening
+                        ? l.coachVoiceStop
+                        : l.coachVoiceStart,
+                    filled: listening,
+                    color: listening ? C.red : null,
+                    onTap: _busy ? null : _toggleVoice,
+                  ),
+                ],
                 AnimatedSize(
                   duration: motion(c, Motion.base),
                   curve: Curves.easeOutCubic,

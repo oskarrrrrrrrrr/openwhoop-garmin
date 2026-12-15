@@ -21,6 +21,7 @@ import 'package:openstrap_analytics/garmin.dart';
 import '../data/day_label.dart';
 import '../l10n/app_localizations.dart';
 import '../state/prefs.dart';
+import '../sync/reset_gate.dart';
 
 /// Compact, token-cheap facts for one morning. Every field nullable: absent
 /// input is absent here (never 0).
@@ -110,14 +111,18 @@ class MorningFacts {
       return null;
     }
 
-    final prevDates = dates.where((d) => d.compareTo(day) < 0).toList();
-    final prev = prevDates.isEmpty ? null : prevDates.last;
+    // Yesterday means the calendar day before, not "the last earlier date
+    // with any row": a gap would hand last week's strain over as yesterday's.
+    final prev = day.isEmpty ? null : dayLabelBefore(day, 1);
     return MorningFacts(
       date: day,
       sleepMin: m('tst_min'),
       sleepNeedMin: m('garmin_sleep_need_min'),
       sleepScore: m('garmin_sleep_score'),
-      readiness: m('readiness') ?? m('garmin_training_readiness'),
+      // OpenStrap's own readiness only. Garmin Training Readiness is a
+      // different score on a different scale; serving it as "recovery" while
+      // the ring shows "—" is a substituted metric (AGENTS.md §3.3, §4.10).
+      readiness: m('readiness'),
       rhr: m('rhr'),
       rhrBaseline: base('rhr'),
       rmssd: m('rmssd'),
@@ -287,7 +292,14 @@ class MorningBriefingService {
     final raw = kv.get(kKey);
     if (raw == null) return null;
     try {
-      final b = MorningBriefing.fromJson(jsonDecode(raw));
+      // Same stored text → the SAME object. Home selects the briefing off
+      // AppState on every notify; a fresh decode each time is a new object
+      // with no `==`, so every notify rebuilt Today (review P2-18).
+      final b = raw == _decodedRaw
+          ? _decoded
+          : MorningBriefing.fromJson(jsonDecode(raw));
+      _decodedRaw = raw;
+      _decoded = b;
       if (b == null || b.day != (day ?? todayLabel())) return null;
       if (lang != null && b.lang != briefingLang(lang)) return null;
       return b;
@@ -295,6 +307,9 @@ class MorningBriefingService {
       return null;
     }
   }
+
+  String? _decodedRaw;
+  MorningBriefing? _decoded;
 
   /// Forget the cached briefing (data reset).
   void clear() => kv.set(kKey, '');
@@ -347,6 +362,9 @@ class MorningBriefingService {
 
   Future<MorningBriefing?> _generate(
       String day, MorningFacts facts, String lang, DateTime now) async {
+    // The model call can take [kModelTimeout]. A "delete all data" landing
+    // meanwhile must not get the deleted account's briefing written back.
+    final generation = ResetGate.generation;
     var text = '';
     var source = MorningBriefingSource.rules;
     final c = complete;
@@ -375,6 +393,7 @@ class MorningBriefingService {
       lang: lang,
       attemptedAtMs: now.millisecondsSinceEpoch,
     );
+    if (ResetGate.changedSince(generation)) return null;
     // Never overwrite a final briefing stored meanwhile.
     final cur = cached(day: day, lang: lang);
     if (cur != null && cur.isFinal) return cur;

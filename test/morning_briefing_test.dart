@@ -5,8 +5,10 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openstrap_analytics/garmin.dart';
 import 'package:openstrap_edge/ai/morning_briefing.dart';
 import 'package:openstrap_edge/l10n/app_localizations.dart';
+import 'package:openstrap_edge/sync/reset_gate.dart';
 import 'package:openstrap_edge/ui2/screens/morning_briefing_card.dart';
 
 class _MemKv implements BriefingKv {
@@ -44,8 +46,88 @@ const _facts = MorningFacts(
 
 AppLocalizations _l(String code) => lookupAppLocalizations(Locale(code));
 
+GarminCoachExport _export(List<(String, String, double)> rows) =>
+    GarminCoachExport(
+      metrics: [
+        for (final (date, key, value) in rows)
+          CoachMetricRow(date: date, key: key, value: value),
+      ],
+      series: const [],
+      hypnogram: const [],
+      sessions: const [],
+      baselines: const [],
+    );
+
 void main() {
   final morning = DateTime(2026, 12, 14, 7, 30);
+
+  test('a reset during the model call does not write the old briefing back (review P2-17)',
+      () async {
+    final gate = Completer<String>();
+    final kv = _MemKv();
+    final s = MorningBriefingService(
+        kv: kv, complete: ({required system, required user}) => gate.future);
+    final pending =
+        s.onGarminSync(newData: true, facts: _facts, lang: 'de', now: morning);
+    await Future<void>.delayed(Duration.zero);
+    ResetGate.enter();
+    s.clear();
+    ResetGate.leave();
+    gate.complete('Text of the deleted account.');
+    expect(await pending, isNull);
+    expect(s.cached(day: '2026-12-14', lang: 'de'), isNull);
+    expect(kv.m[MorningBriefingService.kKey], isEmpty);
+  });
+
+  test('the slot serves the same cached object while the cache is unchanged (review P2-18)',
+      () async {
+    final kv = _MemKv();
+    final writer = MorningBriefingService(
+        kv: kv, complete: ({required system, required user}) async => 'Text.');
+    await writer.onGarminSync(
+        newData: true, facts: _facts, lang: 'de', now: morning);
+    // A fresh slot (new session): nothing in memory, only the cache.
+    final slot = MorningBriefingSlot(MorningBriefingService(kv: kv));
+    final a = slot.current(lang: 'de', now: morning);
+    final b = slot.current(lang: 'de', now: morning);
+    expect(a, isNotNull);
+    expect(identical(a, b), isTrue);
+    kv.set(MorningBriefingService.kKey, '');
+    expect(slot.current(lang: 'de', now: morning), isNull);
+  });
+
+  group('fromCoachExport never substitutes a metric (review P1-2, P2-19)', () {
+    test('Garmin Training Readiness is not served as OpenStrap readiness', () {
+      final f = MorningFacts.fromCoachExport(_export([
+        ('2026-12-14', 'garmin_training_readiness', 78),
+        ('2026-12-14', 'tst_min', 420),
+      ]));
+      expect(f.readiness, isNull);
+      expect(jsonDecode(f.toPromptJson()), isNot(contains('readiness')));
+    });
+
+    test('own readiness still comes through', () {
+      final f = MorningFacts.fromCoachExport(_export([
+        ('2026-12-14', 'readiness', 64),
+        ('2026-12-14', 'garmin_training_readiness', 78),
+      ]));
+      expect(f.readiness, 64);
+    });
+
+    test('strain_yesterday is the calendar day before, never an older day', () {
+      final gap = MorningFacts.fromCoachExport(_export([
+        ('2026-12-10', 'strain', 15.2),
+        ('2026-12-14', 'tst_min', 420),
+      ]));
+      expect(gap.strainYesterday, isNull);
+      final yesterday = MorningFacts.fromCoachExport(_export([
+        ('2026-12-10', 'strain', 15.2),
+        ('2026-12-13', 'strain', 9.4),
+        ('2026-12-14', 'tst_min', 420),
+      ]));
+      expect(yesterday.strainYesterday, 9.4);
+    });
+  });
 
   MorningBriefingService svc(_FakeCoach coach,
           {_MemKv? kv, Future<bool> Function()? allowed}) =>
