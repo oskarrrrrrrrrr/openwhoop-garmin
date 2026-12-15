@@ -193,7 +193,7 @@ Funde dabei:
 - **Welle 4:**
   - PS-17 (Body-Battery- und Stress-Tageskurve): erledigt. Analytics parst `dailyStress` und dünnt auf 15 Minuten aus. Die App holt die Kurve für heute und gestern und zeichnet sie in der Body-Battery-Karte, mit Stress-Spur und VoiceOver-Text.
   - PS-18 (fehlende Nächte gezielt nachladen): erledigt. Pro Sync werden höchstens 3 Tage ohne Nachtwerte nachgeladen, mit Wartezeit. Die UI zeigt „Nacht noch nicht bei Garmin“ statt leer.
-  - Beide sind unabhängig reviewt; alle Befunde sind behoben. Neu im Backlog: PS-19 (Bestand: Hintergrund-Abruf läuft nach dem Timeout weiter).
+  - Beide sind unabhängig reviewt; alle Befunde sind behoben. PS-19 (Bestand: Hintergrund-Abruf lief nach dem Timeout weiter) ist ebenfalls behoben.
 - **Gepusht:** nur `feat/garmin-overnight`, `main` unberührt.
   - analytics bis `f780b68`.
   - App bis `da4afbe` (danach nur Doku). Die App pinnt `oskarrrrrrrrrr/analytics-garmin @ f780b68`, `kAlgoVersion` 142. Der Lock löst den Git-Pin auf, nicht mehr den lokalen Pfad.
