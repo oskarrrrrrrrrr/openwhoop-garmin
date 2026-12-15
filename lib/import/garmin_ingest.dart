@@ -1494,11 +1494,22 @@ class GarminIngest {
       // Use recorded workout energy only, never infer load from missing days.
       final kcal = yesterday?.workouts.map((w) => w.garminCaloriesKcal)
           .whereType<double>().where((v) => v.isFinite && v > 0).toList();
+      // A rest day is a known load of 0 (the engine compares a session with
+      // the training days and needs the rest days as history): yesterday is
+      // in the history, the watch was worn and no workout was recorded. A
+      // missing day, a day without daytime data or workouts without energy
+      // stay null (unknown).
+      final restDay = yesterday != null &&
+          yesterday.workouts.isEmpty &&
+          hasDaytimeData(yesterday);
+      final double? priorLoad = kcal != null && kcal.isNotEmpty
+          ? kcal.reduce((a, b) => a + b)
+          : (restDay ? 0.0 : null);
       return KoerperNight.fromGarminDay(d,
         markedSick: current.contains('sick'),
         alcohol: previous.contains('alcohol'),
         vaccination: previous.contains('vaccination') || current.contains('vaccination'),
-        priorDayTrainingLoad: kcal == null || kcal.isEmpty ? null : kcal.reduce((a,b) => a+b),
+        priorDayTrainingLoad: priorLoad,
         timeZoneChange: offset != null && before != null && (offset-before).abs() >= 120,
         lateBedtime: hour != null && hour >= 2 && hour < 6,
       );
