@@ -3099,9 +3099,15 @@ List<Widget> calendarPageSlivers(List<Widget> children, EdgeInsets inset, {Widge
   // Home gives the week its own scroll extent. Keep it mounted so a new
   // pull at offset zero still reaches the same calendar and selected week.
   final scrollAway = header?.scrollAway ?? false;
-  final calendar = header == null ? null : Padding(
-    padding: EdgeInsets.only(left: inset.left, right: inset.right),
-    child: header,
+  // Horizontal safe area (landscape notch) on top of the page edge. A page
+  // already inside a `SafeArea` has no inset left, so this adds nothing there.
+  final calendar = header == null ? null : SafeArea(
+    top: false,
+    bottom: false,
+    child: Padding(
+      padding: EdgeInsets.only(left: inset.left, right: inset.right),
+      child: header,
+    ),
   );
   return [
     if (calendar != null && !scrollAway || heading != null)
@@ -3125,10 +3131,14 @@ List<Widget> calendarPageSlivers(List<Widget> children, EdgeInsets inset, {Widge
         );
       }),
     if (scrollAway) SliverToBoxAdapter(child: calendar),
-    SliverPadding(
-      padding: inset,
-      sliver: SliverList.list(children: header == null
-          ? children : [for (final child in children) if (child != header) child]),
+    SliverSafeArea(
+      top: false,
+      bottom: false,
+      sliver: SliverPadding(
+        padding: inset,
+        sliver: SliverList.list(children: header == null
+            ? children : [for (final child in children) if (child != header) child]),
+      ),
     ),
   ];
 }
@@ -3155,8 +3165,9 @@ class _RootTitle extends SliverPersistentHeaderDelegate {
   Widget _row(BuildContext context, double t) {
     final p = P.of(context);
     final compact = Motion.enabled(context) ? t : t < .5 ? 0.0 : 1.0;
+    final edge = pageEdge(context);
     return Padding(
-      padding: EdgeInsets.only(top: safeTop, left: S.x5, right: S.x5),
+      padding: EdgeInsets.only(top: safeTop, left: edge.left, right: edge.right),
       child: MediaQuery.withClampedTextScaling(
         maxScaleFactor: 1.25,
         child: Stack(fit: StackFit.expand, children: [
@@ -3210,7 +3221,7 @@ Widget healthPage(BuildContext context, String title, {required Widget trailing,
     MediaQuery.viewPaddingOf(context).bottom + 92,
   );
   // Apple HIG iOS 26 standard 16 pt horizontal screen margins.
-  final inset = EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, bottomClearance);
+  final inset = EdgeInsets.fromLTRB(S.edge, S.x2, S.edge, bottomClearance);
   final pinned = _hasCalendar(children);
   if (Theme.of(context).platform == TargetPlatform.iOS) {
     const physics = BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics());
@@ -3230,7 +3241,7 @@ Widget healthPage(BuildContext context, String title, {required Widget trailing,
     final page = SafeArea(bottom: false, child: CustomScrollView(
       physics: calendarPhysics,
       slivers: calendarPageSlivers(children, inset,
-        heading: Padding(padding: const EdgeInsets.symmetric(horizontal: S.x4),
+        heading: Padding(padding: const EdgeInsets.symmetric(horizontal: S.edge),
           child: ScreenTitle(title, trailing: trailing))),
     ));
     return frame(onRefresh == null ? page : RefreshIndicator(onRefresh: onRefresh, child: page));
@@ -3319,6 +3330,53 @@ class Pill extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// A small tappable chip: the one shape for "jump back" actions such as
+/// "Back to today". The capsule is only as wide as its label, but the touch
+/// target is at least [S.tap] in both directions (`Pressable`), and it sits on
+/// the content edge — never indented like a bare `TextButton`.
+class JumpChip extends StatelessWidget {
+  final String text;
+  final IconData icon;
+  final VoidCallback onTap;
+  final String? semanticLabel;
+  const JumpChip(this.text, {super.key, required this.icon, required this.onTap,
+      this.semanticLabel});
+
+  @override
+  Widget build(BuildContext c) {
+    final p = P.of(c);
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: Pressable(
+        semanticLabel: semanticLabel ?? text,
+        onTap: onTap,
+        child: ExcludeSemantics(
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 32),
+            padding: const EdgeInsets.symmetric(horizontal: S.x3, vertical: 6),
+            decoration: BoxDecoration(
+              color: p.card2,
+              borderRadius: R.rPill,
+              border: Border.all(color: p.cardEdge),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                HealthIcon(icon, size: 14, color: p.ink),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(text,
+                      style: F.subhead.copyWith(color: p.ink, fontWeight: FontWeight.w600)),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -4647,7 +4705,7 @@ Widget appleSubPage(
       textDirection: Directionality.of(c),
       maxLines: 1,
       textScaler: MediaQuery.textScalerOf(c),
-    )..layout(maxWidth: MediaQuery.sizeOf(c).width - 2 * S.x5);
+    )..layout(maxWidth: MediaQuery.sizeOf(c).width - pageEdge(c).horizontal);
     final wrap = measure.didExceedMaxLines;
     measure.dispose();
     final heading = _RootTitle(title, trailing ?? const SizedBox.shrink(),
@@ -4670,8 +4728,14 @@ Widget appleSubPage(
               color: context.dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>()?.isScrolledUnder == true
                   ? p.bg : Colors.transparent,
             )),
-            leading: back,
-            actions: trailing == null ? null : [trailing, const SizedBox(width: S.x3)],
+            // The default 56-pt leading slot centres a 44-pt button 6 pt
+            // from the screen edge. Put it on the page edge instead.
+            leadingWidth: S.edge + S.tap,
+            leading: Padding(
+              padding: const EdgeInsetsDirectional.only(start: S.edge),
+              child: Align(alignment: AlignmentDirectional.centerStart, child: back),
+            ),
+            actions: trailing == null ? null : [trailing, const SizedBox(width: S.edge)],
           )
         else if (!pinned)
           CupertinoPageScaffoldBackgroundColor(
@@ -4700,7 +4764,7 @@ Widget appleSubPage(
                 child: Text(sub, style: F.cap.copyWith(color: p.ink2)),
               ),
             ...body,
-          ], EdgeInsets.fromLTRB(S.x4, S.x2, S.x4, bottom),
+          ], EdgeInsets.fromLTRB(S.edge, S.x2, S.edge, bottom),
           heading: pinned ? heading.calendarTitle(c, headingKey) : null),
       ],
     );
@@ -4716,16 +4780,13 @@ Widget appleSubPage(
             )),
     );
   }
-  final nav = Padding(
-          padding: const EdgeInsets.symmetric(horizontal: S.x4),
-          child: NavBar(
-            title,
-            sub: sub,
-            allowTitleWrap: allowTitleWrap,
-            trailing: trailing,
-            onBack: pop,
-          ),
-        );
+  final nav = NavBar(
+    title,
+    sub: sub,
+    allowTitleWrap: allowTitleWrap,
+    trailing: trailing,
+    onBack: pop,
+  );
   return Scaffold(
     backgroundColor: p.bg,
     body: StudioFade.safe(
@@ -4736,10 +4797,10 @@ Widget appleSubPage(
           child: pinned ? CustomScrollView(
             controller: controller,
             physics: calendarPhysics,
-            slivers: calendarPageSlivers(body, const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x12), heading: nav),
+            slivers: calendarPageSlivers(body, const EdgeInsets.fromLTRB(S.edge, 0, S.edge, S.x12), heading: nav),
           ) : ListView(
             controller: controller,
-            padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x12),
+            padding: const EdgeInsets.fromLTRB(S.edge, 0, S.edge, S.x12),
             children: body,
           ),
         ),
@@ -4786,7 +4847,21 @@ Widget toolbarButton(BuildContext context, {required String label, required Stri
   return Pressable(semanticLabel: label, onTap: onTap, child: fallback);
 }
 
+/// The horizontal page edge at [context]: [S.edge] plus whatever horizontal
+/// safe-area inset is still unconsumed there (a landscape notch). Inside a
+/// `SafeArea` the inset is already spent, so this is exactly [S.edge] — the
+/// header and the content below it land on the same line either way.
+EdgeInsets pageEdge(BuildContext context) {
+  final safe = MediaQuery.paddingOf(context);
+  return EdgeInsets.only(left: safe.left + S.edge, right: safe.right + S.edge);
+}
+
 /// The pushed-screen header. Back → title → one optional action.
+///
+/// It brings its own page edge ([pageEdge]), so a caller drops it straight
+/// into a `Column` — wrapping it in another horizontal padding doubles the
+/// margin, and leaving the padding out used to push the back button against
+/// (and on iPhone, past) the screen edge.
 class NavBar extends StatelessWidget {
   final String title;
   final String sub;
@@ -4813,7 +4888,10 @@ class NavBar extends StatelessWidget {
   Widget build(BuildContext c) {
     final p = P.of(c);
     final wrapTitle = allowTitleWrap && bigText(c);
-    return ConstrainedBox(
+    return Padding(
+      key: const ValueKey('nav-bar-edge'),
+      padding: pageEdge(c),
+      child: ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 52),
       child: Row(
         children: [
@@ -4859,6 +4937,7 @@ class NavBar extends StatelessWidget {
             ),
         ],
       ),
+      ),
     );
   }
 }
@@ -4880,19 +4959,24 @@ Widget calendarGestures({
   required Widget child,
   required ValueChanged<bool> expand,
   required ValueChanged<int>? changeMonth,
+  ValueChanged<int>? changeWeek,
 }) {
   // The collapsed week must let an upward drag scroll the enclosing page.
   // Observe a downward pull without winning the vertical gesture arena.
+  // A clearly sideways swipe pages the week when [changeWeek] is given; it is
+  // observed the same way, so it never competes with the page's own scroll.
   if (changeMonth == null) {
     final scroll = Scrollable.maybeOf(context, axis: Axis.vertical);
     Offset? start;
     int? pointer;
+    var atTop = false;
     return Listener(
       key: const ValueKey('studio-calendar'),
       behavior: HitTestBehavior.opaque,
       onPointerDown: (e) {
         final position = scroll?.position;
-        if (position != null && position.pixels > position.minScrollExtent + 1) return;
+        atTop = position == null || position.pixels <= position.minScrollExtent + 1;
+        if (!atTop && changeWeek == null) return;
         pointer = e.pointer;
         start = e.position;
       },
@@ -4901,7 +4985,12 @@ Widget calendarGestures({
         if (start == null || e.pointer != pointer) return;
         final delta = e.position - start!;
         start = null;
-        if (delta.dy >= 42 && delta.dy > delta.dx.abs()) expand(true);
+        if (changeWeek != null && delta.dx.abs() >= 42 &&
+            delta.dx.abs() > 1.5 * delta.dy.abs()) {
+          changeWeek(delta.dx < 0 ? 1 : -1);
+          return;
+        }
+        if (atTop && delta.dy >= 42 && delta.dy > delta.dx.abs()) expand(true);
       },
       child: child,
     );

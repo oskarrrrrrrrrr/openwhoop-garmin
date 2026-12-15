@@ -27,7 +27,7 @@ class _History extends GuideFakeRepo {
 void main() {
   setUpAll(() => r2OpenDb('growth_dashboard_test.db'));
   tearDownAll(LocalDb.close);
-  testWidgets('month selection opens the dated overview and recovery switches back', (t) async {
+  testWidgets('month selection shows the day in place and recovery switches back', (t) async {
     final repo = _History();
     final app = await pumpLiveGuideApp(t, repo: repo, locale: const Locale('en'));
     try {
@@ -41,7 +41,9 @@ void main() {
       }
       await t.tap(previous.hitTestable());
       await settleLiveGuide(t, frames: 20);
-      expect(t.widget<HomeScreen>(find.byType(HomeScreen)).initialDay, repo.prior);
+      // Today itself switches to the picked day; no band page is pushed.
+      expect(find.byType(HomeScreen), findsNothing);
+      expect(t.widget<RingTrio>(find.byType(RingTrio)).d.dayId, repo.prior);
       expect(t.widget<RingTrio>(find.byType(RingTrio)).d.readiness.value, 46);
       final recovery = key('today-ring-recovery');
       await Scrollable.ensureVisible(t.element(recovery), alignment: .5);
@@ -106,6 +108,11 @@ void main() {
       );
       try {
         expect(find.byType(GrowthDashboard), findsOneWidget);
+        // The list builds lazily, and pending detected activities sit above
+        // the plan since they moved onto Today: scroll to it.
+        await t.scrollUntilVisible(find.text('Einheit ansehen'), 200,
+            scrollable: find.byWidgetPredicate((w) =>
+                w is Scrollable && w.axisDirection == AxisDirection.down).first);
         await t.ensureVisible(find.text('Einheit ansehen'));
         await settleLiveGuide(t);
         expect(find.text('Einheit ansehen').hitTestable(), findsOneWidget);

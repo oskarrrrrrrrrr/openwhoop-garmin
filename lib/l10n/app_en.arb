@@ -291,8 +291,8 @@
     }
   },
   "diagnosticsSaveFailed": "Diagnostics are off for this session. Try turning them off again to save the setting.",
-  "diagnosticsKeepOn": "Keep diagnostics on",
-  "diagnosticsTurnOff": "Turn off diagnostics",
+  "diagnosticsKeepOn": "Keep on",
+  "diagnosticsTurnOff": "Turn off",
   "diagnosticsDetails": "To diagnose technical problems, Firebase receives the phone model, OS and app versions, battery levels, band connection status and performance timings.",
   "diagnosticsActive": "Diagnostics are on",
   "coachSkinTempZ": "Skin temperature (standard deviations)",
@@ -16676,6 +16676,10 @@
   "@activityNutritionSub": {
     "description": "Activity tab: subtitle of the Nutrition door."
   },
+  "calendarPreviousWeek": "Previous week",
+  "calendarNextWeek": "Next week",
+  "calendarNoData": "No data",
+  "dayYesterday": "Yesterday",
   "homeBackToToday": "Back to today",
   "@homeBackToToday": {
     "description": "Today tab: button shown after stepping back to an earlier day."

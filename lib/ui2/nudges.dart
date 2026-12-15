@@ -280,31 +280,35 @@ class _TelemetryNoticeState extends State<TelemetryNotice> {
                     'Diagnostics are off for this session. Try turning them off again to save the setting.'),
               ),
             Divider(height: 1, color: p.line),
-            Row(
+            // Side by side while both labels fit on one line each; stacked
+            // and centred as soon as they do not (large Dynamic Type, a long
+            // translation). A label never wraps inside its button.
+            OverflowBar(
+              key: const ValueKey('diagnostics-actions'),
+              alignment: MainAxisAlignment.spaceEvenly,
+              overflowAlignment: OverflowBarAlignment.center,
               children: [
-                Expanded(
-                  child: TextButton(
-                    style: TextButton.styleFrom(minimumSize: const Size(S.tap, S.tap)),
-                    onPressed: _turningOff ? null : _turnOff,
-                    child: _turningOff
-                        ? const SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator.adaptive(strokeWidth: 2))
-                        : Text(l?.diagnosticsTurnOff ?? 'Turn off diagnostics',
-                            textAlign: TextAlign.center,
-                            style: F.body.copyWith(color: p.on(C.red))),
-                  ),
+                TextButton(
+                  key: const ValueKey('diagnostics-turn-off'),
+                  style: TextButton.styleFrom(minimumSize: const Size(S.tap, S.tap)),
+                  onPressed: _turningOff ? null : _turnOff,
+                  child: _turningOff
+                      ? const SizedBox.square(
+                          dimension: 16,
+                          child: CircularProgressIndicator.adaptive(strokeWidth: 2))
+                      : Text(l?.diagnosticsTurnOff ?? 'Turn off',
+                          textAlign: TextAlign.center,
+                          style: F.body.copyWith(color: p.on(C.red))),
                 ),
                 if (!_saveFailed && !_turningOff)
-                  Expanded(
-                    child: TextButton(
-                      style: TextButton.styleFrom(minimumSize: const Size(S.tap, S.tap)),
-                      onPressed: _done,
-                      child: Text(l?.diagnosticsKeepOn ?? 'Keep diagnostics on',
-                          textAlign: TextAlign.center,
-                          style: F.body.copyWith(
-                              color: p.on(C.blue), fontWeight: FontWeight.w600)),
-                    ),
+                  TextButton(
+                    key: const ValueKey('diagnostics-keep-on'),
+                    style: TextButton.styleFrom(minimumSize: const Size(S.tap, S.tap)),
+                    onPressed: _done,
+                    child: Text(l?.diagnosticsKeepOn ?? 'Keep on',
+                        textAlign: TextAlign.center,
+                        style: F.body.copyWith(
+                            color: p.on(C.blue), fontWeight: FontWeight.w600)),
                   ),
               ],
             ),

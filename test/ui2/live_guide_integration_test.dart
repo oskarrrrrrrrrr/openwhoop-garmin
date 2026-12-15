@@ -47,7 +47,7 @@ void main() {
     // why: the other tests assume the fake repository makes the real screens show their guide targets; this one pins it, so a harness gap fails HERE, named.
     final app = await pumpLiveGuideApp(t); final l = _l(t);
     // The band card sits below the rings and today's session plan, past the lazily built part of a 844 pt screen: scroll to it as a user would.
-    await t.scrollUntilVisible(find.text(l.dashWearable), 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
+    await t.scrollUntilVisible(find.text(l.dashWearable).hitTestable(), 200, scrollable: find.byWidgetPredicate((w) => w is Scrollable && w.axisDirection == AxisDirection.down).first);
     await t.tap(find.text(l.dashWearable)); await _reveal(t); expect(find.byType(HomeScreen), findsOneWidget);
     expect(_label(l.homeRingStrain), findsOneWidget); app.navigator.push(MaterialPageRoute<void>(builder: (_) => const HelpScreen()));
     await settleLiveGuide(t); expect(find.byType(HelpScreen), findsOneWidget); expect(find.byKey(HelpScreen.guideRowKey('heart-rate-zones')), findsOneWidget); });

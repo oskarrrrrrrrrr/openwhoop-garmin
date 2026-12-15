@@ -402,13 +402,10 @@ class _LogWorkoutState extends State<LogWorkout> {
       backgroundColor: p.bg,
       body: StudioFade.safe(accent: C.domMove,
         child: Column(children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: S.x4),
-            child: NavBar(title,
+          NavBar(title,
                 sub: retime
                     ? (l?.logWorkoutWindowRescoredSub ?? 'THE WINDOW, RE-SCORED')
                     : (l?.logWorkoutYourOwnTimesSub ?? 'YOUR OWN TIMES')),
-          ),
           Expanded(
             child: ListView(
               padding: const EdgeInsets.fromLTRB(S.x4, 0, S.x4, S.x10),

@@ -408,6 +408,12 @@ class S {
   static const x12 = 48.0;
   static const x16 = 64.0;
 
+  /// The one page margin: every pushed or root page puts its content AND its
+  /// header controls (back button, title row, calendar) on this edge. Add the
+  /// horizontal safe-area inset on top of it where the page is not already
+  /// inside a `SafeArea` (see `pageEdge`).
+  static const edge = x4;
+
   /// The minimum comfortable target, enforced inside `Pressable`. Apple HIG
   /// and WCAG 2.5.5 both land here.
   static const tap = 44.0;

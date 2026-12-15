@@ -505,10 +505,13 @@ class _NapProposalEditorState extends State<NapProposalEditor> {
     return Scaffold(
       backgroundColor: P.of(c).bg,
       body: StudioFade.safe(accent: C.domMove,
-        child: ListView(
+        child: Column(children: [
+          // NavBar brings its own page edge; inside the padded list it
+          // would sit 16 pt further in than every other screen's.
+          NavBar(l?.activityEditNap ?? 'Edit nap', allowTitleWrap: true),
+          Expanded(child: ListView(
           padding: pad,
           children: [
-            NavBar(l?.activityEditNap ?? 'Edit nap', allowTitleWrap: true),
             ActionCard(
               l?.activityStart ?? 'Start',
               label(_start),
@@ -544,7 +547,8 @@ class _NapProposalEditorState extends State<NapProposalEditor> {
                   : null,
             ),
           ],
-        ),
+        )),
+        ]),
       ),
     );
   }

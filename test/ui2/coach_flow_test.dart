@@ -30,6 +30,7 @@ import '../support/guide_r2_scenes.dart' show r2OpenDb, r2Guide;
 import '../support/live_guide_harness.dart';
 import '../support/skeleton_fixture.dart' show skLoadAppFonts;
 import '../support/shown_text.dart';
+import '../support/wearable_source.dart';
 
 class _DocumentsProvider extends PathProviderPlatform {
   _DocumentsProvider(this.root);
@@ -154,6 +155,10 @@ Future<void> _dispose(WidgetTester t, LiveGuideApp app) async {
 }
 
 void main() {
+  // These flows walk the band overview (its coach chip, help footer and
+  // briefing door), which only WHOOP mode keeps: in Garmin mode Today's week
+  // strip replaces that page.
+  setUpAll(pinWhoopSource);
   setUpAll(() async {
     await loadFonts();
     await skLoadAppFonts();
