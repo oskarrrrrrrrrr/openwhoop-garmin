@@ -1,8 +1,9 @@
-// Native dictation for the coach composer: Apple's Speech framework on iOS,
-// Android's recognizer elsewhere. Recognition is not forced on-device, so the
-// platform may send the audio to Apple (or Google) for transcription — the
-// permission texts in ios/Runner/*.lproj/InfoPlist.strings say so. This app
-// records and stores nothing; partial transcripts stream into the field.
+// Native dictation for the coach composer: Apple's Speech framework, iOS only
+// (see [coachVoiceSupported]). Recognition is not forced on-device, so Apple
+// may process the audio on its servers — the permission texts in
+// ios/Runner/*.lproj/InfoPlist.strings and PRIVACY.md ("Coach dictation on
+// iOS") say so. This app records and stores nothing; partial transcripts
+// stream into the field.
 //
 // Lives outside lib/ui2 because it is a service, not a widget: its timeouts
 // are recognition limits, not animation durations.
@@ -12,6 +13,14 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:speech_to_text/speech_recognition_result.dart';
 import 'package:speech_to_text/speech_to_text.dart';
+
+/// Whether the coach offers dictation on [platform]. iOS only: the Android
+/// manifest removes RECORD_AUDIO (`tools:node="remove"`, the F-Droid camera
+/// plugin's unwanted permission), so the recognizer can never start there and
+/// a mic button would only ever end in an error snackbar. PRIVACY.md's
+/// "Coach dictation" paragraph describes the iOS behaviour.
+bool coachVoiceSupported(TargetPlatform platform) =>
+    platform == TargetPlatform.iOS;
 
 class CoachVoice extends ChangeNotifier {
   CoachVoice({SpeechToText? speech}) : _speech = speech ?? SpeechToText();
