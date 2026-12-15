@@ -2013,7 +2013,10 @@ import 'vendor_sleep.dart';
 // 143 → 144 (analytics-garmin @ c79b3c6): Körper-Check, a strong signal
 // alone gives yellow from z 4.5 (loneStrongZ) instead of z 3.5; the app now
 // passes a rest day as training load 0 (the training-load confounder fires).
-const int kAlgoVersion = 144;
+// 144 → 145 (analytics-garmin @ 9a290f8, Tom-Sync): Garmin daily strain
+// banks daily load, so quiet minutes before a walk no longer cancel it (live
+// and batch). WHOOP output is unchanged (the option defaults to off).
+const int kAlgoVersion = 145;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -2217,7 +2220,8 @@ const int kAlgoVersion = 144;
 // v142 (that version has not shipped).
 // REPIN @ b783741: review fixes (GDPR parser, coach export, Körper-Check), v143.
 // REPIN @ c79b3c6: Körper-Check loneStrongZ 4.5 (validation pass 2), v144.
-const String kAnalyticsPin = 'c79b3c6a1d53bc7cf017969a72ce3574c22032eb';
+// REPIN @ 9a290f8: Tom-Sync daily-load banking for Garmin strain, v145.
+const String kAnalyticsPin = '9a290f8e529c3aeedbed68bc3c1c59e6ff21829e';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both
