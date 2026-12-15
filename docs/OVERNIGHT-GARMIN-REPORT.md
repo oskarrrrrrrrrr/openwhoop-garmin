@@ -213,7 +213,7 @@ Funde dabei:
    - „Heute“ in der Reihenfolge Körper-Check, Briefing, Garmin-Karten;
    - Dock, Trends, Workout-Detail, Schlafregelmäßigkeit, Fitness-Alter;
    - Coach-Modell auf `gpt-6.2-sol`.
-2. **Erster Start nach dem Update:** Datenbank und Garmin-Cache ziehen einmalig um. Vorher ein aktuelles Auto-Backup in „Dateien“ prüfen. Danach kurz nachsehen, ob Verlauf und Chats da sind (Coach einmal öffnen).
+2. ~~**Erster Start nach dem Update:** Vorher ein aktuelles Backup sichern.~~ ✅ **erledigt am 15.12.:** Ein In-App-Backup gab es nicht. Datenbank (mit `-wal`/`-shm`), Garmin-Cache und Coach-Dateien sind per `devicectl` auf den Mac kopiert, nur lokal und nicht im Repo; `integrity_check` ok. Beim ersten Start ziehen Datenbank und Garmin-Cache einmalig um. Danach kurz nachsehen, ob Verlauf und Chats da sind (Coach einmal öffnen).
 3. **PS-06:** Für die gelben Nächte aus dem lokalen Rückblick (Daten nur im Chat, nicht im Repo) sagen, ob du krank warst. Erst dann lässt sich die Trefferquote auf deinen Daten messen.
 4. **Live-Prüfung mit echtem Garmin-Konto:**
    - PS-10: Feedback-Chips auf der Körper-Check-Seite;

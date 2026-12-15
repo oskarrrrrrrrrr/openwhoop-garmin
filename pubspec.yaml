@@ -763,9 +763,9 @@ flutter_launcher_icons:
   ios: true
   image_path: "assets/images/icon.png"
   remove_alpha_ios: true
-  # The icon's own plate, so the ring the mask leaves around the artwork is the
-  # same colour as the artwork's edge rather than the old cream.
-  adaptive_icon_background: "#020D1C"
+  # BetterGarmin (15.12.): light gradient plate (#FFFFFF → #ECEEF5) behind the
+  # ring; the foreground is the motif scaled to 76 % so round masks keep it.
+  adaptive_icon_background: "assets/launcher/icon_adaptive_background.png"
   adaptive_icon_foreground: "assets/launcher/icon_adaptive.png"
 
 flutter:
