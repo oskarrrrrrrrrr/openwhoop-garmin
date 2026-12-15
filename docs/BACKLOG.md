@@ -41,6 +41,8 @@ Einzige Aufgabenliste für die Arbeit auf `feat/garmin-overnight`. GitHub-Issues
 | PS-14 | Coach-Leiste „Frag deinen Coach“ (Design, Astra) | P3 | S | PS-04 | teilweise | Coach-Eingabe angeglichen; Astra-Design und iPhone-Vorher/Nachher offen | App: d0674b7 |
 | PS-15 | Datenschutz: Garmin-Tagescache raus aus „Dokumente“, Reset wartet auf laufenden Sync | P1 | S | PS-01 | erledigt | DB, Garmin-Cache, Coach-Chats, Logs nach Application Support mit Migration; Reset stoppt Garmin-Arbeit vor dem Gate; späte Token-Speicherung verweigert | App: b13f639, d24f5b0, 4a257d9 |
 | PS-16 | MCP-Server für Gesundheitsdaten (lokal, optional Oracle) | P3 | M | PS-01, PS-03 | erledigt | analytics `ps/mcp-server` gemergt; Körper-Check-Engine standardmäßig aktiv, Aktivitätsnamen nie im Cache | analytics: 913bc83, 3dab657 |
+| PS-17 | Body-Battery- und Stress-Tageskurve auf „Heute“ | P1 | M | PS-01, PS-05 | in Arbeit | analytics `ps/garmin-tageskurven` (Parser, Downsampling); App-Abruf und Kurve folgen | – |
+| PS-18 | Schlaf-Lücken schließen: fehlende Nächte gezielt nachladen, ehrliche Anzeige | P0 | M | PS-01 | offen | – | – |
 
 ## Bahnen für parallele Subagenten
 
@@ -297,3 +299,27 @@ Kriterien:
 2. Wird „Alles zurücksetzen“ während eines Garmin-Syncs gedrückt, wartet der Reset auf das Ende des Syncs oder bricht ihn ab. Danach bleibt keine Cache- oder Auswertungsdatei zurück.
 3. Test für Umzug und Reset während eines Syncs.
 4. Gefunden im Review von PS-08: Auch die SQLite-Datenbank liegt unter iOS in „Dokumente“ (`getDatabasesPath()` von sqflite) und ist damit über die Dateien-App sichtbar. Prüfen, ob `UIFileSharingEnabled` nötig ist. Wenn nicht, abschalten. Sonst die Datenbank nach „Library“ verschieben, mit Migration.
+
+## Welle 4 (geplant 2026-12-15 nachts)
+
+### PS-17 · Body-Battery- und Stress-Tageskurve
+Prio P1 · Aufwand M · Abhängig von: PS-01, PS-05 · Status: in Arbeit
+
+Garmin liefert über `dailyStress` Body Battery und Stress im 3-Minuten-Raster. Heute zeigt die App nur Tageswerte.
+
+Kriterien:
+1. analytics parst `stressValuesArray` und `bodyBatteryValuesArray` über die Deskriptoren (Rückfall: Position), verwirft Messlücken (-1, -2) als Lücken und dünnt deterministisch auf etwa 15 Minuten aus.
+2. Die App ruft `dailyStress` nur für heute und gestern ab (wenige Zusatz-Requests), speichert die Kurve im Tagescache und zeichnet sie in der Body-Battery-Karte (Lücken sichtbar, Tokens, VoiceOver-Zusammenfassung).
+3. Tests für Parser, Ausdünnung, Cache-Rundlauf und Karte. Live-Abgleich mit echtem Konto: Oskar.
+
+### PS-18 · Schlaf-Lücken schließen
+Prio P0 · Aufwand M · Abhängig von: PS-01 · Status: offen
+
+Im eigenen Rückblick (PS-06) fehlen in einem Teil der Nächte alle Nachtwerte (HRV, Atmung, Schlafscore), obwohl Tagesdaten derselben Tage da sind. Die Uhr war also getragen. Vermutlich war die Nacht beim Abruf noch nicht bei Garmin, und der inkrementelle Sync lädt einen gecachten Tag nicht erneut.
+
+Kriterien:
+1. Jeder Sync erkennt gecachte Tage der letzten 30 Tage mit Tagesdaten, aber ohne Nachtwerte, und lädt für höchstens wenige solcher Tage pro Sync gezielt Schlaf, HRV und Atmung nach (rate-limit-schonend, älteste zuletzt).
+2. Kommt auch beim Nachladen nichts, merkt sich die App das pro Tag mit Zeitstempel und versucht es erst nach einer Wartezeit erneut. Die UI sagt „Nacht bei Garmin noch nicht da“ bzw. „Keine Nachtdaten von Garmin“ statt still leer zu bleiben.
+3. Nachgeladene Nächte laufen durch dieselbe Auswertung (Körper-Check, Erholung, Rollups) wie frische.
+4. Tests mit synthetischen Tagen: Lücke wird erkannt, Nachladen begrenzt, Erfolg füllt die Nacht, Misserfolg setzt die Wartezeit.
+
