@@ -31,12 +31,12 @@ class _CheckpointPaths extends PathProviderPlatform {
   Future<String?> getTemporaryPath() async => root;
 }
 
-Map<String, Object?> _legacyRsa(Map<String, Object?> row, {required bool bins}) {
+Map<String, Object?> _legacyRsa(Map<String, Object?> row, {required bool bins, int version = 2}) {
   final bytes = row['state'] as List<int>;
   final payload = jsonDecode(utf8.decode(bytes.sublist(32))) as Map;
   final night = payload['night'] as Map;
   final state = bins ? (night['rsa_bins'] as Map)['open'] as Map : night['rsa'] as Map;
-  state['version'] = 2;
+  state['version'] = version;
   final body = utf8.encode(jsonEncode(payload));
   return {'state': Uint8List.fromList([...sha256.convert(body).bytes, ...body])};
 }
@@ -268,7 +268,7 @@ void main() {
     final payload = (jsonDecode(utf8.decode(state.sublist(32))) as Map)
         .cast<String, Object?>();
     expect(payload['v'], nightCheckpointFormat,
-        reason: 'RSA v3 and closed-bin states require the new format');
+        reason: 'RSA v4 and closed-bin states require the new format');
     expect(payload['night'], isNotNull, reason: 'fixture supplies a settled RR night');
     expect(payload['cardio'], isNotNull);
     // Inspect the actual worker-emitted inner checkpoint. In #99 capped
@@ -277,7 +277,10 @@ void main() {
     final tag = night['tag'] as Map;
     final corrector = (night['corrector'] as Map).cast<String, dynamic>();
     expect(corrector['version'], 2);
-    expect((night['rsa'] as Map)['version'], 3);
+    // v4 since the analytics pin carries 3b5a14e ("resp rate: stop withholding
+    // every low-heart-rate night"): RsaRespStream adds the alias-ambiguity
+    // outcome and refuses v3 (resp_rate.dart, RsaRespStream.fromJson).
+    expect((night['rsa'] as Map)['version'], 4);
     expect((night['rsa_bins'] as Map)['v'], 2);
     expect(corrector['type'], 'RrCorrector');
     expect(corrector['maxArtifactRun'], 32);
@@ -340,6 +343,8 @@ void main() {
     'old format': (_) => {'fmt': 1},
     'future format': (_) => {'fmt': 999},
     'legacy RSA v2': (row) => _legacyRsa(row, bins: false),
+    // A v3 RSA state checkpointed before the repin to the v4 stream.
+    'legacy RSA v3': (row) => _legacyRsa(row, bins: false, version: 3),
     'legacy RSA-bin v2': (row) => _legacyRsa(row, bins: true),
     'old algorithm': (_) => {'algo_version': kAlgoVersion - 1},
     'foreign context': (_) => {'ctx_sig': 'foreign-owner-profile-and-window'},
