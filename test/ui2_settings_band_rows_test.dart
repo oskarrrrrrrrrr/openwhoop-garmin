@@ -1,11 +1,15 @@
 // A wearable-only install has no band: the band's own rows (its alarm, the
 // zone-alert buzz, double-tap, step calibration) would open screens that can
 // only say "the band is not connected". With a band they show as before.
+// "The band" is a settings group title, drawn upper-cased by Section and
+// spoken as written, so the rows are found drawn or spoken (findShown).
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:openstrap_edge/ui2/profile/settings.dart';
 import 'package:openstrap_edge/ui2/ui2.dart';
+
+import 'support/shown_text.dart';
 
 Future<void> _pump(WidgetTester t, {required bool hasBand}) async {
   // Tall enough that the lazy list builds every group.
@@ -24,14 +28,14 @@ void main() {
   testWidgets('no band: none of the band-only rows', (t) async {
     await _pump(t, hasBand: false);
     for (final row in ['The band', 'Alarm', 'HR zone alert', 'Double-tap', 'Step calibration']) {
-      expect(find.text(row, skipOffstage: false), findsNothing, reason: row);
+      expect(findShown(row, skipOffstage: false), findsNothing, reason: row);
     }
   });
 
   testWidgets('a band: the band rows are there', (t) async {
     await _pump(t, hasBand: true);
     for (final row in ['The band', 'Alarm', 'HR zone alert', 'Double-tap', 'Step calibration']) {
-      expect(find.text(row, skipOffstage: false), findsOneWidget, reason: row);
+      expect(findShown(row, skipOffstage: false), findsOneWidget, reason: row);
     }
   });
 }
