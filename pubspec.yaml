@@ -555,7 +555,7 @@ dependencies:
       # @ c79b3c6: Körper-Check loneStrongZ 4.5, so kAlgoVersion 144.
       # @ 9a290f8: Garmin daily-load banking (Tom-Sync), so kAlgoVersion 145.
       # @ 8e414d9: review L1/L4/L5, rsaRespRate coupling guard, kAlgoVersion 146.
-      ref: 8e414d9055198ce3af38d6380f792dc227f69ab3
+      ref: 3d04a9af464f7edb3a7cd0d956738fa0ae32366b
 
   # BLE — flutter_blue_plus is the maintained cross-platform GATT client.
   flutter_blue_plus: ^1.36.8

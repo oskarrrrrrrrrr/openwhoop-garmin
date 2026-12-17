@@ -36,6 +36,7 @@ import 'stress_backfill.dart' show backfillStressScale;
 import 'readiness_calibration_backfill.dart'
     show backfillReadinessCalibration, seedRecentReadinessZ;
 
+import 'package:collection/collection.dart' show lowerBound;
 import 'package:crypto/crypto.dart' show sha1;
 import 'package:sqflite/sqflite.dart' show ConflictAlgorithm;
 import 'package:flutter/foundation.dart';
@@ -2019,7 +2020,11 @@ import 'vendor_sleep.dart';
 // 145 → 146 (analytics-garmin @ 8e414d9): review L1/L4/L5 (host-independent
 // local times, SRI evenings without a next night, nocturnal-only SpO2) and
 // rsaRespRate withholding aliases under coupled breathing (night.rhythm 4).
-const int kAlgoVersion = 146;
+// 146 → 147 (analytics-garmin @ 3d04a9a, Tom-Sync): exclusive sleep ends for
+// prepared/candidate nights, later motion-led nights superseding overlapping
+// provisional HR-only dips when intact history exists, gap-bounded HR-led sleep
+// smoothing, and minuteKeys daily pulse-rise banking in load_trimp.
+const int kAlgoVersion = 147;
 /// The sibling SHAs this version was derived against, asserted against
 /// pubspec.yaml in test/db_serve_version_and_reads_test.dart.
 ///
@@ -2225,7 +2230,7 @@ const int kAlgoVersion = 146;
 // REPIN @ c79b3c6: Körper-Check loneStrongZ 4.5 (validation pass 2), v144.
 // REPIN @ 9a290f8: Tom-Sync daily-load banking for Garmin strain, v145.
 // REPIN @ 8e414d9: review L1/L4/L5, rsaRespRate coupling guard, v146.
-const String kAnalyticsPin = '8e414d9055198ce3af38d6380f792dc227f69ab3';
+const String kAnalyticsPin = '3d04a9af464f7edb3a7cd0d956738fa0ae32366b';
 // Repinned to analytics main's tip, which carries BOTH PR #72 (hrv_freq
 // Welch gap guard) and PR #73 (overreachingConjunction rhr quantum guard) —
 // the two independent kAlgoVersion bumps above (93 and 94). Verified both
@@ -5440,10 +5445,11 @@ class DerivationEngine {
           // HR rows from the evening before were pruned.
           final sourceGone = _deviceStaged(prev) &&
               (prev.deviceId == null || prev.deviceId != candidate.deviceId);
-          if (!sourceGone && keepsBankedNight(prev, candidate)) {
+          if (!sourceGone &&
+              keepsBankedNight(prev, candidate, searchSeconds: searchSub.tsSec)) {
             _log('derive $dayId: kept the banked night '
                 '(${_tstSec(prev)} s) over this pass\'s '
-                '${_tstSec(candidate)} s — less substrate, not a shorter night');
+                '${_tstSec(candidate)} s');
             return prev;
           }
         } catch (_) {
@@ -7062,10 +7068,11 @@ class DerivationEngine {
         : (win.onsetMs != null
               ? (win.onsetMs! / 1000).round()
               : (sleepSub.firstTs ?? 0));
+    // Window ends are exclusive. Only the last raw sample is inclusive.
     final offsetSec = win == null
         ? 0
         : (win.offsetMs != null
-              ? (win.offsetMs! / 1000).round() + 1
+              ? (win.offsetMs! / 1000).round()
               : ((sleepSub.lastTs ?? -1) + 1));
     final nextWin = next?.sleep.window;
     final tonight = tonightSleep(
@@ -8558,8 +8565,35 @@ class DerivationEngine {
   @visibleForTesting
   static bool keepsBankedNight(
     SleepSessionCandidate prev,
-    SleepSessionCandidate next,
-  ) {
+    SleepSessionCandidate next, {
+    List<int> searchSeconds = const [],
+  }) {
+    // A provisional HR dip can start hours before the real night and end
+    // mid-sleep. Once motion resolves a later overlapping night, comparing
+    // TST alone would lock in the longer guess. Never infer this correction
+    // across devices, disjoint sessions or a pruned recording (#242).
+    if (!_deviceStaged(prev) &&
+        !_deviceStaged(next) &&
+        prev.dayId == next.dayId &&
+        (_tstSec(prev) ?? 0) > 0 &&
+        (_tstSec(next) ?? 0) > 0) {
+      bool laterNight(
+              SleepSessionCandidate guess, SleepSessionCandidate night) =>
+          guess.sleepSource == 'auto_fallback' &&
+          night.sleepSource == 'auto' &&
+          guess.sleepOnsetSec < night.sleepOnsetSec &&
+          night.sleepOnsetSec < guess.sleepOffsetSec &&
+          guess.sleepOffsetSec < night.sleepOffsetSec;
+      // A repeated drain must not restore the earlier guess.
+      if (laterNight(next, prev)) return true;
+      if (laterNight(prev, next)) {
+        // Sorted, unique one-Hz timestamps. Require every second of the
+        // earlier window, not just two samples straddling a recording gap.
+        final count = lowerBound(searchSeconds, prev.sleepOffsetSec) -
+            lowerBound(searchSeconds, prev.sleepOnsetSec);
+        if (count == prev.sleepOffsetSec - prev.sleepOnsetSec) return false;
+      }
+    }
     final vendorWins = next.sleepSource == 'vendor_staged' &&
         prev.sleepSource != 'vendor_staged' &&
         vendorEdgesAgree(next.sleepOnsetSec, next.sleepOffsetSec,

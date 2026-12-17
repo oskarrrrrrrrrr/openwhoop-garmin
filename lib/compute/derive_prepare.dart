@@ -478,10 +478,11 @@ PreparedDerivationPayload prepareDerivationPayload(
         : (win.onsetMs != null
               ? (win.onsetMs! / 1000).round()
               : (sleepSub.firstTs ?? 0));
+    // Window ends are exclusive. Only the last raw sample is inclusive.
     final offsetSec = win == null
         ? 0
         : (win.offsetMs != null
-              ? (win.offsetMs! / 1000).round() + 1
+              ? (win.offsetMs! / 1000).round()
               : ((sleepSub.lastTs ?? -1) + 1));
     days.add(
       PreparedDerivationDay(
@@ -536,7 +537,7 @@ SleepSessionCandidate prepareSleepSessionCandidate(
             sleepJson: seg.toJson(),
             hypnoStages: List<String>.from(seg.stages4),
             sleepOnsetSec: (win.onsetMs! / 1000).round(),
-            sleepOffsetSec: (win.offsetMs! / 1000).round() + 1,
+            sleepOffsetSec: (win.offsetMs! / 1000).round(),
             // A night we staged ourselves off a ring's records
             // (inputs/ultrahuman_inputs.dart) is ours, not the device's.
             // Our HR-led window alone is the HR fallback's night.

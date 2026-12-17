@@ -112,10 +112,10 @@ void main() {
     expect(day.sleepSource, 'manual');
     // The forced window was staged → sleep is present (not absent).
     expect(day.sleepJson['tst_sec'], isNotNull);
-    // In-bed window ≈ the user's 4 h (allow boundary rounding).
-    final inBed = (day.sleepJson['in_bed_sec'] as num).toInt();
-    expect(inBed, greaterThan(3 * 3600));
-    expect(inBed, lessThanOrEqualTo(4 * 3600 + 60));
+    expect(day.sleepOnsetSec, onsetSec);
+    expect(day.sleepOffsetSec, offsetSec);
+    expect(day.sleepJson['in_bed_sec'], offsetSec - onsetSec);
+    expect(day.hypnoStages, hasLength(offsetSec - onsetSec));
   });
 
   test(
